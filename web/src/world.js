@@ -1,7 +1,9 @@
 // The Dead Ink arena: a wet night plaza (zone 1), a printworks yard (zone 2) behind a shutter gate. All in the ps2 kit.
 import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, group, mood, nightSky,
   streetLamp, neon, building, wallTex, shopTex, wetMat, car, BAKED_PLAIN, HIDE } from '../kit/ps2.js';
-import { makeGun } from './actors.js';
+import { crate, barrel, barrier, press, roll, dumpster, cone, woodT } from './props.js';
+import { machine as makeMachine, wallBoard, coinGeo, coinMat, stackGeo, cashGeo, cashMat, noteMat } from './items.js';
+import { WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -48,11 +50,16 @@ export function bloodField(stage, perSplat = 60) {
   };
 }
 
-// ---------------------------------------------------------------- coins: gold discs, instanced
+// ---------------------------------------------------------------- drops: gold coins, coin stacks and cash bundles, instanced
+export function dropFields(scene, max = 120) {
+  const mk = (geo, m) => { const im = new THREE.InstancedMesh(geo, m, max); im.frustumCulled = false; im.count = 0; scene.add(im); return im; };
+  const cash = cashGeo();
+  return { coin: mk(coinGeo(), coinMat()), stack: mk(stackGeo(), coinMat()), cash: mk(cash.body, cashMat()), note: mk(cash.top, noteMat()) };
+}
+
+/** The old single-mesh coin field, kept for the mock-up page. */
 export function coinField(scene, max = 60) {
-  const geo = new Build().ink('#ffd23a').ball(.34, .06, .34, 14, 4).geo();
-  const im = new THREE.InstancedMesh(geo, mat({ glow: .75, env: .9 }), max); im.frustumCulled = false; im.count = 0; scene.add(im);
-  let n = 0;
+  const im = new THREE.InstancedMesh(coinGeo(), coinMat(), max); im.frustumCulled = false; im.count = 0; scene.add(im); let n = 0;
   return { mesh: im, add(x, y, z, rot = 0, tilt = 0) { if (n >= max) return; im.setMatrixAt(n++, _m4.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(tilt, rot, 0)), _s.set(1, 1, 1))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
 }
 
@@ -108,58 +115,70 @@ export function buildWorld(stage) {
   const shut = new THREE.Mesh(new Build().ink('#ffffff').quad([20.1, 0, -4], [20.1, 0, 4], [20.1, 3.9, 4], [20.1, 3.9, -4], 4, 3).geo(), mat({ map: SH.shut[0], glowMap: SH.shut[1], glow: .25 }));
   scene.add(shut);
 
-  // ---- props: barrels, crates, barriers, wrecks
+  // ---- props: the same recipe as the police car (see props.js)
   const props = group(scene), colliders = [];   // [x, z, half width, half depth (-1 = circle), turn]: the sim keeps the hero and the dead out of these
   const col = (x, z, hx, hz, rot = 0) => colliders.push([x, z, hx, hz, rot]);
-  const crateT = tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, '#8a6a44'); for (let k = 0; k < 4; k++) rect(g, 0, k * 16 + 2, 64, 3, 'rgba(40,20,10,.5)'); rect(g, 0, 0, 5, 64, '#5a4028'); rect(g, 59, 0, 5, 64, '#5a4028'); rect(g, 0, 0, 64, 5, '#5a4028'); rect(g, 0, 59, 64, 5, '#5a4028'); speckle(g, 0, 0, 64, 64, 200, .3, .1, 2); });
-  const crate = (x, z, s = 1, r = 0) => { const b = new Build().ink('#ffffff').box(1.1 * s, 1.1 * s, 1.1 * s, 0, .55 * s, 0); const m = b.mesh(mat({ map: crateT }), props); m.position.set(x, 0, z); m.rotation.y = r; col(x, z, .55 * s, .55 * s, r); return m; };
-  const barrel = (x, z, c = '#2e4a8a') => { const m = new Build().ink(c).tube(.42, .42, 1.05, 12).ink('#1a1a24').at(0, .96, 0).tube(.43, .43, .1, 12).mesh(mat({ env: .35 }), props, { crease: 40 }); m.position.set(x, 0, z); col(x, z, .43, -1); return m; };
-  const barrier = (x, z, r = 0) => { const m = new Build().ink('#8a8498').box(2.6, .9, .8, 0, .45, 0).ink('#c8c0d4').box(2.6, .1, .84, 0, .92, 0).mesh(mat({}), props); m.position.set(x, 0, z); m.rotation.y = r; col(x, z, 1.3, .4, r); return m; };
-  crate(-14, -7); crate(-12.6, -7.6, .8, .5); crate(-13.4, -6, .7, .2); barrel(-15.6, -7.4); barrel(-16.4, -6.4, '#8a3a2e');
-  barrier(-9, 2.4, .2); barrier(9.5, -3.4, -.3); barrier(14, 4, 1.3); crate(17.6, -8); crate(18.3, -7, .8, .3); barrel(17, 8.2, '#3a7a4a');
-  crate(26, -8.4, 1.3); crate(27.4, -8.2, 1); barrel(45, -8, '#8a3a2e'); barrel(45.9, -7.2); barrel(45.4, 8.4, '#2e4a8a');
+  const put = (o, x, z, rot = 0, y = 0) => { o.position.set(x, y, z); o.rotation.y = rot; return o; };
+  const crates = (x, z, s = 1, r = 0, v = 0, y = 0) => { put(crate(props, s, v), x, z, r, y); if (!y) col(x, z, .6 * s, .6 * s, r); };
+  const drum = (x, z, c = 'blue') => { put(barrel(props, c), x, z); col(x, z, .43, -1); };
+  const jersey = (x, z, r = 0) => { put(barrier(props, 2.6), x, z, r); col(x, z, 1.3, .42, r); };
+  crates(-14, -7, 1, 0, 0); crates(-14, -7, .8, .6, 1, 1.1); crates(-12.6, -7.6, .8, .5, 2); crates(-13.4, -6, .7, .2, 3); drum(-15.6, -7.4); drum(-16.4, -6.4, 'red');
+  jersey(-9, 2.4, .2); jersey(9.5, -3.4, -.3); jersey(14, 4, 1.3); crates(17.6, -8, 1, 0, 1); crates(18.3, -7, .8, .3, 0); drum(17, 8.2, 'green');
+  crates(26, -8.4, 1.3, 0, 2); crates(27.4, -8.2, 1, .1, 3); crates(26, -8.4, 1, .4, 1, 1.43); drum(45, -8, 'red'); drum(45.9, -7.2, 'blue'); drum(45.4, 8.4, 'yellow');
   const wreck = car({ paint: '#6a8a5a', plate: 'DEAD 01', dirt: true, shine: .4 }, scene); wreck.g.position.set(-10, 0, -7.2); wreck.g.rotation.y = 1.25; wreck.lean(.03, -.06, 0); col(-10, -7.2, .95, 2.2, 1.25);
   const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(10.6, 0, 7.2); cop.g.rotation.y = -.55; cop.lean(-.02, .05, 0); col(10.6, 7.2, .95, 2.2, -.55);
+  put(dumpster(props), -17.6, 8.6, .1); col(-17.6, 8.6, 1.2, .6, .1); put(dumpster(props), 29.5, 9.1, -.05); col(29.5, 9.1, 1.2, .6, -.05);
+  for (const [x, z] of [[-8.4, 3.6], [-9.7, 1.1], [14.6, -2.8], [8.6, -2.6], [36.8, -8.6], [37.6, 8.6], [-12.6, -3.0], [0.4, 8.4]]) put(cone(props), x, z, rr(0, 6));   // cones: no collider, they get knocked about by the eye only
   // presses and paper rolls in the yard
-  const press = (x, z, r = 0) => { const g = group(props, x, 0, z); g.rotation.y = r; new Build().ink('#3a4a6a').box(4.4, 1.6, 2.2, 0, .8, 0).ink('#8a2a2e').box(4.6, .35, 2.4, 0, 1.78, 0).ink('#c8c0d4').tube(.5, .5, 2.1, 12).mesh(mat({ env: .25 }), g, { crease: 40 }); col(x, z, 2.2, 1.1, r); return g; };
-  press(30, -6, 0); press(41, 5.4, .2); press(31, 6.6, -.15);
-  const rollT = tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, '#d8d0c0'); for (let k = 0; k < 6; k++) rect(g, 0, k * 10 + 2, 64, 1, 'rgba(60,40,30,.35)'); speckle(g, 0, 0, 64, 64, 90, .2, .1, 2); });
-  for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { const m = new Build().ink('#ffffff').at(0, .55, 0, Math.PI / 2, 0, 0).tube(.9, .9, 1.6, 16).mesh(mat({ map: rollT }), props, { crease: 40 }); m.position.set(x, 0, z); m.rotation.y = .5; col(x, z, .9, .8, .5); }
+  put(press(props), 30, -6, 0); col(30, -6, 2.2, 1.1, 0); put(press(props), 41, 5.4, .2); col(41, 5.4, 2.2, 1.1, .2); put(press(props), 31, 6.6, -.15); col(31, 6.6, 2.2, 1.1, -.15);
+  for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { put(roll(props), x, z, .5); col(x, z, .9, .85, .5); }
   for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
 
   // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.
-  const interactables = [], shop = [];
-  const label = (txt, col, sub) => tex(256, 128, (g) => { rect(g, 0, 0, 256, 128, '#0c0a14'); shade(g, 8, 8, 240, 112, css(col, 1.05), css(col, .5)); words(g, txt, 128, sub ? 56 : 68, txt.length > 9 ? 30 : 38, '#fff8e0', { max: 220 }); if (sub) words(g, sub, 128, 100, 20, '#fff4d0', { max: 200 }); }, { cap: 192 });
-  const dark = (h, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-  function machine(name, color, x, z, rot, id, o = {}) {
-    const k = o.big || 1, g = group(props, x, 0, z); g.rotation.y = rot;
-    new Build().ink(dark(color, .5)).box(1.6 * k, 2.7 * k, 1.0 * k, 0, 1.35 * k, 0).ink('#1a1622').box(1.75 * k, .22, 1.15 * k, 0, .11, 0).ink(color).box(1.75 * k, .34 * k, 1.15 * k, 0, 2.87 * k, 0).ink('#ffffff').box(.5 * k, .5 * k, .12, -.45 * k, .62 * k, .54 * k)
-      .mesh(mat({ env: .3, glow: .25 }), g, { crease: 40 });
-    new Build().ink('#ffffff').quad([-.72 * k, .95 * k, .52 * k], [.72 * k, .95 * k, .52 * k], [.72 * k, 2.55 * k, .52 * k], [-.72 * k, 2.55 * k, .52 * k]).mesh(mat({ map: label(name, color, o.sub), glow: .9 }), g);
-    new Build().ink('#ffffff').quad([.72 * k, .95 * k, -.52 * k], [-.72 * k, .95 * k, -.52 * k], [-.72 * k, 2.55 * k, -.52 * k], [.72 * k, 2.55 * k, -.52 * k]).mesh(mat({ map: label(name, color, o.sub), glow: .9 }), g);   // the same sign on the back, so the camera sees it whichever wall the machine stands on
-    col(x, z, .85 * k, .55 * k, rot); const fx = -Math.sin(rot) * -1, fz = Math.cos(rot);   // the way the front faces
-    const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
-    interactables.push([o.kind || 1, px, pz, id, o.price || 0, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color, y: 1.9 * k, kind: o.kind || 1 });
-    return g;
+  // Everything stands on the north wall facing the camera, in front of a shop door or shutter (between the window panes the dead break out of).
+  const interactables = [], shop = [], machines = [];
+  function machine(name, color, x, z, rot, id, ic, sub, o = {}) {
+    const g = makeMachine(props, name, color, ic, sub, o); put(g, x, z, rot); const k = o.big || 1;
+    col(x, z, .88 * k, .56 * k, rot); const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
+    interactables.push([o.kind || 1, px, pz, id, o.price || 0, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color, y: 1.9 * k, kind: o.kind || 1 }); machines.push(g); return g;
   }
-  machine('FIRE RATE', '#ffb020', 13, 10.45, Math.PI, 0, { sub: 'DOUBLE FIRE' });
-  machine('JUGGERNOG', '#e0302e', -17.2, 10.45, Math.PI, 1, { sub: 'MORE HEALTH' });
-  machine('STAMINA UP', '#3ab45a', 0.5, -10.4, 0, 2, { sub: 'RUN FASTER' });
-  machine('QUICK RELOAD', '#3a86f0', 33, -10.4, 0, 3, { sub: 'FAST HANDS' });
-  machine('PACK-A-PUNCH', '#8a4aff', 47.7, 0, -Math.PI / 2, 0, { kind: 3, big: 1.35, sub: 'UPGRADE YOUR GUN' });
-  function wallGun(gunName, id, price, x, z, rot) {
-    const g = group(props, x, 0, z); g.rotation.y = rot;
-    const bd = group(g, 0, 2.2, .62); bd.rotation.x = -.72;   // a display board that leans out of the wall so the overhead camera sees its face
-    new Build().ink('#17121f').box(3.6, 1.9, .14, 0, 0, 0).ink('#ffd23a').box(3.7, .1, .18, 0, .98, 0).box(3.7, .1, .18, 0, -.98, 0).box(.1, 2.0, .18, -1.85, 0, 0).box(.1, 2.0, .18, 1.85, 0, 0).mesh(mat({ glow: .55 }), bd);
-    new Build().ink('#3a3448').box(.14, 1.6, .14, -1.4, -1.3, -.3).box(.14, 1.6, .14, 1.4, -1.3, -.3).mesh(mat({}), g);
-    const gm = makeGun(gunName, bd); gm.scale.setScalar(2.6); gm.position.set(0, 0, .2); gm.rotation.y = Math.PI / 2;
-    const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
+  machine('JUGGERNOG', '#e0302e', -17.6, -10.4, 0, 1, 'heart', 'MORE HEALTH');
+  machine('STAMINA UP', '#3ab45a', -15.2, -10.4, 0, 2, 'bolt', 'RUN FASTER');
+  machine('FIRE RATE', '#ffb020', 18.4, -10.4, 0, 0, 'fire', 'SHOOT FASTER');
+  machine('QUICK RELOAD', '#3a86f0', 32.65, -10.4, 0, 3, 'mag', 'FAST HANDS');
+  machine('PACK-A-PUNCH', '#8a4aff', 39.6, -10.25, 0, 0, 'pap', 'UPGRADE YOUR GUN', { kind: 3, big: 1.35, pap: true });
+  function wallGun(gunName, label, id, price, x, z, rot) {
+    const g = wallBoard(props, gunName, label, price); put(g, x, z, rot); const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
     interactables.push([2, px, pz, id, price, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color: '#ffe8a0', y: 2.2, kind: 2 }); return g;
   }
-  wallGun('smg', 1, 500, -6, -10.88, 0);
-  wallGun('shotgun', 3, 900, 6.5, -10.88, 0);
-  wallGun('rifle', 2, 1500, 22.5, -10.88, 0);
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, assets: { crateT, asphalt, concrete }, ZONE };
+  wallGun('smg', 'SMG', 1, 500, -9.35, -10.88, 0);
+  wallGun('shotgun', 'SHOTGUN', 3, 900, 4.65, -10.88, 0);
+  wallGun('revolver', 'REVOLVER', 6, 1200, 11.65, -10.88, 0);
+  wallGun('rifle', 'RIFLE', 2, 1500, 25.65, -10.88, 0);
+  wallGun('raygun', 'RAY GUN', 7, 3500, 46.65, -10.88, 0);
+
+  // ---- where the dead break in: broken-glass overlays on the shop windows (hidden until used), shard decals under them, and manholes
+  const brokenT = [0, 1].map((v) => tex(128, 112, (g) => {
+    g.clearRect(0, 0, 128, 112); let S = 11 + v * 7; const R = () => { S = (S * 16807) % 2147483647; return S / 2147483647; };
+    g.fillStyle = 'rgba(8,4,14,.94)'; g.beginPath(); const pts = []; for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832, r = .62 + R() * .34; pts.push([64 + Math.cos(a) * 58 * r, 56 + Math.sin(a) * 50 * r]); } pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill();   // the hole
+    g.fillStyle = 'rgba(255,170,90,.18)'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(64 + (x - 64) * .7, 56 + (y - 56) * .7) : g.moveTo(64 + (x - 64) * .7, 56 + (y - 56) * .7)); g.closePath(); g.fill();   // warm room light
+    for (let i = 0; i < 16; i++) { const a = R() * 6.2832, r0 = 34 + R() * 20, L = 10 + R() * 14, x = 64 + Math.cos(a) * r0 * 1.0, y = 56 + Math.sin(a) * r0 * .86; g.fillStyle = i % 3 ? 'rgba(170,215,240,.6)' : 'rgba(236,246,255,.78)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a + .3) * L, y + Math.sin(a + .3) * L * .86); g.lineTo(x + Math.cos(a - .35) * L * .5, y + Math.sin(a - .35) * L * .4); g.closePath(); g.fill(); }   // glass teeth around the edge
+    g.strokeStyle = 'rgba(210,235,250,.55)'; g.lineWidth = 1.2; for (let i = 0; i < 9; i++) { const a = R() * 6.2832; g.beginPath(); g.moveTo(64 + Math.cos(a) * 40, 56 + Math.sin(a) * 36); g.lineTo(64 + Math.cos(a) * 62, 56 + Math.sin(a) * 54); g.stroke(); }
+  }, { cap: 128 }));
+  const shardT = tex(128, 64, (g) => { g.clearRect(0, 0, 128, 64); let S = 99; const R = () => { S = (S * 16807) % 2147483647; return S / 2147483647; }; for (let i = 0; i < 70; i++) { const x = 8 + R() * 112, y = 6 + R() * 52, L = 2 + R() * 5; g.fillStyle = R() < .4 ? 'rgba(236,246,255,.85)' : 'rgba(150,200,232,.7)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + L, y + R() * 3); g.lineTo(x + R() * 3, y + L); g.closePath(); g.fill(); } }, { cap: 128 });
+  const windows = [];
+  const paneQuad = (x, z, face) => { const b = new Build().ink('#ffffff'); face === 'n' ? b.quad([x - 1.2, .41, z], [x + 1.2, .41, z], [x + 1.2, 2.57, z], [x - 1.2, 2.57, z]) : b.quad([x, .41, z + 1.2], [x, .41, z - 1.2], [x, 2.57, z - 1.2], [x, 2.57, z + 1.2]); return b; };
+  const mkWin = (x, z, face, i) => {
+    const m = paneQuad(x, face === 'n' ? -10.94 : -19.94, face).mesh(mat({ map: brokenT[i % 2], alpha: 'blend', glow: .55 }), scene);
+    if (face === 'w') { m.geometry.dispose(); m.geometry = paneQuad(-19.94, z, 'w').geo(); }
+    m.visible = false; m.renderOrder = 3; const sh = decal(stage, shardT, face === 'n' ? x : -19.0, face === 'n' ? -10.1 : z, face === 'n' ? 3.2 : 1.6, face === 'n' ? 1.6 : 3.2, 0, { glow: .5, opacity: 1, y: .045 }); sh.visible = false;
+    windows.push({ face, x: face === 'n' ? x : -19.0, z: face === 'n' ? -10.4 : z, pane: m, shards: sh });
+  };
+  WIN_X.forEach((x, i) => mkWin(x, 0, 'n', i)); WEST_Z.forEach((z, i) => mkWin(0, z, 'w', i + 1));
+  const coverT = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#3a3846'; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill(); g.fillStyle = '#8a8898'; g.beginPath(); g.arc(32, 32, 27, 0, 6.3); g.fill(); g.strokeStyle = '#55536a'; g.lineWidth = 2.5; for (const r of [22, 14]) { g.beginPath(); g.arc(32, 32, r, 0, 6.3); g.stroke(); } for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832; g.beginPath(); g.moveTo(32 + Math.cos(a) * 6, 32 + Math.sin(a) * 6); g.lineTo(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26); g.stroke(); } g.fillStyle = '#b8b6c8'; g.beginPath(); g.arc(32, 32, 7, 0, 6.3); g.fill(); words(g, 'INK', 32, 32, 8, '#3a3848'); g.strokeStyle = '#25232e'; g.lineWidth = 3; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.stroke(); speckle(g, 0, 0, 64, 64, 80, .25, .12, 1); }, { cap: 64 });
+  const holeT = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 6, 32, 32, 30); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(.8, 'rgba(6,4,10,.95)'); q.addColorStop(1, 'rgba(6,4,10,0)'); g.fillStyle = q; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill(); g.strokeStyle = '#6a6878'; g.lineWidth = 3; g.beginPath(); g.arc(32, 32, 26, 0, 6.3); g.stroke(); }, { cap: 64 });
+  const holes = HOLE_X.map((x) => { const cover = decal(stage, coverT, x, 7.4, 1.5, 1.5, rnd() * 6, { glow: .1, y: .035 }), hole = decal(stage, holeT, x, 7.4, 1.9, 1.9, 0, { glow: .05, y: .036 }); hole.visible = false; return { x, z: 7.4, cover, hole }; });
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, windows, holes, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced

@@ -133,6 +133,8 @@ const E_WALL: f32 = 18.0
 const E_PAP: f32 = 19.0
 const E_SWITCH: f32 = 20.0
 const E_DENY: f32 = 21.0
+const E_SPLASH: f32 = 22.0
+const E_IMPACT: f32 = 23.0
 const ARENA_X0: f32 = -19.3
 const ARENA_X1: f32 = 48.4
 const ARENA_Z: f32 = 10.2
@@ -165,36 +167,36 @@ fn times(base: f32, n: f32) -> f32 {
     for i in 0..n.to_u64() { m = m * base }
     m
 }
-// ---------------------------------------------------------------- guns: pistol 0, smg 1, rifle 2, shotgun 3, flamethrower 4, minigun 5
+// ---------------------------------------------------------------- guns: pistol 0, smg 1, rifle 2, shotgun 3, flamethrower 4, minigun 5, revolver 6, ray gun 7
 fn g_cd(g: u64) -> f32 {
-    match g { 0 => 0.27, 1 => 0.085, 2 => 0.125, 3 => 0.72, 4 => 0.04, _ => 0.042 }
+    match g { 0 => 0.27, 1 => 0.085, 2 => 0.125, 3 => 0.72, 4 => 0.04, 6 => 0.5, 7 => 0.26, _ => 0.042 }
 }
 fn g_mag(g: u64) -> f32 {
-    match g { 0 => 12.0, 1 => 32.0, 2 => 30.0, 3 => 8.0, _ => 999.0 }
+    match g { 0 => 12.0, 1 => 32.0, 2 => 30.0, 3 => 8.0, 6 => 6.0, 7 => 20.0, _ => 999.0 }
 }
 fn g_reload(g: u64) -> f32 {
-    match g { 0 => 0.85, 1 => 1.15, 3 => 1.9, _ => 1.4 }
+    match g { 0 => 0.85, 1 => 1.15, 3 => 1.9, 6 => 2.0, 7 => 1.6, _ => 1.4 }
 }
 fn g_cap(g: u64) -> f32 {
-    match g { 1 => 192.0, 2 => 210.0, 3 => 64.0, _ => 9999.0 }
+    match g { 1 => 192.0, 2 => 210.0, 3 => 64.0, 6 => 60.0, 7 => 140.0, _ => 9999.0 }
 }
 fn g_pellets(g: u64) -> u64 {
     match g { 3 => 7, _ => 1 }
 }
 fn g_spread(g: u64) -> f32 {
-    match g { 0 => 0.02, 1 => 0.075, 2 => 0.03, 3 => 0.2, 4 => 0.16, _ => 0.09 }
+    match g { 0 => 0.02, 1 => 0.075, 2 => 0.03, 3 => 0.2, 4 => 0.16, 6 => 0.008, 7 => 0.012, _ => 0.09 }
 }
 fn g_speed(g: u64) -> f32 {
-    match g { 0 => 30.0, 1 => 32.0, 2 => 40.0, 3 => 26.0, 4 => 13.0, _ => 36.0 }
+    match g { 0 => 30.0, 1 => 32.0, 2 => 40.0, 3 => 26.0, 4 => 13.0, 6 => 48.0, 7 => 25.0, _ => 36.0 }
 }
 fn g_life(g: u64) -> f32 {
-    match g { 3 => 0.42, 4 => 0.42, 0 => 0.7, _ => 0.75 }
+    match g { 3 => 0.42, 4 => 0.42, 0 => 0.7, 6 => 0.8, 7 => 1.15, _ => 0.75 }
 }
 fn g_dmg(g: u64) -> f32 {
-    match g { 2 => 2.0, 4 => 9.0, _ => 1.0 }
+    match g { 2 => 2.0, 4 => 9.0, 6 => 6.0, 7 => 8.0, _ => 1.0 }
 }
 fn g_pierce(g: u64) -> f32 {
-    match g { 2 => 1.0, 4 => 99.0, _ => 0.0 }
+    match g { 2 => 1.0, 4 => 99.0, 6 => 2.0, 7 => 200.0, _ => 0.0 }
 }
 /// Pack-a-Punch: level 1 hits 2.2x, level 2 hits 3.6x, and the magazine and reserve grow by half a magazine per level.
 fn pap_mult(p: f32) -> f32 { 1.0 + p * 1.1 + p * p * 0.1 }
@@ -530,22 +532,44 @@ fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
     s[o + 7] = 0.0
 }
 /// A spot at the edge of the open zones, far from the hero, that the flow field can walk to the hero from.
+/// The shopfront windows along the north wall the dead break out of (x of each pane pair), and the manholes in the south they climb out of.
+fn win_x(i: u64) -> f32 {
+    match i { 0 => -11.3, 1 => -7.5, 2 => -4.3, 3 => -0.5, 4 => 2.7, 5 => 6.5, 6 => 9.7, 7 => 13.5, 8 => 16.7, 9 => 23.7, 10 => 27.5, 11 => 30.7, 12 => 34.5, _ => 44.7 }
+}
+/// The west building's panes, on its east face (z of each pane pair).
+fn west_z(i: u64) -> f32 {
+    match i { 0 => 5.7, 1 => 2.0, 2 => -2.3, _ => -6.0 }
+}
+fn hole_x(i: u64) -> f32 {
+    match i { 0 => -12.0, 1 => 4.0, 2 => 24.5, _ => 36.5 }
+}
 fn pick_spawn(mut s: [f32], big: bool) -> (f32, f32) {
     let hi: f32 = max_x(s) - 1.0
     let px: f32 = s[H_PX]
     let pz: f32 = s[H_PZ]
     let dst: u64 = if big { FD1 } else { FD0 }
-    let x: f32 = ARENA_X0 + 1.0
-    let z: f32 = 9.9
+    let x: f32 = win_x(0)
+    let z: f32 = -9.9
     let tries: u64 = 0
     let ok: bool = false
-    while !ok && tries < 16 {
-        x = ARENA_X0 + 1.0 + rnd(mut s) * (hi - ARENA_X0 - 1.0)
-        z = if big { (rnd(mut s) - 0.5) * 13.0 } else if rnd(mut s) < 0.72 { -9.9 } else { 9.9 }
+    while !ok && tries < 24 {
+        let pick: f32 = rnd(mut s)
+        if !big && pick < 0.2 {
+            x = hole_x((rnd(mut s) * 4.0).floor().to_u64() % 4)
+            z = 7.4
+        } else if !big && pick < 0.36 {
+            x = -18.9
+            z = west_z((rnd(mut s) * 4.0).floor().to_u64() % 4)
+        } else {
+            x = win_x((rnd(mut s) * 14.0).floor().to_u64() % 14) + (rnd(mut s) - 0.5) * 0.9
+            z = if big { -9.3 } else { -9.9 }
+        }
         let dx: f32 = x - px
         let dz: f32 = z - pz
-        let reach: bool = s[dst + cell_of(x, z)] < 9000.0 || s[H_FLOWOK] < 0.5
-        ok = dx * dx + dz * dz > 110.0 && reach
+        // the big ones are checked one step inside: their own cell on the wall is shut in the big walkers' map
+        let cz: f32 = if big { -7.8 } else { z }
+        let reach: bool = s[dst + cell_of(x, cz)] < 9000.0 || s[H_FLOWOK] < 0.5
+        ok = dx * dx + dz * dz > 110.0 && reach && x < hi && x > ARENA_X0 - 0.6
         if x > 19.0 && x < 22.0 { ok = false }
         tries += 1
     }
@@ -904,6 +928,32 @@ fn shop(mut s: [f32]) {
         emit(mut s, E_PAP, s[o + 1], s[o + 2], pap, price, g.to_f32())
     }
 }
+/// A ray gun blast: everything within r takes damage that falls off with distance, and is thrown outwards.
+fn splash(mut s: [f32], x: f32, z: f32, r: f32, dmg: f32) {
+    emit(mut s, E_SPLASH, x, z, r, dmg, 0.0)
+    for j in 0..ZN {
+        let zo: u64 = ZB + j * ZS
+        if s[zo] != 0.0 {
+            let kind: u64 = s[zo + 1].to_u64()
+            let dx: f32 = s[zo + 2] - x
+            let dz: f32 = s[zo + 3] - z
+            let d: f32 = (dx * dx + dz * dz).sqrt()
+            let reach: f32 = r + z_rad(kind)
+            if d < reach {
+                let fall: f32 = 1.0 - 0.6 * (d / reach)
+                let ux: f32 = if d > 0.01 { dx / d } else { 0.0 }
+                let uz: f32 = if d > 0.01 { dz / d } else { 1.0 }
+                s[zo + 6] -= dmg * fall
+                s[zo + 7] = 0.12
+                let push: f32 = if kind >= 2 { 0.5 } else { 6.0 * fall }
+                s[zo + 4] += ux * push
+                s[zo + 5] += uz * push
+                if kind == 3 { s[H_BOSSHP] = s[zo + 6].max(0.0) }
+                if s[zo + 6] <= 0.0 { kill_zombie(mut s, zo, ux, uz) }
+            }
+        }
+    }
+}
 fn update_bullets(mut s: [f32], dt: f32) {
     for i in 0..BN {
         let o: u64 = BB + i * BS
@@ -913,10 +963,21 @@ fn update_bullets(mut s: [f32], dt: f32) {
             s[o + 5] -= dt
             let bx: f32 = s[o + 1]
             let bz: f32 = s[o + 2]
-            let flame: bool = s[o + 7] >= 50.0
-            let dead: bool = s[o + 5] <= 0.0 || bz.abs() > ARENA_Z + 0.4 || bx < ARENA_X0 - 0.4 || bx > max_x(s) + 0.6
-            if bz.abs() > 3.6 && bx > 19.9 && bx < 21.3 { s[o] = 0.0 }
-            if dead { s[o] = 0.0 }
+            let flame: bool = s[o + 7] >= 50.0 && s[o + 7] < 150.0
+            let ray: bool = s[o + 7] >= 150.0
+            let gw: bool = bz.abs() > 3.6 && bx > 19.9 && bx < 21.3
+            let edge: bool = bz < -ARENA_Z - 0.4 || bx < ARENA_X0 - 0.4 || bx > max_x(s) + 0.6
+            if gw || edge {
+                // a bullet that hits a wall: sparks and a chip, or a ping off the shutter and its wall
+                let sp0: f32 = (s[o + 3] * s[o + 3] + s[o + 4] * s[o + 4]).sqrt().max(0.01)
+                if ray { splash(mut s, bx, bz, 2.0, s[o + 6] * 0.7) } else if !flame { emit(mut s, E_IMPACT, bx, bz, if gw { 1.0 } else { 0.0 }, s[o + 3] / sp0, s[o + 4] / sp0) }
+                s[o] = 0.0
+            }
+            if s[o] != 0.0 && s[o + 5] <= 0.0 {
+                if ray { splash(mut s, bx, bz, 2.0, s[o + 6] * 0.7) }
+                s[o] = 0.0
+            }
+            if s[o] != 0.0 && bz > ARENA_Z + 0.4 { s[o] = 0.0 }
             if s[o] != 0.0 {
                 for j in 0..ZN {
                     let zo: u64 = ZB + j * ZS
@@ -929,7 +990,10 @@ fn update_bullets(mut s: [f32], dt: f32) {
                             let sp: f32 = (s[o + 3] * s[o + 3] + s[o + 4] * s[o + 4]).sqrt().max(0.01)
                             let ux: f32 = s[o + 3] / sp
                             let uz: f32 = s[o + 4] / sp
-                            if flame {
+                            if ray {
+                                splash(mut s, bx, bz, 2.6, s[o + 6])
+                                s[o] = 0.0
+                            } else if flame {
                                 s[zo + 6] -= s[o + 6] * dt
                                 if s[zo + 7] <= 0.0 {
                                     s[zo + 7] = 0.12
@@ -944,8 +1008,10 @@ fn update_bullets(mut s: [f32], dt: f32) {
                                 emit(mut s, E_HIT, bx, bz, kind.to_f32(), ux, uz)
                                 if s[o + 7] > 0.0 { s[o + 7] -= 1.0 } else { s[o] = 0.0 }
                             }
-                            if kind == 3 { s[H_BOSSHP] = s[zo + 6].max(0.0) }
-                            if s[zo + 6] <= 0.0 { kill_zombie(mut s, zo, ux, uz) }
+                            if s[zo] != 0.0 {
+                                if kind == 3 { s[H_BOSSHP] = s[zo + 6].max(0.0) }
+                                if s[zo + 6] <= 0.0 { kill_zombie(mut s, zo, ux, uz) }
+                            }
                         }
                     }
                 }
@@ -1480,6 +1546,74 @@ test "the dead do not wiggle at the end of a barrier" {
     for i in 0..900 { step(mut s, 0.016) }
     assert furthest(s) < 3.5
     assert s[H_TELE] < 0.5
+}
+fn count_events(s: [f32], kind: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..EN {
+        if s[EB + i * ES] == kind { n += 1 }
+    }
+    n
+}
+test "a ray gun blast hits the whole crowd, and a bullet in a wall leaves an impact" {
+    let s = new_state()
+    init(mut s, 21)
+    quiet_arena(mut s)
+    s[H_PX] = -5.0
+    s[H_PZ] = -6.0
+    s[H_IN_AX] = -5.0
+    s[H_IN_AZ] = 6.0
+    s[H_SLOTG] = 7.0
+    s[H_GUN] = 7.0
+    s[H_AMMO] = 20.0
+    s[H_RES] = 100.0
+    // four of the dead packed together, straight ahead
+    spawn_at(mut s, 0, -5.0, 1.0)
+    spawn_at(mut s, 0, -4.4, 1.4)
+    spawn_at(mut s, 0, -5.6, 1.5)
+    spawn_at(mut s, 0, -4.9, 2.0)
+    s[H_IN_FIRE] = 1.0
+    step(mut s, 0.016)
+    s[H_IN_FIRE] = 0.0
+    for i in 0..90 { step(mut s, 0.016) }
+    assert s[H_KILLS] > 2.5
+    assert count_events(s, E_SPLASH) > 0
+    assert s[H_AMMO] == 19.0
+    // a pistol shot into the north wall
+    let t = new_state()
+    init(mut t, 22)
+    quiet_arena(mut t)
+    t[H_PX] = 0.0
+    t[H_PZ] = -6.0
+    t[H_IN_AX] = 0.0
+    t[H_IN_AZ] = -20.0
+    t[H_IN_FIRE] = 1.0
+    step(mut t, 0.016)
+    t[H_IN_FIRE] = 0.0
+    for i in 0..40 { step(mut t, 0.016) }
+    assert count_events(t, E_IMPACT) > 0
+}
+test "the dead come out of the shopfront windows and the manholes" {
+    let s = new_state()
+    init(mut s, 5)
+    quiet_arena(mut s)
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    let wins: u64 = 0
+    let holes: u64 = 0
+    for i in 0..200 {
+        let (x, z) = pick_spawn(mut s, false)
+        if z < -9.0 || x < -18.0 { wins += 1 }
+        if z > 7.0 && z < 8.0 { holes += 1 }
+        assert z < -9.0 || (z > 7.0 && z < 8.0) || x < -18.0
+        assert x > ARENA_X0 - 0.7 && x < 48.0
+    }
+    assert wins > 100
+    assert holes > 10
+    // the big ones use the windows too
+    for i in 0..60 {
+        let (bx, bz) = pick_spawn(mut s, true)
+        assert bz < -9.0
+    }
 }
 test "slots, wall guns, perks and Pack-a-Punch" {
     let s = new_state()

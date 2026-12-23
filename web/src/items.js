@@ -1,0 +1,158 @@
+// Dead Ink things you buy and things you pick up: perk vending machines, wall gun boards, coins and cash, ammo, medkits, rage cores and gun drops.
+// Same recipe as the police car: chamfered hulls, painted textures, small hardware. Bold shapes and big letters, because the render is small.
+import { THREE, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, group } from '../kit/ps2.js';
+import { bevel, disc, darker } from './props.js';
+import { makeGun } from './actors.js';
+
+const M = {}; const memo = (k, f) => (M[k] ||= f());
+const tint = (h, k) => darker(h, k);
+
+// ---------------------------------------------------------------- icons drawn on the machines and boards
+function icon(g, kind, cx, cy, s, c) {
+  g.save(); g.translate(cx, cy); g.scale(s, s); g.fillStyle = c; g.strokeStyle = '#120c1c'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.lineCap = 'round';
+  if (kind === 'fire') {                                      // three bullets with speed streaks
+    for (const [y, o] of [[-9, 0], [0, 6], [9, 2]]) { g.beginPath(); g.moveTo(-16 + o, y - 3); g.lineTo(8 + o, y - 3); g.quadraticCurveTo(17 + o, y, 8 + o, y + 3); g.lineTo(-16 + o, y + 3); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#f4e8c8'; g.fillRect(-20 + o, y - 3, 6, 6); g.fillStyle = c; }
+  } else if (kind === 'heart') {
+    g.beginPath(); g.moveTo(0, 14); g.bezierCurveTo(-24, -2, -14, -20, 0, -8); g.bezierCurveTo(14, -20, 24, -2, 0, 14); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(-2.5, -6, 5, 13); g.fillRect(-6.5, -2, 13, 5);
+  } else if (kind === 'bolt') {
+    g.beginPath(); g.moveTo(5, -17); g.lineTo(-11, 3); g.lineTo(-1, 3); g.lineTo(-6, 17); g.lineTo(12, -4); g.lineTo(2, -4); g.closePath(); g.fill(); g.stroke();
+  } else if (kind === 'mag') {                                // a magazine with a reload arrow
+    g.beginPath(); g.moveTo(-9, -15); g.lineTo(9, -15); g.lineTo(11, 8); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#f4e8c8'; for (let i = 0; i < 3; i++) g.fillRect(-6, -11 + i * 6, 14, 3.5); g.fillStyle = c;
+    g.lineWidth = 3.2; g.strokeStyle = '#fff'; g.beginPath(); g.arc(1, 10, 9, Math.PI * .1, Math.PI * 1.25); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-9, 11); g.lineTo(-3, 3); g.lineTo(-13, 5); g.fill();
+  } else if (kind === 'pap') {                                // a gun with sparks
+    g.beginPath(); g.moveTo(-18, -4); g.lineTo(12, -4); g.lineTo(12, 3); g.lineTo(-4, 3); g.lineTo(-6, 14); g.lineTo(-13, 14); g.lineTo(-11, 3); g.lineTo(-18, 3); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; for (const [x, y, r] of [[16, -10, 4], [22, 0, 3], [15, 8, 3.4]]) { g.beginPath(); g.moveTo(x, y - r * 1.7); g.lineTo(x + r * .5, y - r * .5); g.lineTo(x + r * 1.7, y); g.lineTo(x + r * .5, y + r * .5); g.lineTo(x, y + r * 1.7); g.lineTo(x - r * .5, y + r * .5); g.lineTo(x - r * 1.7, y); g.lineTo(x - r * .5, y - r * .5); g.closePath(); g.fill(); }
+  }
+  g.restore();
+}
+
+// ---------------------------------------------------------------- perk vending machine
+function machineFront(name, color, ic, sub) {
+  return tex(128, 256, (g) => {
+    rect(g, 0, 0, 128, 256, '#14101c'); rect(g, 0, 0, 128, 256, css(color, .22));
+    shade(g, 4, 4, 120, 44, css(color, 1.2), css(color, .62)); words(g, name, 64, 22, name.length > 10 ? 15 : 19, '#fff8e0', { max: 112, glow: css(color, 1.4) }); if (sub) words(g, sub, 64, 39, 8, '#fff2c8', { max: 100 });   // lit marquee
+    for (let i = 0; i < 12; i++) { rect(g, 6 + i * 10, 4, 4, 4, i % 2 ? '#fff4b0' : '#ffb830'); rect(g, 6 + i * 10, 44, 4, 4, i % 2 ? '#ffb830' : '#fff4b0'); }                   // bulb rows
+    rect(g, 6, 54, 116, 118, '#0a0712'); rect(g, 8, 56, 112, 114, '#171126');                                                                                          // the glass window
+    for (let r = 0; r < 3; r++) { const y = 62 + r * 36; rect(g, 8, y + 30, 112, 4, css(color, .5)); for (let c = 0; c < 5; c++) { const x = 12 + c * 21, h = (r + c) % 3, cc = [css(color, 1.15), '#f4efe0', css(color, .72)][h]; rect(g, x, y + 4, 15, 26, cc); rect(g, x, y + 4, 15, 4, '#2a2632'); rect(g, x + 2, y + 12, 11, 8, 'rgba(255,255,255,.55)'); rect(g, x + 1, y + 4, 3, 26, 'rgba(255,255,255,.35)'); } }
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(8, 56); g.lineTo(52, 56); g.lineTo(14, 170); g.lineTo(8, 170); g.fill();                                // glass shine
+    rect(g, 6, 178, 116, 56, '#252033'); rect(g, 6, 178, 116, 3, 'rgba(255,255,255,.28)');
+    g.fillStyle = css(color, 1.1); g.beginPath(); g.arc(34, 206, 22, 0, 6.3); g.fill(); g.strokeStyle = '#0a0712'; g.lineWidth = 3; g.stroke(); icon(g, ic, 34, 206, .9, '#fff8e0');   // badge with the perk icon
+    rect(g, 66, 186, 50, 10, '#0a0712'); rect(g, 70, 189, 42, 4, '#4a4458'); words(g, '$', 112, 191, 9, '#ffd23a');                                                      // coin slot
+    for (let i = 0; i < 3; i++) { rect(g, 68 + i * 17, 202, 13, 9, i === 1 ? '#6dff9a' : css(color, 1.2)); rect(g, 68 + i * 17, 202, 13, 2, 'rgba(255,255,255,.5)'); }  // lit buttons
+    rect(g, 68, 218, 48, 10, '#0a0712'); words(g, 'INK & CO', 92, 223, 7, '#9a94b0', { max: 44 });
+    rect(g, 10, 240, 108, 12, '#0a0712'); rect(g, 10, 238, 108, 2, '#c8c4d4'); rect(g, 14, 244, 100, 5, '#1c1826');                                                       // dispensing tray
+    speckle(g, 0, 0, 128, 256, 260, .25, .08, 1); grime(g, 0, 150, 128, 100, 24, .2);
+  }, { cap: 256 });
+}
+function marqueeT(name, color, ic) {
+  return tex(128, 40, (g) => { shade(g, 0, 0, 128, 40, css(color, 1.35), css(color, .75)); rect(g, 0, 0, 128, 3, 'rgba(255,255,255,.5)'); rect(g, 2, 2, 124, 36, 'rgba(0,0,0,0)'); g.strokeStyle = '#fff4b0'; g.lineWidth = 2; g.setLineDash([3, 5]); g.strokeRect(5, 5, 118, 30); g.setLineDash([]);
+    icon(g, ic, 18, 20, .55, '#fff8e0'); icon(g, ic, 110, 20, .55, '#fff8e0'); words(g, name, 64, 21, name.length > 10 ? 15 : 20, '#fff8e0', { max: 76, glow: css(color, 1.5) }); }, { cap: 128 });
+}
+/** o.big scales it (Pack-a-Punch); returns the group. Faces +z. */
+export function machine(parent, name, color, ic, sub, o = {}) {
+  const k = o.big || 1, g = group(parent), c = o.body || tint(color, .42), pt = bevel;
+  const body = new Build();
+  pt(body.ink(c), 1.7 * k, 2.55 * k, 1.05 * k, 0, 1.4 * k, 0, .1 * k);                                                                 // main cabinet
+  pt(body.ink('#14121a'), 1.82 * k, .2, 1.18 * k, 0, .1, 0, .04);                                                                       // plinth
+  pt(body.ink(tint(color, .8)), 1.8 * k, .16 * k, 1.12 * k, 0, 2.7 * k, 0, .05 * k);                                                   // cap
+  for (const sx of [-1, 1]) { body.ink(tint(color, .9)); body.box(.07 * k, 2.3 * k, .06 * k, sx * .88 * k, 1.4 * k, .54 * k); }          // coloured front trim
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) body.ink('#2a2832').box(.16, .12, .16, sx * .74 * k, .02, sz * .4 * k);            // feet
+  body.mesh(memo('machBody', () => mat({ env: .35 })), g, { crease: 40 });
+  new Build().ink('#ffffff').quad([-.8 * k, .26 * k, .535 * k], [.8 * k, .26 * k, .535 * k], [.8 * k, 2.52 * k, .535 * k], [-.8 * k, 2.52 * k, .535 * k]).mesh(mat({ map: machineFront(name, color, ic, sub), glow: .8 }), g);   // the painted front
+  // back and sides: the camera sees the top and the +z side of things on the north wall, so give them a sign too
+  new Build().ink('#ffffff').quad([.8 * k, .5 * k, -.535 * k], [-.8 * k, .5 * k, -.535 * k], [-.8 * k, 2.4 * k, -.535 * k], [.8 * k, 2.4 * k, -.535 * k]).mesh(mat({ map: machineFront(name, color, ic, sub), glow: .5 }), g);
+  const mq = group(g, 0, 2.86 * k, .1 * k); mq.rotation.x = -.62;                                                                      // a lit marquee that leans out towards the camera
+  bevel(new Build().ink(tint(color, .55)), 1.78 * k, .62 * k, .22 * k, 0, 0, 0, .05).mesh(memo('mqBody', () => mat({ env: .2 })), mq);
+  new Build().ink('#ffffff').quad([-.82 * k, -.27 * k, .115 * k], [.82 * k, -.27 * k, .115 * k], [.82 * k, .27 * k, .115 * k], [-.82 * k, .27 * k, .115 * k]).mesh(mat({ map: marqueeT(name, color, ic), glow: 1.15 }), mq);
+  const bb = new Build().ink('#fff0a0'); for (let i = 0; i < 6; i++) bb.box(.12 * k, .1 * k, .1 * k, (-.7 + i * .28) * k, 2.66 * k, .6 * k); const bulbs = bb.mesh(mat({ glow: 1.6 }), g);
+  if (o.pap) {                                                                                                                         // Pack-a-Punch: an energy core and a gun slot
+    const core = new Build().ink('#d9b8ff').ball(.28 * k, .28 * k, .28 * k, 8, 5).mesh(mat({ glow: 1.6 }), g); core.position.set(0, 3.95 * k, 0); g.userData.core = core;
+    const r = new Build().ink('#8a4aff'); r.at(0, 0, 0, Math.PI / 2, 0, 0).tube(.5 * k, .5 * k, .05, 16, -.025).at(); const ring = r.mesh(mat({ glow: 1.2 }), g); ring.position.set(0, 3.95 * k, 0); g.userData.ring = ring;
+  }
+  g.userData.bulbs = bulbs; return g;
+}
+
+// ---------------------------------------------------------------- wall gun boards: the gun on pegs in front of its chalk outline, leaning out of the wall
+function outline(g, kind, cx, cy, s) {
+  g.save(); g.translate(cx, cy); g.scale(s, s); g.strokeStyle = 'rgba(255,255,255,.95)'; g.fillStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2.4 / s * 1.2; g.lineJoin = 'round'; g.lineCap = 'round';
+  const P = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.stroke(); };
+  if (kind === 'pistol') { P([[-24, -8], [28, -8], [28, 4], [-4, 4], [-6, 8], [-12, 8], [-12, 30], [-24, 30], [-22, 4], [-24, 4]]); }
+  else if (kind === 'smg') { P([[-30, -8], [26, -8], [26, -3], [48, -3], [48, 3], [26, 3], [26, 8], [4, 8], [4, 30], [-8, 30], [-8, 8], [-16, 8], [-18, 22], [-28, 22], [-26, 6], [-44, -4], [-44, -8]]); }
+  else if (kind === 'rifle') { P([[-60, -6], [-30, -8], [26, -8], [60, -4], [60, 2], [26, 4], [8, 4], [8, 22], [-4, 22], [-4, 4], [-30, 6], [-36, 12], [-60, 10]]); P([[-14, -8], [14, -8], [14, -16], [-14, -16]]); }
+  else if (kind === 'shotgun') { P([[-64, -6], [-30, -9], [30, -9], [66, -6], [66, -1], [30, 1], [-8, 1], [-12, 12], [-22, 12], [-24, 2], [-34, 7], [-64, 12]]); P([[8, 1], [30, 1], [30, 9], [8, 9]]); }
+  else if (kind === 'revolver') { P([[-20, -9], [6, -9], [6, 7], [-6, 7], [-8, 12], [-12, 12], [-14, 28], [-28, 24], [-22, 6], [-26, -3]]); g.beginPath(); g.arc(14, 0, 11, 0, 6.3); g.fill(); g.stroke(); P([[24, -6], [60, -6], [60, 2], [24, 2]]); }
+  else if (kind === 'raygun') { g.beginPath(); g.ellipse(-4, 0, 30, 15, 0, 0, 6.3); g.fill(); g.stroke(); P([[26, -8], [54, -4], [54, 4], [26, 8]]); for (const x of [8, 18, 28]) { g.beginPath(); g.moveTo(x, -16); g.lineTo(x, 16); g.stroke(); } P([[-26, 10], [-12, 10], [-16, 30], [-28, 30]]); g.beginPath(); g.moveTo(-4, -15); g.lineTo(-4, -26); g.lineTo(14, -15); g.stroke(); }
+  g.restore();
+}
+const boardT = (kind, label, price) => memo('board' + kind, () => tex(128, 64, (g) => {
+  rect(g, 0, 0, 128, 64, '#3a2630'); for (let r = 0; r < 8; r++) { const y = r * 8, off = r % 2 ? 8 : 0; rect(g, 0, y + 7, 128, 1, 'rgba(10,4,10,.7)'); for (let x = -off; x < 128; x += 16) rect(g, x + 15, y, 1, 8, 'rgba(10,4,10,.7)'); for (let x = -off; x < 128; x += 16) if (rnd() < .5) rect(g, x + 1, y + 1, 14, 6, 'rgba(255,255,255,.05)'); }
+  shade(g, 0, 0, 128, 64, 'rgba(0,0,0,.35)', 'rgba(0,0,0,.05)'); blot(g, 64, 28, 52, 0xffd890, .22);
+  outline(g, kind, 64, 27, .85); rect(g, 4, 46, 120, 14, '#14111a'); rect(g, 4, 46, 120, 2, '#ffd23a'); words(g, label, 38, 54, 10, '#fff8e0', { max: 62 }); words(g, '$' + price, 100, 54, 10, '#86e04a', { max: 40 });
+  speckle(g, 0, 0, 128, 64, 160, .3, .08, 1);
+}, { cap: 128 }));
+/** A display board on the wall; faces +z. `kind` is the gun's model name. Returns the group. */
+export function wallBoard(parent, kind, label, price) {
+  const g = group(parent), bd = group(g, 0, 2.15, .62); bd.rotation.x = -.7;
+  const f = new Build(); bevel(f.ink('#2a2632'), 3.5, 1.9, .16, 0, 0, 0, .04); for (const sx of [-1, 1]) for (const sy of [-1, 1]) f.ink('#b8b4c8').box(.1, .1, .06, sx * 1.62, sy * .82, .09);   // frame and bolts
+  f.ink('#ffd23a').box(3.6, .07, .18, 0, .97, 0).box(3.6, .07, .18, 0, -.97, 0).box(.07, 2.0, .18, -1.8, 0, 0).box(.07, 2.0, .18, 1.8, 0, 0); f.mesh(mat({ glow: .5, env: .3 }), bd);
+  new Build().ink('#ffffff').quad([-1.66, -.88, .09], [1.66, -.88, .09], [1.66, .88, .09], [-1.66, .88, .09]).mesh(mat({ map: boardT(kind, label, price), glow: .55 }), bd);
+  new Build().ink('#3a3448').box(.14, 1.5, .14, -1.4, -1.35, -.3).box(.14, 1.5, .14, 1.4, -1.35, -.3).mesh(mat({ env: .3 }), g);
+  const gm = makeGun(kind, bd); gm.scale.setScalar(kind === 'raygun' ? 2.5 : 2.7); gm.position.set(0, .25, .24); gm.rotation.y = Math.PI / 2;
+  const pegs = new Build().ink('#b8b4c8').box(.08, .08, .22, -.7, .12, .16).box(.08, .08, .22, .7, .12, .16).mesh(mat({ env: .6 }), bd);
+  return g;
+}
+
+// ---------------------------------------------------------------- coins and cash: shared geometry for the instanced drops
+const coinFace = () => memo('coinFace', () => tex(64, 64, (g) => {
+  rect(g, 0, 0, 64, 64, '#d9a521'); const q = g.createRadialGradient(26, 24, 2, 32, 32, 34); q.addColorStop(0, '#fff0a0'); q.addColorStop(.55, '#f1c232'); q.addColorStop(1, '#a8761a'); g.fillStyle = q; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill();
+  g.strokeStyle = '#8a5c12'; g.lineWidth = 3; g.beginPath(); g.arc(32, 32, 27, 0, 6.3); g.stroke(); g.strokeStyle = '#ffe58a'; g.lineWidth = 2; g.beginPath(); g.arc(32, 32, 21, 0, 6.3); g.stroke();
+  g.fillStyle = '#8a5c12'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832 - 1.5708, r = i % 2 ? 7 : 15; g.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } g.closePath(); g.fill();
+  g.fillStyle = '#ffe58a'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832 - 1.5708, r = i % 2 ? 5 : 12; g.lineTo(31 + Math.cos(a) * r, 31 + Math.sin(a) * r); } g.closePath(); g.fill();
+}, { cap: 64 }));
+/** A gold coin standing on its edge's axis (flat, axis y): rim plus two embossed faces. */
+export function coinGeo(scale = 1) {
+  const b = new Build(); b.region(.02, .02, .06, .06).ink('#ffffff').tube(.34 * scale, .34 * scale, .07 * scale, 18, -.035 * scale).region();
+  disc(b.at(0, .036 * scale, 0), .31 * scale, 0, 18, true).at(); b.at(0, -.036 * scale, 0); disc(b, .31 * scale, 0, 18, false); b.at();
+  return b.geo({ crease: 50 });
+}
+export const coinMat = () => memo('coinMat', () => mat({ map: coinFace(), glow: .7, env: .9 }));
+/** Three coins in a stack, a little offset: for the mid-size drops. */
+export function stackGeo() {
+  const b = new Build(); for (const [x, y, z, r] of [[0, .035, 0, 0], [.04, .105, -.03, .5], [-.02, .175, .02, 1.1]]) { b.at(x, y, z, 0, r, 0); b.region(.02, .02, .06, .06).tube(.34, .34, .07, 16, -.035).region(); disc(b.at(x, y + .036, z, 0, r, 0), .31, 0, 16, true); }
+  b.at(); return b.geo({ crease: 50 });
+}
+const noteT = () => memo('noteT', () => tex(64, 32, (g) => { rect(g, 0, 0, 64, 32, '#7ab86a'); rect(g, 3, 3, 58, 26, '#9ad08a'); g.strokeStyle = '#3a6a3a'; g.lineWidth = 1.5; g.strokeRect(3, 3, 58, 26); g.fillStyle = '#4a8a4a'; g.beginPath(); g.ellipse(32, 16, 9, 11, 0, 0, 6.3); g.fill(); words(g, '100', 14, 9, 8, '#2a5a2a'); words(g, '100', 50, 23, 8, '#2a5a2a'); rect(g, 29, 0, 6, 32, 'rgba(255,255,255,.18)'); speckle(g, 0, 0, 64, 32, 50, .2, .08, 1); }, { cap: 64 }));
+/** A bundle of banknotes with a paper band (flat, axis y). */
+export function cashGeo() {
+  const b = new Build(), n = [[.0, .0, 0], [.012, .05, .02], [-.01, .1, -.015], [.008, .15, .01]];
+  for (const [x, y, r] of n) bevel(b.ink(y > .08 ? '#b6e0a4' : '#8cc47c'), .78, .045, .38, x, y + .03, 0, .01);
+  b.ink('#ece4d0'); bevel(b, .22, .27, .42, 0, .1, 0, .02); b.ink('#c8282c').box(.225, .05, .43, 0, .1, 0);
+  const top = new Build().ink('#ffffff').quad([-.39, .238, .19], [.39, .238, .19], [.39, .238, -.19], [-.39, .238, -.19]);
+  return { body: b.geo({ crease: 40 }), top: top.geo() };
+}
+export const cashMat = () => memo('cashMat', () => mat({ glow: .35, env: .15 }));
+export const noteMat = () => memo('noteMat', () => mat({ map: noteT(), glow: .4 }));
+
+// ---------------------------------------------------------------- pickups: each returns a group with `.userData.inner` that spins
+const crossT = () => memo('crossT', () => tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, '#f4f4f8'); rect(g, 22, 8, 20, 48, '#d8283a'); rect(g, 8, 22, 48, 20, '#d8283a'); rect(g, 24, 10, 16, 3, 'rgba(255,255,255,.4)'); speckle(g, 0, 0, 64, 64, 60, .2, .08, 1); }, { cap: 64 }));
+const ammoT = () => memo('ammoT', () => tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, '#5a7040'); g.strokeStyle = '#3a4a28'; g.lineWidth = 3; g.strokeRect(2, 2, 60, 60); words(g, 'AMMO', 32, 20, 16, '#f2d63a', { max: 52 }); for (let i = 0; i < 4; i++) { rect(g, 12 + i * 11, 34, 7, 20, '#d9a521'); rect(g, 12 + i * 11, 30, 7, 6, '#c8c0b0'); } speckle(g, 0, 0, 64, 64, 80, .25, .08, 1); }, { cap: 64 }));
+export function makePickupItem(kind, gunName) {
+  const g = group(), inner = group(g);
+  if (kind === 1) {                                                           // ammo can
+    bevel(new Build().ink('#5a7040'), .95, .56, .55, 0, 0, 0, .05).mesh(mat({ glow: .3, env: .25 }), inner, { crease: 40 });
+    new Build().ink('#ffffff').quad([-.4, .281, .25], [.4, .281, .25], [.4, .281, -.25], [-.4, .281, -.25]).mesh(mat({ map: ammoT(), glow: .55 }), inner);
+    new Build().ink('#3a3e4a').box(.07, .1, .08, -.3, .22, .28).box(.07, .1, .08, .3, .22, .28).beam([-.18, .28, 0], [.18, .28, 0], .04, .05).box(.04, .1, .04, -.19, .3, 0).box(.04, .1, .04, .19, .3, 0).mesh(mat({ env: .6 }), inner);   // latches and handle
+  } else if (kind === 2) {                                                    // medkit
+    bevel(new Build().ink('#f0f0f6'), .9, .56, .6, 0, 0, 0, .08).mesh(mat({ glow: .5, env: .3 }), inner, { crease: 45 });
+    new Build().ink('#ffffff').quad([-.3, .285, .3], [.3, .285, .3], [.3, .285, -.3], [-.3, .285, -.3]).mesh(mat({ map: crossT(), glow: .7 }), inner);
+    new Build().ink('#2a2832').beam([-.2, .3, 0], [.2, .3, 0], .045, .06).box(.05, .08, .05, -.21, .27, 0).box(.05, .08, .05, .21, .27, 0).mesh(mat({}), inner);
+    new Build().ink('#d8283a').box(.08, .28, .02, 0, .0, .31).box(.28, .08, .02, 0, .0, .31).mesh(mat({ glow: .6 }), inner);
+  } else if (kind === 3) {                                                    // rage core: a faceted red crystal in two spinning rings
+    new Build().ink('#ff2a3c').ball(.3, .46, .3, 6, 3).mesh(mat({ glow: 1.3, env: .6 }), inner, { crease: 20 }); new Build().ink('#ffd0a0').ball(.14, .22, .14, 6, 3).mesh(mat({ glow: 1.8 }), inner);
+    for (const [rx, rz] of [[.3, .0], [-.5, .9]]) { const r = new Build().ink('#ffe0a8').at(0, 0, 0, rx, 0, rz).loft([Build.ring(.62, .62, -.02, 18), Build.ring(.62, .62, .02, 18), Build.ring(.56, .56, .02, 18)], { cap: false }); r.mesh(mat({ glow: 1.1 }), inner); }
+  } else {                                                                    // a gun on a hovering hex pad
+    new Build().ink('#241e32').tube(.82, .78, .09, 6, -.32).ink('#ffd23a').tube(.86, .86, .035, 6, -.24).ink('#14101e').tube(.64, .64, .04, 6, -.205).mesh(mat({ glow: .6, env: .3 }), g);
+    const gun = makeGun(gunName, inner); gun.scale.setScalar(gunName === 'minigun' ? 1.25 : 1.75); gun.position.set(0, .05, -.1); gun.rotation.y = Math.PI / 2;
+  }
+  g.userData.inner = inner; g.userData.kind = kind; return g;
+}

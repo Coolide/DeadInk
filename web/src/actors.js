@@ -15,7 +15,7 @@ const ZT = [stainedCloth('#e6e6e6', 8), stainedCloth('#f0d8d0', 11), stainedClot
 let _metal, _plastic, _wood, _glowM;
 function mats() { return _metal ||= { metal: mat({ env: .75 }), plastic: mat({ env: .15 }), wood: mat({}), glow: mat({ glow: 1.2, unlit: true }) }; }
 export const GUNS = {
-  pistol: { name: 'PISTOL', dmg: 1, mag: 12 }, smg: { name: 'SMG', dmg: 1, mag: 30 }, shotgun: { name: 'SHOTGUN', dmg: 6, mag: 8 },
+  pistol: { name: 'PISTOL', dmg: 1, mag: 12 }, revolver: { name: 'REVOLVER', dmg: 6, mag: 6 }, raygun: { name: 'RAY GUN', dmg: 8, mag: 20 }, smg: { name: 'SMG', dmg: 1, mag: 30 }, shotgun: { name: 'SHOTGUN', dmg: 6, mag: 8 },
   rifle: { name: 'RIFLE', dmg: 2, mag: 30 }, flamer: { name: 'FLAMETHROWER', dmg: 1, mag: 200 }, minigun: { name: 'MINIGUN', dmg: 1, mag: 400 },
 };
 export function makeGun(kind, parent) {
@@ -94,6 +94,26 @@ export function makeGun(kind, parent) {
     hullPlastic.ink(dark).at(0, -.07, -.1, -.1, 0, 0).box(.04, .14, .06).at().box(.14, .03, .03, 0, -.14, -.1).box(.14, .03, .03, 0, .0, .2); guard(hullPlastic.ink(dark), .0, -.14, -.06);   // grip bar, front handle
     hullPlastic.ink('#2a2a36').box(.04, .14, .05, -.07, -.07, .2).box(.04, .14, .05, .07, -.07, .2);                                              // front handle posts
     hullGlow.ink('#ff6a2a').box(.02, .02, .02, 0, .09, .7);
+  } else if (kind === 'revolver') {
+    hullMetal.ink(blued).box(.04, .07, .17, 0, .082, .05).ink(steelHi).box(.03, .012, .16, 0, .12, .05);                                // frame, top strap
+    hullMetal.ink(steel).at(0, .078, .15, Math.PI / 2, 0, 0).tube(.043, .043, .1, 12, -0.05).at();                                         // cylinder
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; hullMetal.ink('#0a0a10').at(Math.cos(a) * .032, .078 + Math.sin(a) * .032, .15, Math.PI / 2, 0, 0).tube(.009, .009, .102, 6, -0.051).at(); }   // chambers
+    barrel(hullMetal.ink(steel), .02, .26, .31, .098); hullMetal.ink(steelHi).box(.016, .014, .26, 0, .126, .31);                          // barrel and its rib
+    barrel(hullMetal.ink(blued), .011, .2, .27, .056); hullMetal.ink(steelHi).box(.03, .034, .05, 0, .09, .185);                           // ejector rod, lug
+    hullMetal.ink('#0a0a10').box(.012, .016, .01, 0, .13, .435).ink(steelHi).box(.014, .02, .014, 0, .136, .43).box(.02, .012, .02, 0, .126, -.03);   // front + rear sight
+    hullMetal.ink(steelHi).at(0, .12, -.045, .5, 0, 0).box(.014, .04, .016).at();                                                           // hammer
+    hullWood.ink('#6a3f24').at(0, -.01, -.045, -.32, 0, 0).box(.048, .14, .075).at().ink('#4a2a18').at(0, -.01, -.045, -.32, 0, 0).box(.052, .13, .02).at();   // wooden grip with a dark panel
+    hullMetal.ink(steelHi).at(0, -.082, -.075, -.32, 0, 0).box(.05, .016, .08).at(); guard(hullPlastic.ink(dark), .035, .0, .1); hullPlastic.box(.008, .028, .008, 0, .014, .06);   // butt cap, guard, trigger
+  } else if (kind === 'raygun') {
+    hullMetal.ink('#c9ccd8').at(0, .09, .09, 0, 0, 0).ball(.058, .065, .2, 12, 6).at().ink('#e8742a').at(0, .09, .09, 0, 0, 0).ball(.06, .03, .1, 12, 4).at();   // silver body with an orange belt
+    for (const z of [.24, .31, .38]) hullMetal.ink(z > .3 ? '#e8742a' : '#9aa0b4').at(0, .09, z, Math.PI / 2, 0, 0).tube(.07 - (z - .24) * .1, .07 - (z - .24) * .1, .03, 14, -0.015).at();   // finned coils
+    hullMetal.ink('#6a6e80').at(0, .09, .47, Math.PI / 2, 0, 0).tube(.05, .028, .12, 12, -0.06).at().ink('#e8742a').at(0, .09, .56, Math.PI / 2, 0, 0).tube(.03, .03, .03, 12, -0.015).at();   // emitter horn
+    hullMetal.ink('#9aa0b4').box(.012, .08, .26, 0, .17, .1).ink('#e8742a').box(.014, .02, .1, 0, .2, .12).box(.012, .05, .01, 0, .14, .5);   // top fin, rear fin, antenna
+    hullMetal.ink('#6a6e80').at(0, .13, -.08, -.3, 0, 0).box(.03, .05, .08).at();                                                           // rear housing
+    hullGlow.ink('#7dff9c').at(0, .09, .6, 0, 0, 0).ball(.034, .034, .034, 10, 6).at().ink('#d6ffe0').at(0, .09, .6, 0, 0, 0).ball(.016, .016, .016, 8, 4).at();   // the charged tip
+    hullGlow.ink('#6ae8ff').box(.052, .05, .12, 0, .152, .02).ink('#b8f6ff').box(.04, .02, .1, 0, .176, .02);                            // energy cell window
+    hullGlow.ink('#7dff9c'); for (const z of [.27, .34, .41]) hullGlow.box(.14, .006, .006, 0, .09, z).box(.006, .14, .006, 0, .09, z);   // glowing coil seams
+    hullPlastic.ink('#3a2a46').at(0, .0, .0, -.22, 0, 0).box(.046, .15, .07).at().ink('#6a4a7a').at(0, .0, .0, -.22, 0, 0).box(.05, .02, .072).at(); guard(hullPlastic.ink(dark), .026, -.04, .06); hullPlastic.box(.008, .028, .008, 0, .006, .0);   // grip, guard
   }
   for (const [b, m] of [[hullMetal, M.metal], [hullPlastic, M.plastic], [hullWood, M.wood], [hullGlow, M.glow]]) if (b.P.length) b.mesh(m, g, { crease: 50 });
   return g;
@@ -108,7 +128,7 @@ export function equip(h, kind) {
   h.gun = makeGun(kind, h.torso); h.gun.position.set(.02, .28, .26); h.gunKind = kind;
 }
 export function poseShoot(h, t, k = 0) {
-  POSE.idle(h, t, k); const L = h.gunKind === 'pistol' ? 0 : 1;
+  POSE.idle(h, t, k); const L = h.gunKind === 'pistol' || h.gunKind === 'revolver' ? 0 : 1;
   h.hips.position.y = .92; h.torso.rotation.set(.04, 0, 0); h.head.rotation.set(.05, 0, 0);
   h.reach('R', .09, .30, .40, [1, -.6, 0]); h.reach('L', L ? -.02 : .04, .30, L ? .66 : .50, [-1, -.6, 0]);
   h.leg.L.hp.rotation.set(-.18, 0, .06); h.leg.R.hp.rotation.set(.22, 0, -.06); h.leg.L.kn.rotation.set(.1, 0, 0); h.leg.R.kn.rotation.set(.0, 0, 0);

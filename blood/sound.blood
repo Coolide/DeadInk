@@ -1,8 +1,8 @@
 namespace deadink
 
-// Every sound in Dead Ink is synthesised here with the Blood `audio` package (ChipVoice, 48 kHz).
-// The host asks for a finished mono buffer and plays it. Everything goes through two low-pass
-// filters and a light bit-crush, so the result is warm 8-bit and never bright or shrill.
+// Every sound in Dead Ink is synthesised here, 48 kHz. The host asks for a finished mono sound effect (`sfx`) or a stereo music loop (`music`) and plays it.
+// The guns and impacts are layered natural sounds (noise cracks, sine bodies, reflections); the pickups and boss sounds still use the soft chip voices of
+// the Blood `audio` package. The music is plain DSP: guitars, drums, bass and a small orchestra.
 
 const SR: f32 = 48000.0
 
@@ -126,63 +126,395 @@ priv fn finish(mut out: [f32], n: u64, cut: f32, crush: f32, peak_to: f32) {
     }
 }
 
+
+// ---------------------------------------------------------------- sound effects: layered, natural building blocks
+// A gun shot is several layers added into one buffer: a very short bright crack (band-limited noise), a pitched-down body and a sub thump
+// (sine sweeps), a decaying noise tail with early reflections (`slap`) for a street feel, and a small mechanical layer (clicks, shells).
+// `finish2` then removes sub-sonic rumble, saturates softly so the body is as loud as the crack, rounds the top and sets the peak.
+
+/// Per-sample multiplier for an exponential decay of `rate` per second.
+priv fn dk(rate: f32) -> f32 { (-rate / SR).exp() }
+priv fn rnd01(st: u64) -> f32 { st.to_f32() / 4294967296.0 }
+
+/// Band-limited noise burst. hp and lp are one-pole coefficients (0.02 is about 150 Hz, 0.1 about 800 Hz, 0.3 about 2.7 kHz, 0.6 about 7 kHz);
+/// the high end is two poles deep. `decay` is per second, `drive` > 0 adds a tanh squash, `att_ms` is a linear fade-in.
+priv fn nburst(mut out: [f32], ms: f32, dur_ms: f32, decay: f32, hp: f32, lp: f32, vel: f32, att_ms: f32, drive: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let st: u64 = seed
+    let h: f32 = 0.0
+    let a1: f32 = 0.0
+    let a2: f32 = 0.0
+    let env: f32 = 1.0
+    let de: f32 = dk(decay)
+    let att: f32 = att_ms * 48.0 + 1.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        st = noise_next(st)
+        let x: f32 = nf(st)
+        h += hp * (x - h)
+        a1 += lp * ((x - h) - a1)
+        a2 += lp * (a1 - a2)
+        let a: f32 = if k.to_f32() < att { k.to_f32() / att } else { 1.0 }
+        let y: f32 = if drive > 0.0 { (a2 * drive).tanh() } else { a2 }
+        out[start + k] += y * env * vel * a
+        env *= de
+        k += 1
+    }
+}
+
+/// A sine body that sweeps from f0 down to f1 (`sweep` per second), decays at `decay`, and is saturated by `drive` (0 = clean).
+priv fn sbody(mut out: [f32], ms: f32, f0: f32, f1: f32, sweep: f32, decay: f32, vel: f32, drive: f32) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let ph: f32 = 0.0
+    let es: f32 = 1.0
+    let env: f32 = 1.0
+    let ds: f32 = dk(sweep)
+    let de: f32 = dk(decay)
+    let norm: f32 = if drive > 0.0 { 1.0 / drive.tanh() } else { 1.0 }
+    let len: u64 = (7.0 / decay * SR).to_u64()
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        ph += 6.2831855 * (f1 + (f0 - f1) * es) / SR
+        let s: f32 = ph.sin()
+        let y: f32 = if drive > 0.0 { (s * drive).tanh() * norm } else { s }
+        out[start + k] += y * env * vel
+        es *= ds
+        env *= de
+        k += 1
+    }
+}
+
+/// A struck-metal or glass ping: a damped sine plus a quieter, faster-fading inharmonic partial (x2.76).
+/// glide: start offset as a fraction of hz (0.3 starts 30% high, -0.4 starts low and rises like a bubble); it settles at `grate` per second.
+priv fn sping(mut out: [f32], ms: f32, hz: f32, decay: f32, vel: f32, glide: f32, grate: f32) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (6.0 / decay * SR).to_u64()
+    let p1: f32 = 0.0
+    let p2: f32 = 0.0
+    let env: f32 = 1.0
+    let de: f32 = dk(decay)
+    let ge: f32 = 1.0
+    let dg: f32 = dk(grate)
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let f: f32 = hz * (1.0 + glide * ge)
+        p1 += 6.2831855 * f / SR
+        p2 += 6.2831855 * f * 2.76 / SR
+        out[start + k] += (p1.sin() + 0.32 * p2.sin() * env) * env * vel
+        env *= de
+        ge *= dg
+        k += 1
+    }
+}
+
+/// Noise through a resonant band-pass whose centre sweeps from f0 to f1 (`sweep` per second): wet squelches, whooshes, scrapes.
+priv fn sband(mut out: [f32], ms: f32, dur_ms: f32, decay: f32, f0: f32, f1: f32, sweep: f32, q: f32, vel: f32, att_ms: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let st: u64 = seed
+    let low: f32 = 0.0
+    let band: f32 = 0.0
+    let env: f32 = 1.0
+    let es: f32 = 1.0
+    let de: f32 = dk(decay)
+    let ds: f32 = dk(sweep)
+    let damp: f32 = 1.0 / q
+    let att: f32 = att_ms * 48.0 + 1.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        st = noise_next(st)
+        let x: f32 = nf(st)
+        let fc: f32 = 6.2831855 * (f1 + (f0 - f1) * es) / SR
+        if fc > 0.8 { fc = 0.8 }
+        let high: f32 = x - low - band * damp
+        band += fc * high
+        low += fc * band
+        let a: f32 = if k.to_f32() < att { k.to_f32() / att } else { 1.0 }
+        out[start + k] += band * damp * env * vel * a
+        env *= de
+        es *= ds
+        k += 1
+    }
+}
+
+/// `n` tiny noise clicks at random times inside [ms, ms + dur_ms]: crunch, crackle, debris.
+priv fn scrackle(mut out: [f32], ms: f32, dur_ms: f32, n: u64, vel: f32, hp: f32, lp: f32, seed: u64) {
+    let st: u64 = seed
+    for j in 0..n {
+        st = noise_next(st)
+        let at: f32 = ms + rnd01(st) * dur_ms
+        st = noise_next(st)
+        let am: f32 = vel * (0.35 + 0.65 * rnd01(st))
+        st = noise_next(st)
+        let dec: f32 = 700.0 + 900.0 * rnd01(st)
+        nburst(mut out, at, 4.0, dec, hp, lp, am, 0.0, 0.0, seed + 31 * j + 7)
+    }
+}
+
+/// A small mechanical click: a noise tick over a short metallic ring (slide, bolt, pump, hammer).
+priv fn sclick(mut out: [f32], ms: f32, hz: f32, vel: f32, seed: u64) {
+    nburst(mut out, ms, 8.0, 420.0, 0.1, 0.55, vel * 1.6, 0.0, 0.0, seed)
+    sping(mut out, ms, hz, 110.0, vel * 0.5, 0.0, 1.0)
+}
+
+/// Early reflections off buildings: up to four delayed, darkened (`dark`, a one-pole coefficient) copies of what is already in out[0..n).
+priv fn slap(mut out: [f32], n: u64, d1: f32, g1: f32, d2: f32, g2: f32, d3: f32, g3: f32, d4: f32, g4: f32, dark: f32) {
+    let s1: u64 = (d1 * 48.0).to_u64()
+    let s2: u64 = (d2 * 48.0).to_u64()
+    let s3: u64 = (d3 * 48.0).to_u64()
+    let s4: u64 = (d4 * 48.0).to_u64()
+    let lp: f32 = 0.0
+    for i in 0..n {
+        let x: f32 = (if i >= s1 { out[i - s1] * g1 } else { 0.0 }) + (if i >= s2 { out[i - s2] * g2 } else { 0.0 }) + (if i >= s3 { out[i - s3] * g3 } else { 0.0 }) + (if i >= s4 { out[i - s4] * g4 } else { 0.0 })
+        lp += dark * (x - lp)
+        out[i] += lp
+    }
+}
+
+/// A rough low voice for the dead: a glottal pulse train with jitter, a growl wobble (`rough`), noise (`breath`) and two vowel formants.
+priv fn srasp(mut out: [f32], ms: f32, dur_ms: f32, f_start: f32, f_end: f32, vel: f32, rough: f32, breath: f32, fm1: f32, fm2: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let ph: f32 = 0.0
+    let st: u64 = seed
+    let jit: f32 = 0.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let u: f32 = k.to_f32() / len.to_f32()
+        let t: f32 = k.to_f32() / SR
+        st = noise_next(st)
+        jit += 0.002 * (nf(st) - jit)
+        let f0: f32 = (f_start + (f_end - f_start) * u) * (1.0 + 6.0 * jit) + 2.5 * (t * 29.0).sin()
+        ph += f0 / SR
+        if ph >= 1.0 { ph -= 1.0 }
+        let s: f32 = 0.0
+        for h in 1..16 {
+            let hf: f32 = h.to_f32() * f0
+            let am: f32 = (-((hf - fm1) / 260.0) * ((hf - fm1) / 260.0)).exp() + 0.6 * (-((hf - fm2) / 380.0) * ((hf - fm2) / 380.0)).exp()
+            s += (6.2831855 * ph * h.to_f32()).sin() * am / h.to_f32().sqrt()
+        }
+        let wob: f32 = 1.0 - rough * (0.5 + 0.5 * (t * 6.2831855 * 34.0).sin())
+        st = noise_next(st)
+        let env: f32 = (u * 14.0).min(1.0) * (1.0 - u * 0.85)
+        out[start + k] += (s * 0.5 + nf(st) * breath) * wob * env * vel
+        k += 1
+    }
+}
+
+/// Removes sub-sonic rumble, saturates softly (drive on the peak-normalised signal), rounds the top, then sets the peak.
+priv fn finish2(mut out: [f32], n: u64, hp_hz: f32, drive: f32, cut: f32, peak_to: f32) {
+    let kh: f32 = 1.0 - (-6.2831855 * hp_hz / SR).exp()
+    let kc: f32 = 1.0 - (-6.2831855 * cut / SR).exp()
+    let hl: f32 = 0.0
+    let peak0: f32 = 0.0001
+    for i in 0..n {
+        let x: f32 = out[i]
+        hl += kh * (x - hl)
+        out[i] = x - hl
+        let a: f32 = out[i].abs()
+        if a > peak0 { peak0 = a }
+    }
+    let y1: f32 = 0.0
+    let y2: f32 = 0.0
+    let peak: f32 = 0.0001
+    for i in 0..n {
+        let x: f32 = out[i] / peak0
+        if drive > 0.0 { x = (x * drive).tanh() }
+        y1 += kc * (x - y1)
+        y2 += kc * (y1 - y2)
+        out[i] = y2
+        let a: f32 = y2.abs()
+        if a > peak { peak = a }
+    }
+    let g: f32 = peak_to / peak
+    for i in 0..n {
+        let tail: f32 = if i + 240 > n { (n - i).to_f32() / 240.0 } else { 1.0 }
+        let head: f32 = if i < 6 { i.to_f32() / 6.0 } else { 1.0 }
+        out[i] = out[i] * g * tail * head
+    }
+}
+
 priv fn sfx_ms(id: u32) -> f32 {
     match id {
-        0 => 170.0, 1 => 120.0, 2 => 230.0, 3 => 430.0, 4 => 280.0, 5 => 100.0,
-        6 => 130.0, 7 => 400.0, 8 => 240.0, 9 => 400.0, 10 => 1400.0, 11 => 900.0,
+        0 => 280.0, 1 => 110.0, 2 => 480.0, 3 => 720.0, 4 => 240.0, 5 => 90.0,
+        6 => 150.0, 7 => 440.0, 8 => 240.0, 9 => 400.0, 10 => 1400.0, 11 => 900.0,
         12 => 1700.0, 13 => 280.0, 14 => 700.0, 15 => 2400.0, 16 => 720.0, 17 => 100.0,
-        18 => 380.0, 19 => 700.0, 20 => 720.0, 21 => 220.0, _ => 200.0,
+        18 => 380.0, 19 => 700.0, 20 => 720.0, 21 => 320.0, 22 => 950.0, 23 => 520.0,
+        24 => 740.0, 25 => 380.0, 26 => 200.0, 27 => 540.0, 28 => 320.0, 29 => 150.0,
+        30 => 150.0, 31 => 150.0, 32 => 320.0, 33 => 380.0, 34 => 200.0, _ => 200.0,
     }
+}
+
+/// Bullet into flesh: a wet slap, a low thud and a resonant squelch. `v` (0-3) picks a different pitch, timing and noise, so repeats do not sound alike.
+priv fn fx_hit(mut out: [f32], v: u64) {
+    let tf0: f32 = 150.0
+    let tf1: f32 = 52.0
+    let shp: f32 = 0.05
+    let slp: f32 = 0.32
+    let q0: f32 = 1100.0
+    let q1: f32 = 360.0
+    let qd: f32 = 38.0
+    if v == 1 { tf0 = 178.0; tf1 = 60.0; shp = 0.07; slp = 0.4; q0 = 1500.0; q1 = 480.0; qd = 46.0 }
+    if v == 2 { tf0 = 128.0; tf1 = 46.0; shp = 0.04; slp = 0.26; q0 = 850.0; q1 = 300.0; qd = 32.0 }
+    if v == 3 { tf0 = 160.0; tf1 = 56.0; shp = 0.09; slp = 0.34; q0 = 1250.0; q1 = 420.0; qd = 42.0 }
+    nburst(mut out, 0.0, 30.0, 110.0, shp, slp, 6.0, 0.3, 1.2, 1300 + v * 17)
+    nburst(mut out, 0.0, 8.0, 420.0, 0.3, 0.7, 1.8, 0.0, 0.0, 1400 + v * 17)
+    sbody(mut out, 0.0, tf0, tf1, 52.0, 34.0, 0.8, 1.4)
+    sbody(mut out, 2.0 + v.to_f32(), tf0 * 0.55, tf1 * 0.8, 40.0, 26.0, 0.5, 0.0)
+    sband(mut out, 3.0, 85.0, qd, q0, q1, 30.0, 3.0, 2.4, 1.0, 1500 + v * 17)
+}
+
+/// Bullet into a zombie that dies: a bigger wet slap, two thuds, a handful of bone crunches, a fluid tail with a few drops.
+priv fn fx_kill(mut out: [f32]) {
+    nburst(mut out, 0.0, 45.0, 80.0, 0.04, 0.3, 7.0, 0.3, 1.2, 1700)
+    sbody(mut out, 0.0, 150.0, 42.0, 24.0, 10.0, 1.0, 1.5)
+    scrackle(mut out, 8.0, 60.0, 9, 4.0, 0.05, 0.4, 1710)
+    sbody(mut out, 68.0, 96.0, 46.0, 9.0, 8.0, 0.6, 1.2)
+    nburst(mut out, 70.0, 120.0, 40.0, 0.03, 0.25, 0.9, 0.5, 0.0, 1720)
+    sband(mut out, 25.0, 320.0, 11.0, 650.0, 230.0, 14.0, 2.5, 1.8, 6.0, 1730)
+    nburst(mut out, 40.0, 340.0, 8.0, 0.015, 0.1, 0.9, 12.0, 0.0, 1740)
+    sping(mut out, 150.0, 640.0, 70.0, 0.1, -0.4, 40.0)
+    sping(mut out, 215.0, 520.0, 80.0, 0.08, -0.4, 40.0)
+    sping(mut out, 290.0, 760.0, 90.0, 0.06, -0.4, 40.0)
+}
+
+/// A gory splat: a big wet burst, a squelch sweeping down and a fluid tail of drops. `v` 0 or 1.
+priv fn fx_splat(mut out: [f32], v: u64) {
+    let sq0: f32 = 1500.0
+    let sq1: f32 = 260.0
+    let lo: f32 = 110.0
+    if v == 1 { sq0 = 1150.0; sq1 = 210.0; lo = 95.0 }
+    nburst(mut out, 0.0, 70.0, 38.0, 0.03, 0.26, 6.0, 0.6, 1.0, 1800 + v * 23)
+    sband(mut out, 0.0, 190.0, 17.0, sq0, sq1, 16.0, 4.0, 3.2, 1.0, 1810 + v * 23)
+    sbody(mut out, 0.0, lo, 46.0, 30.0, 20.0, 0.8, 1.2)
+    nburst(mut out, 30.0, 240.0, 12.0, 0.015, 0.13, 0.8, 8.0, 0.0, 1820 + v * 23)
+    scrackle(mut out, 20.0, 80.0, 5, 0.5, 0.04, 0.3, 1830 + v * 23)
+    sping(mut out, 90.0 + v.to_f32() * 12.0, 700.0, 80.0, 0.09, -0.4, 40.0)
+    sping(mut out, 170.0 - v.to_f32() * 20.0, 560.0, 90.0, 0.07, -0.4, 40.0)
+    sping(mut out, 235.0, 840.0, 100.0, 0.05, -0.4, 40.0)
+}
+
+/// Ricochet off metal: a noise tick, a bright inharmonic ring with a downward glide, and a thin falling whine. `v` 0 or 1 pick different pitches.
+priv fn fx_ping(mut out: [f32], v: u64) {
+    let hz: f32 = 2350.0
+    let gl: f32 = 0.3
+    let z0: f32 = 4200.0
+    let z1: f32 = 1500.0
+    if v == 1 { hz = 3050.0; gl = 0.2; z0 = 5200.0; z1 = 2100.0 }
+    nburst(mut out, 0.0, 6.0, 700.0, 0.3, 0.75, 1.6, 0.0, 0.0, 2000 + v * 11)
+    sping(mut out, 0.0, hz, 12.0, 1.0, gl, 28.0)
+    sping(mut out, 0.0, hz * 0.62, 20.0, 0.35, gl, 28.0)
+    sband(mut out, 0.0, 200.0, 18.0, z0, z1, 22.0, 6.0, 0.5, 0.5, 2010 + v * 11)
+    sbody(mut out, 0.0, 700.0, 240.0, 90.0, 80.0, 0.25, 0.0)
+}
+
+/// A bullet chipping concrete or brick: a dry tick, grit, a short thock and a little dust. `v` 0 or 1.
+priv fn fx_chip(mut out: [f32], v: u64) {
+    let th: f32 = 520.0
+    let dh: f32 = 0.25
+    if v == 1 { th = 430.0; dh = 0.18 }
+    nburst(mut out, 0.0, 14.0, 380.0, 0.15, 0.55, 2.6, 0.0, 1.0, 2100 + v * 13)
+    scrackle(mut out, 1.0, 55.0, 8, 1.2, 0.1, 0.5, 2110 + v * 13)
+    sbody(mut out, 0.0, th, th * 0.33, 90.0, 85.0, 0.8, 1.0)
+    nburst(mut out, 6.0, 130.0, 30.0, dh, 0.6, 0.3, 3.0, 0.0, 2120 + v * 13)
+    sping(mut out, 38.0 + v.to_f32() * 9.0, 3300.0 + v.to_f32() * 700.0, 150.0, 0.07, 0.0, 1.0)
+    sping(mut out, 72.0, 4600.0 - v.to_f32() * 900.0, 170.0, 0.05, 0.0, 1.0)
 }
 
 /// Renders sound effect `id` into `out`. Returns the number of samples. Ids:
 /// 0 pistol, 1 smg, 2 rifle, 3 shotgun, 4 flame, 5 minigun, 6 hit, 7 kill, 8 coin, 9 pickup, 10 gate,
 /// 11 wave, 12 boss, 13 hurt, 14 heartbeat, 15 game over, 16 upgrade, 17 empty, 18 reload, 19 rage,
-/// 20 groan, 21 splat
+/// 20 groan, 21 splat, 22 revolver, 23 raygun, 24 glass, 25 ping, 26 chip, 27 spawn, 28 zap,
+/// 29-31 hit2-hit4 (variants of hit), 32 splat2, 33 ping2, 34 chip2
 @export("sfx")
 pub fn sfx(id: u32, mut out: [f32]) -> u32 {
     let n: u64 = umin((sfx_ms(id) * 48.0).to_u64(), out.len())
     for i in 0..out.len() { out[i] = 0.0 }
     let cut: f32 = 2000.0
+    let drv: f32 = 0.0
     if id == 0 {
-        sburst(mut out, 0.0, 160.0, 62.0, 0.5, 0.75, 3.6, 0.0, 1)
-        sburst(mut out, 0.0, 180.0, 24.0, 0.03, 0.4, 1.1, 0.0, 2)
-        sthump(mut out, 0.0, 200.0, 70.0, 40.0, 26.0, 0.7)
-        cut = 5600.0
+        // pistol: a snappy 9mm
+        nburst(mut out, 0.0, 40.0, 170.0, 0.2, 0.6, 8.0, 0.0, 1.2, 101)
+        nburst(mut out, 0.0, 90.0, 55.0, 0.08, 0.35, 4.0, 0.0, 0.0, 102)
+        sbody(mut out, 0.0, 340.0, 98.0, 70.0, 38.0, 0.9, 1.5)
+        sbody(mut out, 0.0, 160.0, 62.0, 45.0, 26.0, 0.8, 1.2)
+        nburst(mut out, 3.0, 230.0, 16.0, 0.03, 0.12, 1.2, 3.0, 0.0, 103)
+        sclick(mut out, 62.0, 1900.0, 0.18, 104)
+        sping(mut out, 150.0, 4300.0, 60.0, 0.1, 0.0, 1.0)
+        sping(mut out, 168.0, 3500.0, 70.0, 0.05, 0.0, 1.0)
+        slap(mut out, n, 14.0, 0.34, 29.0, 0.2, 53.0, 0.11, 0.0, 0.0, 0.35)
+        cut = 8000.0
+        drv = 2.4
     } else if id == 1 {
-        sburst(mut out, 0.0, 120.0, 85.0, 0.5, 0.7, 3.0, 0.0, 3)
-        sburst(mut out, 0.0, 130.0, 34.0, 0.03, 0.4, 1.0, 0.0, 4)
-        sthump(mut out, 0.0, 230.0, 90.0, 55.0, 38.0, 0.7)
-        cut = 5200.0
+        // smg: light and tight
+        nburst(mut out, 0.0, 25.0, 300.0, 0.25, 0.62, 7.0, 0.0, 1.2, 111)
+        nburst(mut out, 0.0, 60.0, 80.0, 0.08, 0.3, 3.4, 0.0, 0.0, 112)
+        sbody(mut out, 0.0, 300.0, 120.0, 80.0, 52.0, 1.0, 1.4)
+        sbody(mut out, 0.0, 150.0, 70.0, 60.0, 40.0, 0.5, 1.0)
+        nburst(mut out, 3.0, 100.0, 42.0, 0.05, 0.2, 0.8, 2.0, 0.0, 113)
+        sping(mut out, 62.0, 2300.0, 240.0, 0.09, 0.0, 1.0)
+        slap(mut out, n, 11.0, 0.22, 24.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.4)
+        cut = 7000.0
+        drv = 2.2
     } else if id == 2 {
-        sburst(mut out, 0.0, 230.0, 48.0, 0.45, 0.7, 3.6, 0.0, 5)
-        sburst(mut out, 0.0, 230.0, 15.0, 0.025, 0.35, 1.5, 0.0, 6)
-        sthump(mut out, 0.0, 170.0, 55.0, 30.0, 20.0, 1.1)
-        cut = 4800.0
+        // rifle: a big crack and a long tail off the buildings
+        nburst(mut out, 0.0, 80.0, 100.0, 0.12, 0.6, 8.0, 0.0, 1.3, 121)
+        nburst(mut out, 0.0, 15.0, 350.0, 0.3, 0.75, 4.5, 0.0, 0.0, 122)
+        sbody(mut out, 0.0, 220.0, 72.0, 50.0, 22.0, 1.2, 1.8)
+        sbody(mut out, 0.0, 100.0, 45.0, 30.0, 12.0, 1.0, 1.4)
+        nburst(mut out, 0.0, 200.0, 25.0, 0.03, 0.2, 1.7, 0.0, 0.0, 123)
+        nburst(mut out, 8.0, 450.0, 7.5, 0.02, 0.1, 1.0, 6.0, 0.0, 124)
+        sping(mut out, 215.0, 4800.0, 55.0, 0.06, 0.0, 1.0)
+        slap(mut out, n, 22.0, 0.38, 43.0, 0.26, 71.0, 0.18, 120.0, 0.1, 0.3)
+        cut = 8000.0
+        drv = 2.6
     } else if id == 3 {
-        sburst(mut out, 0.0, 430.0, 24.0, 0.4, 0.65, 3.8, 0.0, 7)
-        sburst(mut out, 0.0, 430.0, 8.5, 0.02, 0.3, 1.6, 0.0, 8)
-        sthump(mut out, 0.0, 120.0, 40.0, 24.0, 13.0, 1.5)
-        cut = 4200.0
+        // shotgun: a huge boom with sub weight, then the pump and a shell on the ground
+        nburst(mut out, 0.0, 90.0, 70.0, 0.1, 0.5, 8.0, 0.0, 1.5, 131)
+        nburst(mut out, 0.0, 250.0, 14.0, 0.03, 0.22, 2.4, 0.0, 0.0, 132)
+        sbody(mut out, 0.0, 105.0, 34.0, 18.0, 6.5, 2.4, 2.0)
+        sbody(mut out, 0.0, 190.0, 62.0, 45.0, 15.0, 1.4, 1.6)
+        nburst(mut out, 10.0, 600.0, 5.5, 0.02, 0.09, 1.2, 10.0, 0.0, 133)
+        slap(mut out, n, 26.0, 0.4, 48.0, 0.3, 85.0, 0.22, 140.0, 0.14, 0.3)
+        sclick(mut out, 350.0, 700.0, 0.36, 134)
+        sping(mut out, 350.0, 1500.0, 150.0, 0.12, 0.0, 1.0)
+        sclick(mut out, 440.0, 560.0, 0.42, 135)
+        sping(mut out, 440.0, 1200.0, 140.0, 0.14, 0.0, 1.0)
+        sping(mut out, 540.0, 3900.0, 55.0, 0.1, 0.0, 1.0)
+        sping(mut out, 566.0, 5200.0, 70.0, 0.06, 0.0, 1.0)
+        sping(mut out, 600.0, 3300.0, 80.0, 0.05, 0.0, 1.0)
+        cut = 6500.0
+        drv = 2.6
     } else if id == 4 {
-        sburst(mut out, 0.0, 280.0, 6.0, 0.03, 0.5, 2.2, 45.0, 9)
-        sburst(mut out, 40.0, 220.0, 8.0, 0.1, 0.6, 0.8, 30.0, 10)
-        cut = 3600.0
+        // flamethrower: a pressurised whoosh with a fwump and ignition crackle. Rises and falls smoothly so overlapping copies blend.
+        sband(mut out, 0.0, 240.0, 3.0, 600.0, 1700.0, 9.0, 0.9, 2.2, 30.0, 141)
+        nburst(mut out, 0.0, 240.0, 5.0, 0.02, 0.1, 2.2, 30.0, 0.0, 142)
+        nburst(mut out, 8.0, 220.0, 6.0, 0.2, 0.6, 0.7, 40.0, 0.0, 143)
+        sbody(mut out, 0.0, 95.0, 46.0, 22.0, 14.0, 0.7, 0.0)
+        scrackle(mut out, 20.0, 190.0, 8, 0.8, 0.1, 0.55, 144)
+        cut = 5000.0
+        drv = 1.3
     } else if id == 5 {
-        sburst(mut out, 0.0, 100.0, 120.0, 0.45, 0.7, 2.4, 0.0, 11)
-        sburst(mut out, 0.0, 100.0, 50.0, 0.03, 0.4, 0.8, 0.0, 12)
-        sthump(mut out, 0.0, 180.0, 80.0, 60.0, 50.0, 0.6)
-        cut = 4600.0
-    } else if id == 6 {
-        sthump(mut out, 0.0, 150.0, 55.0, 55.0, 36.0, 1.0)
-        sburst(mut out, 0.0, 120.0, 40.0, 0.02, 0.22, 1.4, 0.0, 13)
-        cut = 2600.0
+        // minigun: one chattering round, short so 25 a second stay clear
+        nburst(mut out, 0.0, 22.0, 280.0, 0.22, 0.65, 6.5, 0.0, 1.2, 151)
+        sbody(mut out, 0.0, 280.0, 110.0, 90.0, 55.0, 0.9, 1.5)
+        sbody(mut out, 0.0, 130.0, 66.0, 70.0, 45.0, 0.5, 0.0)
+        nburst(mut out, 2.0, 70.0, 50.0, 0.03, 0.15, 0.9, 1.5, 0.0, 152)
+        sping(mut out, 0.0, 1250.0, 130.0, 0.2, 0.0, 1.0)
+        sping(mut out, 1.5, 2300.0, 190.0, 0.12, 0.0, 1.0)
+        sbody(mut out, 0.0, 150.0, 150.0, 1.0, 40.0, 0.12, 2.0)
+        slap(mut out, n, 9.0, 0.16, 20.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.4)
+        cut = 7000.0
+        drv = 2.2
+    } else if id == 6 || (id >= 29 && id <= 31) {
+        fx_hit(mut out, if id == 6 { 0 } else { (id - 28).to_u64() })
+        cut = 4500.0
+        drv = 1.6
     } else if id == 7 {
-        sburst(mut out, 0.0, 400.0, 11.0, 0.04, 0.22, 1.8, 0.0, 14)
-        sthump(mut out, 0.0, 160.0, 45.0, 22.0, 11.0, 1.2)
-        sburst(mut out, 8.0, 160.0, 36.0, 0.25, 0.6, 0.9, 0.0, 15)
-        sthump(mut out, 45.0, 95.0, 62.0, 6.0, 9.0, 0.55)
-        cut = 3000.0
+        fx_kill(mut out)
+        cut = 4200.0
+        drv = 1.6
     } else if id == 8 {
         tri(mut out, 0.0, 392.0, 55.0, 0.8, 1.0, 40.0, 0.4, 25.0, 0.0, 0.0)
         tri(mut out, 55.0, 587.0, 120.0, 0.8, 1.0, 100.0, 0.2, 60.0, 0.0, 0.0)
@@ -258,127 +590,529 @@ pub fn sfx(id: u32, mut out: [f32]) -> u32 {
     } else if id == 20 {
         sgroan(mut out, 0.0, 720.0, 82.0, 52.0, 1.0)
         cut = 2400.0
+    } else if id == 21 || id == 32 {
+        fx_splat(mut out, if id == 21 { 0 } else { 1 })
+        cut = 3800.0
+        drv = 1.5
+    } else if id == 22 {
+        // revolver: a hand cannon, deep boom, long tail
+        nburst(mut out, 0.0, 70.0, 90.0, 0.11, 0.55, 7.5, 0.0, 1.5, 161)
+        nburst(mut out, 0.0, 300.0, 12.0, 0.025, 0.2, 2.6, 0.0, 0.0, 162)
+        sbody(mut out, 0.0, 130.0, 40.0, 20.0, 8.0, 2.2, 1.8)
+        sbody(mut out, 0.0, 230.0, 75.0, 55.0, 14.0, 1.4, 1.5)
+        nburst(mut out, 12.0, 800.0, 4.2, 0.015, 0.08, 1.3, 12.0, 0.0, 163)
+        sping(mut out, 380.0, 4100.0, 55.0, 0.07, 0.0, 1.0)
+        sping(mut out, 410.0, 3300.0, 65.0, 0.05, 0.0, 1.0)
+        slap(mut out, n, 28.0, 0.42, 55.0, 0.32, 100.0, 0.25, 170.0, 0.17, 0.28)
+        cut = 6500.0
+        drv = 2.6
+    } else if id == 23 {
+        // raygun: a descending chirp with a slow wobble, a soft shimmering tail
+        let ph: f32 = 0.0
+        let ph2: f32 = 0.0
+        let ph3: f32 = 0.0
+        let es: f32 = 1.0
+        let ds: f32 = dk(15.0)
+        let env: f32 = 1.0
+        let de: f32 = dk(9.0)
+        let k: u64 = 0
+        while k < n {
+            let t: f32 = k.to_f32() / SR
+            let f: f32 = 340.0 + 2400.0 * es
+            let w: f32 = 1.0 + 0.035 * (6.2831855 * 52.0 * t).sin()
+            ph += 6.2831855 * f * w / SR
+            ph2 += 6.2831855 * f * 0.5 / SR
+            ph3 += 6.2831855 * f * 2.01 / SR
+            let a: f32 = if k < 96 { k.to_f32() / 96.0 } else { 1.0 }
+            out[k] += (ph.sin() + 0.5 * ph2.sin() + 0.18 * ph3.sin() * es) * env * a * 0.9
+            es *= ds
+            env *= de
+            k += 1
+        }
+        // shimmer: four detuned sines with a fast tremolo, fading in after the chirp
+        let hzs: [f32; 4] = [1850.0, 2410.0, 3130.0, 4260.0]
+        for j in 0..4 {
+            let hz: f32 = hzs[j]
+            let pp: f32 = 0.0
+            let dj: f32 = dk(6.5 + j.to_f32())
+            let ej: f32 = 1.0
+            let tr: f32 = 17.0 + j.to_f32() * 6.5
+            let kk: u64 = 0
+            while kk < n {
+                let t: f32 = kk.to_f32() / SR
+                pp += 6.2831855 * hz * (1.0 - 0.02 * ej) / SR
+                let fadein: f32 = if t < 0.03 { t / 0.03 } else { 1.0 }
+                out[kk] += pp.sin() * ej * fadein * (0.6 + 0.4 * (6.2831855 * tr * t).sin()) * 0.17
+                ej *= dj
+                kk += 1
+            }
+        }
+        sbody(mut out, 0.0, 170.0, 70.0, 30.0, 28.0, 0.6, 0.0)
+        cut = 6000.0
+        drv = 1.3
+    } else if id == 24 {
+        // glass: a sharp crack, a pane thud, grit, then a cascade of falling shards
+        nburst(mut out, 0.0, 25.0, 160.0, 0.35, 0.8, 3.0, 0.0, 1.0, 171)
+        nburst(mut out, 0.0, 80.0, 55.0, 0.12, 0.6, 1.8, 0.0, 0.0, 172)
+        sbody(mut out, 0.0, 210.0, 90.0, 60.0, 40.0, 0.7, 0.0)
+        scrackle(mut out, 4.0, 120.0, 16, 1.0, 0.18, 0.7, 173)
+        sping(mut out, 0.0, 2650.0, 26.0, 0.4, 0.0, 1.0)
+        sping(mut out, 0.0, 3900.0, 34.0, 0.3, 0.0, 1.0)
+        let st: u64 = 174
+        for j in 0..46 {
+            st = noise_next(st)
+            let u: f32 = j.to_f32() / 46.0
+            let at: f32 = 10.0 + 560.0 * u * u.sqrt()
+            st = noise_next(st)
+            let hz: f32 = 2600.0 + rnd01(st) * 6400.0
+            st = noise_next(st)
+            let dc: f32 = 60.0 + rnd01(st) * 190.0
+            st = noise_next(st)
+            let am: f32 = 0.5 * (1.0 - u * 0.78) * (0.4 + 0.6 * rnd01(st))
+            sping(mut out, at, hz, dc, am, 0.0, 1.0)
+        }
+        cut = 11000.0
+        drv = 1.3
+    } else if id == 25 || id == 33 {
+        fx_ping(mut out, if id == 25 { 0 } else { 1 })
+        cut = 9000.0
+        drv = 1.2
+    } else if id == 26 || id == 34 {
+        fx_chip(mut out, if id == 26 { 0 } else { 1 })
+        cut = 7500.0
+        drv = 1.5
+    } else if id == 27 {
+        // spawn: the ground gives, a thud, claws on dirt and a wet low growl
+        nburst(mut out, 0.0, 70.0, 40.0, 0.02, 0.18, 1.9, 1.0, 1.0, 181)
+        sbody(mut out, 0.0, 125.0, 36.0, 16.0, 9.0, 1.3, 1.5)
+        sband(mut out, 30.0, 230.0, 12.0, 1700.0, 700.0, 8.0, 2.0, 0.7, 25.0, 182)
+        srasp(mut out, 70.0, 450.0, 98.0, 58.0, 1.8, 0.55, 0.14, 560.0, 1050.0, 183)
+        sband(mut out, 90.0, 360.0, 8.0, 760.0, 280.0, 7.0, 3.0, 0.8, 20.0, 184)
+        scrackle(mut out, 40.0, 200.0, 7, 0.45, 0.04, 0.3, 185)
+        cut = 3200.0
+        drv = 1.4
+    } else if id == 28 {
+        // zap: a crackly electric pop with a short ring
+        nburst(mut out, 0.0, 30.0, 170.0, 0.1, 0.62, 3.0, 0.0, 1.5, 191)
+        scrackle(mut out, 0.0, 150.0, 14, 1.3, 0.2, 0.7, 192)
+        sping(mut out, 2.0, 1650.0, 30.0, 0.5, -0.2, 40.0)
+        sping(mut out, 2.0, 2480.0, 42.0, 0.35, -0.15, 40.0)
+        sbody(mut out, 0.0, 200.0, 70.0, 40.0, 35.0, 0.8, 0.0)
+        sbody(mut out, 0.0, 124.0, 120.0, 1.0, 24.0, 0.35, 3.0)
+        cut = 7500.0
+        drv = 1.6
     } else {
-        sburst(mut out, 0.0, 200.0, 24.0, 0.05, 0.3, 1.6, 0.0, 17)
-        sthump(mut out, 0.0, 110.0, 50.0, 28.0, 22.0, 0.8)
-        sburst(mut out, 0.0, 90.0, 60.0, 0.3, 0.65, 0.7, 0.0, 18)
+        nburst(mut out, 0.0, 100.0, 40.0, 0.1, 0.3, 1.0, 0.0, 0.0, 199)
         cut = 2400.0
     }
-    finish(mut out, n, cut, 0.0, 0.8)
+    if drv > 0.0 { finish2(mut out, n, 28.0, drv, cut, 0.8) } else { finish(mut out, n, cut, 0.0, 0.8) }
     n.to_u32()
 }
 
-// ---------------------------------------------------------------- music: alternative rock, 24 bars at 150 BPM, E minor, stereo
-// Everything here is plain DSP written in Blood: plucked-string guitars through an amp and cabinet, a pick bass, a sine kick,
-// a snare with a noise rattle, hats, a crash, and a small room. A sixteenth note is exactly 4800 frames at 48 kHz.
-//   bars 0-7   verse: palm-muted chugs; from bar 4 a clean arpeggio with an echo
-//   bars 8-11  pre-chorus: open chord stabs, a snare build
-//   bars 12-19 chorus: open power chords, a lead line, crash on the downbeat
-//   bars 20-23 outro: sustained chords and the arpeggio, then a tom fill back into the verse
-// The result is interleaved stereo: left, right, left, right. `music` returns the number of frames.
+// ---------------------------------------------------------------- music
+// Seven 24-, 20- or 16-bar stereo loops, all plain DSP written in Blood: plucked-string guitars through an amp and cabinet (rhythm, lead, clean),
+// a pick bass, kicks, snares, taikos and cymbals, and a small orchestra of saw strings, low brass swells ("braams"), a formant choir, a cello,
+// a Shepard riser and a hall. A sixteenth note is `six` frames (a whole number at 48 kHz). Everything is added into an interleaved stereo
+// buffer (left, right, left, right); a second buffer, the reverb send, collects what should be in the hall. `music` returns the frames.
+//
+// Riff strings are 16 characters, one per sixteenth. Chugs and open chords: '.' rest, '0'-'9' 'a' 'b' = a palm-muted chug that many semitones above
+// the root, 'A'-'L' = an open ringing chord 0-11 semitones above the root. Melody strings: '.' rest, '-' hold, 'a'-'z' a note 0-25 semitones above the
+// track's base note, a capital letter scoops up into the same note. Drum strings: '.' none, 'g' ghost, 'x' hit, 'X' accent.
+
+const TAU: f32 = 6.2831855
 
 priv fn noise_next(st: u64) -> u64 { (st * 1664525 + 1013904223) % 4294967296 }
 priv fn nf(st: u64) -> f32 { st.to_f32() / 2147483648.0 - 1.0 }
 
-/// Adds one stereo frame, wrapping round the loop.
-priv fn add2(mut out: [f32], frame: u64, l: f32, r: f32) {
-    let n: u64 = out.len() / 2
-    let i: u64 = (frame % n) * 2
-    out[i] += l
-    out[i + 1] += r
+/// Adds one stereo frame. Nothing wraps here: what runs past the loop end is folded back to the start by `fold`.
+priv fn emit_frame(mut out: [f32], frame: u64, l: f32, r: f32) {
+    let i: u64 = frame * 2
+    if i + 1 < out.len() {
+        out[i] += l
+        out[i + 1] += r
+    }
+}
+/// The dry sound goes to `out`; a copy at level `send` goes to the reverb bus.
+priv fn put(mut out: [f32], mut bus: [f32], frame: u64, l: f32, r: f32, send: f32) {
+    emit_frame(mut out, frame, l, r)
+    if send > 0.0 { emit_frame(mut bus, frame, l * send, r * send) }
 }
 priv fn gl_of(pan: f32) -> f32 { if pan > 0.0 { 1.0 - pan } else { 1.0 } }
 priv fn gr_of(pan: f32) -> f32 { if pan < 0.0 { 1.0 + pan } else { 1.0 } }
+/// Moves everything after frame `frames` back to the start of the loop.
+priv fn fold(mut b: [f32], frames: u64) {
+    let n: u64 = b.len() / 2
+    let i: u64 = frames
+    while i < n {
+        let j: u64 = (i - frames) % frames
+        b[j * 2] += b[i * 2]
+        b[j * 2 + 1] += b[i * 2 + 1]
+        b[i * 2] = 0.0
+        b[i * 2 + 1] = 0.0
+        i += 1
+    }
+}
 
-priv fn kick(mut out: [f32], start: u64, vel: f32) {
+/// A band-limited saw (polyBLEP). `ph` is the phase 0-1, `dt` the phase step per sample.
+priv fn saw(ph: f32, dt: f32) -> f32 {
+    let y: f32 = 2.0 * ph - 1.0
+    if ph < dt {
+        let x: f32 = ph / dt
+        y -= x + x - x * x - 1.0
+    } else if ph > 1.0 - dt {
+        let x: f32 = (ph - 1.0) / dt
+        y -= x * x + x + x + 1.0
+    }
+    y
+}
+
+// ---------------------------------------------------------------- drums
+priv fn kick(mut out: [f32], mut bus: [f32], start: u64, vel: f32, flo: f32, fhi: f32, dec: f32, click: f32) {
     let ph: f32 = 0.0
-    let st: u64 = 12345
+    let cp: f32 = 0.0
+    let pe: f32 = 1.0
+    let be: f32 = 1.0
+    let ce: f32 = 1.0
+    let ce2: f32 = 1.0
+    let dp: f32 = dk(34.0)
+    let db: f32 = dk(dec)
+    let dc: f32 = dk(800.0)
+    let dc2: f32 = dk(90.0)
+    let st: u64 = 12345 + start % 977
+    let len: u64 = umin((4.5 / dec * SR).to_u64(), 30000)
     let k: u64 = 0
-    while k < 16000 {
-        let t: f32 = k.to_f32() / SR
-        let f: f32 = 47.0 + 125.0 * (-t * 36.0).exp()
-        ph += 6.2831855 * f / SR
-        let body: f32 = ph.sin() * (-t * 8.0).exp()
+    while k < len {
+        ph += TAU * (flo + fhi * pe) / SR
+        cp += TAU * 230.0 / SR
         st = noise_next(st)
-        let click: f32 = nf(st) * (-t * 800.0).exp() * 0.22 + (6.2831855 * 230.0 * t).sin() * (-t * 90.0).exp() * 0.25
-        let y: f32 = (2.0 * (body + click)).tanh() * 0.7
-        add2(mut out, start + k, y * vel, y * vel)
+        let body: f32 = ph.sin() * be
+        let clk: f32 = nf(st) * ce * 0.22 + cp.sin() * ce2 * 0.25
+        let y: f32 = (2.0 * (body + clk * click)).tanh() * 0.7 * vel
+        emit_frame(mut out, start + k, y, y)
+        pe *= dp
+        be *= db
+        ce *= dc
+        ce2 *= dc2
         k += 1
     }
 }
-priv fn snare(mut out: [f32], start: u64, vel: f32) {
+/// tone: body pitch in Hz; noise: rattle level; ndec: rattle decay per second; send: room level
+priv fn snare(mut out: [f32], mut bus: [f32], start: u64, vel: f32, tone: f32, noise: f32, ndec: f32, send: f32) {
     let st: u64 = 777 + start % 1000
     let lp1: f32 = 0.0
     let lp2: f32 = 0.0
+    let e1: f32 = 1.0
+    let e2: f32 = 1.0
+    let e3: f32 = 1.0
+    let e4: f32 = 1.0
+    let p1: f32 = 0.0
+    let p2: f32 = 0.0
+    let d1: f32 = dk(ndec)
+    let d2: f32 = dk(70.0)
+    let d3: f32 = dk(28.0)
+    let d4: f32 = dk(40.0)
+    let d5: f32 = dk(40.0)
     let k: u64 = 0
     while k < 15000 {
-        let t: f32 = k.to_f32() / SR
         st = noise_next(st)
         let x: f32 = nf(st)
         lp1 += 0.12 * (x - lp1)
         lp2 += 0.5 * ((x - lp1) - lp2)
-        let env: f32 = 0.65 * (-t * 17.0).exp() + 0.4 * (-t * 70.0).exp()
-        let tone: f32 = (6.2831855 * (185.0 + 30.0 * (-t * 40.0).exp()) * t).sin() * (-t * 28.0).exp() * 0.6 + (6.2831855 * 330.0 * t).sin() * (-t * 40.0).exp() * 0.22
-        let y: f32 = (lp2 * env * 2.0 + tone).tanh() * 0.8
-        add2(mut out, start + k, y * vel * 0.95, y * vel * 1.05)
+        p1 += TAU * (tone + 30.0 * e4) / SR
+        p2 += TAU * tone * 1.78 / SR
+        let env: f32 = 0.65 * e1 + 0.4 * e2
+        let tn: f32 = p1.sin() * e3 * 0.6 + p2.sin() * e4 * 0.22
+        let y: f32 = (lp2 * env * 2.0 * noise + tn).tanh() * 0.8 * vel
+        put(mut out, mut bus, start + k, y * 0.97, y * 1.03, send)
+        e1 *= d1
+        e2 *= d2
+        e3 *= d3
+        e4 *= d4
         k += 1
     }
 }
-priv fn hat(mut out: [f32], start: u64, vel: f32, decay: f32, pan: f32) {
+priv fn hat(mut out: [f32], mut bus: [f32], start: u64, vel: f32, decay: f32, pan: f32, send: f32) {
     let st: u64 = 4242 + start % 5000
     let lp: f32 = 0.0
     let lp2: f32 = 0.0
-    let k: u64 = 0
+    let e: f32 = 1.0
+    let d: f32 = dk(decay)
     let len: u64 = (6.0 / decay * SR).to_u64()
+    let k: u64 = 0
     while k < len {
-        let t: f32 = k.to_f32() / SR
         st = noise_next(st)
         let x: f32 = nf(st)
         lp += 0.28 * (x - lp)
         lp2 += 0.6 * ((x - lp) - lp2)
-        let y: f32 = lp2 * (-t * decay).exp()
-        add2(mut out, start + k, y * vel * gl_of(pan), y * vel * gr_of(pan))
+        let y: f32 = lp2 * e * vel
+        put(mut out, mut bus, start + k, y * gl_of(pan), y * gr_of(pan), send)
+        e *= d
         k += 1
     }
 }
-priv fn crash(mut out: [f32], start: u64, vel: f32) {
+/// A crash or ride: bright noise with a few metallic partials, two decay stages
+priv fn crash(mut out: [f32], mut bus: [f32], start: u64, vel: f32, dec: f32, send: f32) {
     let st: u64 = 99991 + start % 7000
     let lp: f32 = 0.0
     let lp2: f32 = 0.0
+    let e1: f32 = 1.0
+    let e2: f32 = 1.0
+    let d1: f32 = dk(dec)
+    let d2: f32 = dk(dec * 4.0)
+    let q1: f32 = 0.0
+    let q2: f32 = 0.0
+    let q3: f32 = 0.0
+    let len: u64 = (5.0 / dec * SR).to_u64()
     let k: u64 = 0
-    while k < 100000 {
-        let t: f32 = k.to_f32() / SR
+    while k < len {
         st = noise_next(st)
         let x: f32 = nf(st)
         lp += 0.2 * (x - lp)
         lp2 += 0.65 * ((x - lp) - lp2)
-        let env: f32 = 0.6 * (-t * 2.2).exp() + 0.5 * (-t * 9.0).exp()
-        let y: f32 = lp2 * env
-        add2(mut out, start + k, y * vel * 0.9, y * vel * 1.1)
+        q1 += TAU * 3470.0 / SR
+        q2 += TAU * 4930.0 / SR
+        q3 += TAU * 6310.0 / SR
+        let m: f32 = (q1.sin() + q2.sin() * 0.8 + q3.sin() * 0.6) * 0.07
+        let y: f32 = (lp2 * (0.6 * e1 + 0.5 * e2) + m * e1) * vel
+        put(mut out, mut bus, start + k, y * 0.9, y * 1.1, send)
+        e1 *= d1
+        e2 *= d2
         k += 1
     }
 }
-priv fn tom(mut out: [f32], start: u64, hz: f32, vel: f32, pan: f32) {
+priv fn tom(mut out: [f32], mut bus: [f32], start: u64, hz: f32, vel: f32, pan: f32, dec: f32, send: f32) {
     let ph: f32 = 0.0
     let st: u64 = 31337 + start % 3000
+    let pe: f32 = 1.0
+    let be: f32 = 1.0
+    let ne: f32 = 1.0
+    let dp: f32 = dk(22.0)
+    let db: f32 = dk(dec)
+    let dn: f32 = dk(300.0)
+    let len: u64 = umin((5.0 / dec * SR).to_u64(), 40000)
     let k: u64 = 0
-    while k < 14000 {
-        let t: f32 = k.to_f32() / SR
-        ph += 6.2831855 * (hz * (0.78 + 0.3 * (-t * 22.0).exp())) / SR
+    while k < len {
+        ph += TAU * (hz * (0.78 + 0.3 * pe)) / SR
         st = noise_next(st)
-        let y: f32 = ((ph.sin() * (-t * 9.0).exp() + nf(st) * (-t * 300.0).exp() * 0.3) * 1.4).tanh() * 0.8
-        add2(mut out, start + k, y * vel * gl_of(pan), y * vel * gr_of(pan))
+        let y: f32 = ((ph.sin() * be + nf(st) * ne * 0.3) * 1.4).tanh() * 0.8 * vel
+        put(mut out, mut bus, start + k, y * gl_of(pan), y * gr_of(pan), send)
+        pe *= dp
+        be *= db
+        ne *= dn
+        k += 1
+    }
+}
+priv fn clap(mut out: [f32], mut bus: [f32], start: u64, vel: f32, send: f32) {
+    let st: u64 = 8181 + start % 4000
+    let lp: f32 = 0.0
+    let lp2: f32 = 0.0
+    let k: u64 = 0
+    while k < 9000 {
+        let t: f32 = k.to_f32() / SR
+        st = noise_next(st)
+        let x: f32 = nf(st)
+        lp += 0.2 * (x - lp)
+        lp2 += 0.5 * ((x - lp) - lp2)
+        let e: f32 = (-t * 55.0).exp() * 0.45 + (if t > 0.012 { (-(t - 0.012) * 60.0).exp() * 0.5 } else { 0.0 }) + (if t > 0.024 { (-(t - 0.024) * 28.0).exp() * 0.7 } else { 0.0 })
+        let y: f32 = lp2 * e * vel
+        put(mut out, mut bus, start + k, y * 1.05, y * 0.95, send)
+        k += 1
+    }
+}
+/// A big film drum: a swept body plus three inharmonic membrane modes (ringing resonators), a hard stick thwack and a touch of saturation. dec: body decay per second.
+priv fn taiko(mut out: [f32], mut bus: [f32], start: u64, hz: f32, vel: f32, pan: f32, dec: f32, send: f32) {
+    let ph: f32 = 0.0
+    let pe: f32 = 1.0
+    let e1: f32 = 1.0
+    let en: f32 = 1.0
+    let dp: f32 = dk(26.0)
+    let d1: f32 = dk(dec)
+    let dn: f32 = dk(150.0)
+    let r2: f32 = dk(dec * 1.8)
+    let r3: f32 = dk(dec * 2.6)
+    let r4: f32 = dk(dec * 3.4)
+    let w2: f32 = TAU * hz * 1.59 / SR
+    let w3: f32 = TAU * hz * 2.14 / SR
+    let w4: f32 = TAU * hz * 2.65 / SR
+    let c2: f32 = 2.0 * r2 * w2.cos()
+    let c3: f32 = 2.0 * r3 * w3.cos()
+    let c4: f32 = 2.0 * r4 * w4.cos()
+    let q2: f32 = r2 * r2
+    let q3: f32 = r3 * r3
+    let q4: f32 = r4 * r4
+    let a2: f32 = 0.0
+    let b2: f32 = 0.0
+    let a3: f32 = 0.0
+    let b3: f32 = 0.0
+    let a4: f32 = 0.0
+    let b4: f32 = 0.0
+    let st: u64 = 5555 + start % 997
+    let lp: f32 = 0.0
+    let lp2: f32 = 0.0
+    let len: u64 = umin((4.2 / dec * SR).to_u64(), 90000)
+    let k: u64 = 0
+    while k < len {
+        ph += TAU * hz * (1.0 + 0.7 * pe) / SR
+        st = noise_next(st)
+        let x: f32 = nf(st)
+        lp += 0.12 * (x - lp)
+        lp2 += 0.45 * ((x - lp) - lp2)
+        let m2: f32 = c2 * a2 - q2 * b2 + (if k == 0 { r2 * w2.sin() } else { 0.0 })
+        b2 = a2
+        a2 = m2
+        let m3: f32 = c3 * a3 - q3 * b3 + (if k == 0 { r3 * w3.sin() } else { 0.0 })
+        b3 = a3
+        a3 = m3
+        let m4: f32 = c4 * a4 - q4 * b4 + (if k == 0 { r4 * w4.sin() } else { 0.0 })
+        b4 = a4
+        a4 = m4
+        let body: f32 = ph.sin() * e1 + m2 * 0.42 + m3 * 0.26 + m4 * 0.14
+        let y: f32 = ((body * 1.2 + lp2 * en * 1.6) * 1.15).tanh() * 0.85 * vel
+        put(mut out, mut bus, start + k, y * gl_of(pan), y * gr_of(pan), send)
+        pe *= dp
+        e1 *= d1
+        en *= dn
+        k += 1
+    }
+}
+/// A small hand drum for rolls: short, mid pitched.
+priv fn framedrum(mut out: [f32], mut bus: [f32], start: u64, hz: f32, vel: f32, pan: f32, send: f32) {
+    let ph: f32 = 0.0
+    let pe: f32 = 1.0
+    let be: f32 = 1.0
+    let ne: f32 = 1.0
+    let dp: f32 = dk(40.0)
+    let db: f32 = dk(24.0)
+    let dn: f32 = dk(260.0)
+    let st: u64 = 6161 + start % 997
+    let lp: f32 = 0.0
+    let k: u64 = 0
+    while k < 9000 {
+        ph += TAU * hz * (1.0 + 0.5 * pe) / SR
+        st = noise_next(st)
+        lp += 0.3 * (nf(st) - lp)
+        let y: f32 = ((ph.sin() * be * 0.9 + lp * ne * 0.9) * 1.2).tanh() * 0.7 * vel
+        put(mut out, mut bus, start + k, y * gl_of(pan), y * gr_of(pan), send)
+        pe *= dp
+        be *= db
+        ne *= dn
+        k += 1
+    }
+}
+/// A struck metal ring (an anvil or a bell plate): inharmonic partials with different decays (ringing resonators).
+priv fn anvil(mut out: [f32], mut bus: [f32], start: u64, hz: f32, vel: f32, dec: f32, pan: f32, send: f32) {
+    let rt: [f32; 5] = [1.0, 2.32, 3.87, 5.19, 6.78]
+    let am: [f32; 5] = [1.0, 0.6, 0.45, 0.3, 0.2]
+    let dm: [f32; 5] = [1.0, 1.3, 1.7, 2.1, 2.6]
+    let cc: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let qq: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let u0: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let ya: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let yb: [f32; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    for j in 0..5 {
+        let r: f32 = dk(dec * dm[j])
+        let w: f32 = TAU * hz * rt[j] / SR
+        cc[j] = 2.0 * r * w.cos()
+        qq[j] = r * r
+        u0[j] = r * w.sin()
+    }
+    let len: u64 = umin((4.5 / dec * SR).to_u64(), 200000)
+    let k: u64 = 0
+    while k < len {
+        let sm: f32 = 0.0
+        for j in 0..5 {
+            let m: f32 = cc[j] * ya[j] - qq[j] * yb[j] + (if k == 0 { u0[j] } else { 0.0 })
+            yb[j] = ya[j]
+            ya[j] = m
+            sm += m * am[j]
+        }
+        let y: f32 = sm * 0.22 * vel
+        put(mut out, mut bus, start + k, y * gl_of(pan), y * gr_of(pan), send)
+        k += 1
+    }
+}
+/// A reverse-cymbal style swell: noise through a rising band, loudest at the end, which is `len` frames after `start`.
+priv fn swell(mut out: [f32], mut bus: [f32], start: u64, len: u64, vel: f32, f0: f32, f1: f32, send: f32) {
+    let st: u64 = 424242 + start % 991
+    let lowl: f32 = 0.0
+    let bandl: f32 = 0.0
+    let lowr: f32 = 0.0
+    let bandr: f32 = 0.0
+    let k: u64 = 0
+    while k < len {
+        let u: f32 = k.to_f32() / len.to_f32()
+        let f: f32 = f0 + (f1 - f0) * u * u
+        let fc: f32 = (TAU * f / SR).min(0.8)
+        st = noise_next(st)
+        let xl: f32 = nf(st)
+        st = noise_next(st)
+        let xr: f32 = nf(st)
+        let hl: f32 = xl - lowl - bandl * 0.5
+        bandl += fc * hl
+        lowl += fc * bandl
+        let hr: f32 = xr - lowr - bandr * 0.5
+        bandr += fc * hr
+        lowr += fc * bandr
+        let a: f32 = u * u * u * vel * 0.5
+        put(mut out, mut bus, start + k, bandl * a, bandr * a, send)
         k += 1
     }
 }
 
+priv fn lv(c: u8) -> f32 { if c == 88 { 1.0 } else if c == 120 { 0.8 } else if c == 111 { 0.6 } else if c == 103 { 0.32 } else { 0.0 } }
+/// One bar of a drum kit from pattern strings (`lim` steps of it: 16, or 8 when a fill takes the second half). kit 0: rock, 1: heavy and dry, 2: tight and fast.
+priv fn drum_bar(mut out: [f32], mut bus: [f32], b0: u64, six: u64, ks: str, ss: str, hs: str, os: str, kit: u64, lim: u64, vel: f32) {
+    for st in 0..lim {
+        let at: u64 = (b0 + st) * six
+        let ck: f32 = lv(ks.byte(st)) * 1.25
+        let cs: f32 = lv(ss.byte(st))
+        let ch: f32 = lv(hs.byte(st))
+        let co: f32 = lv(os.byte(st))
+        if ck > 0.0 {
+            if kit == 0 { kick(mut out, mut bus, at, ck * vel, 47.0, 125.0, 8.0, 1.0) } else if kit == 1 { kick(mut out, mut bus, at, ck * vel * 0.85, 50.0, 120.0, 7.0, 1.6) } else { kick(mut out, mut bus, at, ck * vel, 52.0, 110.0, 11.0, 1.4) }
+        }
+        if cs > 0.0 {
+            if kit == 0 { snare(mut out, mut bus, at, cs * vel, 185.0, 1.0, 17.0, 0.3) } else if kit == 1 { snare(mut out, mut bus, at, cs * vel, 160.0, 1.1, 14.0, 0.4) } else { snare(mut out, mut bus, at, cs * vel, 205.0, 1.0, 20.0, 0.25) }
+        }
+        if ch > 0.0 { hat(mut out, mut bus, at, ch * vel * (if st % 4 == 0 { 0.5 } else { 0.3 }), 80.0, 0.25, 0.05) }
+        if co > 0.0 { hat(mut out, mut bus, at, co * vel * 0.4, 11.0, 0.3, 0.1) }
+    }
+}
+/// The last half bar as a fill. kind 0: snare roll building; 1: toms falling; 2: big toms on the quarters.
+priv fn fill_half(mut out: [f32], mut bus: [f32], b0: u64, six: u64, kind: u64, vel: f32) {
+    if kind == 0 {
+        kick(mut out, mut bus, (b0 + 8) * six, 0.95 * vel, 47.0, 125.0, 8.0, 1.0)
+        for j in 0..8 {
+            snare(mut out, mut bus, (b0 + 8 + j) * six, (0.45 + 0.07 * j.to_f32()) * vel, 185.0, 1.0, 17.0, 0.3)
+        }
+    } else if kind == 1 {
+        snare(mut out, mut bus, (b0 + 8) * six, 0.9 * vel, 185.0, 1.0, 17.0, 0.3)
+        snare(mut out, mut bus, (b0 + 9) * six, 0.7 * vel, 185.0, 1.0, 17.0, 0.3)
+        tom(mut out, mut bus, (b0 + 10) * six, 190.0, 0.9 * vel, -0.3, 9.0, 0.2)
+        tom(mut out, mut bus, (b0 + 11) * six, 190.0, 0.8 * vel, -0.3, 9.0, 0.2)
+        tom(mut out, mut bus, (b0 + 12) * six, 150.0, 0.95 * vel, 0.1, 9.0, 0.2)
+        tom(mut out, mut bus, (b0 + 13) * six, 150.0, 0.85 * vel, 0.1, 9.0, 0.2)
+        tom(mut out, mut bus, (b0 + 14) * six, 110.0, 1.0 * vel, 0.4, 9.0, 0.2)
+        tom(mut out, mut bus, (b0 + 15) * six, 110.0, 1.0 * vel, 0.4, 9.0, 0.2)
+        kick(mut out, mut bus, (b0 + 15) * six, 1.0 * vel, 47.0, 125.0, 8.0, 1.0)
+    } else {
+        tom(mut out, mut bus, (b0 + 8) * six, 130.0, 1.0 * vel, -0.35, 6.0, 0.3)
+        tom(mut out, mut bus, (b0 + 10) * six, 100.0, 1.0 * vel, 0.0, 6.0, 0.3)
+        tom(mut out, mut bus, (b0 + 12) * six, 80.0, 1.0 * vel, 0.35, 6.0, 0.3)
+        tom(mut out, mut bus, (b0 + 14) * six, 62.0, 1.0 * vel, 0.0, 5.0, 0.3)
+        kick(mut out, mut bus, (b0 + 8) * six, 1.0 * vel, 44.0, 120.0, 7.0, 1.5)
+        kick(mut out, mut bus, (b0 + 12) * six, 1.0 * vel, 44.0, 120.0, 7.0, 1.5)
+    }
+}
+
+// ---------------------------------------------------------------- guitars and bass
 /// A plucked-string voice through an amp: up to three Karplus-Strong strings (m0, m1, m2 are midi notes, `n` says how many),
-/// shaped by a decay envelope, a high-pass, tanh distortion and a two-pole cabinet low-pass.
+/// a decay envelope, a high-pass (tightness), two stages of tanh distortion with a smoothing filter between, a two-pole cabinet low-pass and a low-mid shelf.
 ///   g       how long the string rings (0.998 long, 0.96 short)
 ///   a       string brightness (0.5 dark, 0.25 bright); it also changes the tuning, which is corrected here
 ///   decay   extra decay envelope in 1/s (palm mute 14, open chord 0.7)
-///   drive   amp gain; cab is the cabinet low-pass coefficient (0.4 is about 3.6 kHz); hpk the low cut (0.012 guitar, 0.002 bass)
-priv fn voice(mut out: [f32], start: u64, n: u64, m0: f32, m1: f32, m2: f32, len: u64, rel: u64, vel: f32, pan: f32, g: f32, a: f32, decay: f32, drive: f32, cab: f32, hpk: f32, seed: u64) {
+///   drive   amp gain; cab the cabinet coefficient (0.4 is about 3.6 kHz); hpk the low cut (0.012 guitar, 0.002 bass); shelf the low-mid boost
+priv fn gvoice(mut out: [f32], mut bus: [f32], start: u64, n: u64, m0: f32, m1: f32, m2: f32, len: u64, rel: u64, vel: f32, pan: f32, g: f32, a: f32, decay: f32, drive: f32, cab: f32, hpk: f32, shelf: f32, send: f32, seed: u64) {
     let d0: f32 = SR / hz_of(m0) - a
     let d1: f32 = SR / hz_of(m1) - a
     let d2: f32 = SR / hz_of(m2) - a
@@ -408,8 +1142,12 @@ priv fn voice(mut out: [f32], start: u64, n: u64, m0: f32, m1: f32, m2: f32, len
     let y1p: f32 = 0.0
     let y2p: f32 = 0.0
     let hl: f32 = 0.0
+    let p1: f32 = 0.0
     let c1: f32 = 0.0
     let c2: f32 = 0.0
+    let s1: f32 = 0.0
+    let ev: f32 = 1.0
+    let de: f32 = dk(decay)
     let wt1: f32 = if n >= 2 { 0.9 } else { 0.0 }
     let wt2: f32 = if n >= 3 { 0.8 } else { 0.0 }
     let total: u64 = len + rel
@@ -439,423 +1177,1039 @@ priv fn voice(mut out: [f32], start: u64, n: u64, m0: f32, m1: f32, m2: f32, len
             w2 = (w2 + 1) % l2
             ys += y2 * wt2
         }
-        let t: f32 = k.to_f32() / SR
         let att: f32 = if k < 80 { k.to_f32() / 80.0 } else { 1.0 }
         let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
-        let x: f32 = ys * att * r * r * (-decay * t).exp()
+        let x: f32 = ys * att * r * r * ev
+        ev *= de
         hl += hpk * (x - hl)
         let y: f32 = (drive * (x - hl)).tanh()
-        c1 += cab * (y - c1)
+        p1 += 0.5 * (y - p1)
+        let y2s: f32 = (1.6 * p1).tanh()
+        c1 += cab * (y2s - c1)
         c2 += cab * (c1 - c2)
-        add2(mut out, start + k, c2 * vel * gl, c2 * vel * gr)
+        s1 += 0.03 * (c2 - s1)
+        let o: f32 = (c2 + shelf * s1) * vel
+        put(mut out, mut bus, start + k, o * gl, o * gr, send)
         k += 1
     }
 }
 
-/// A power chord, double-tracked: two takes hard left and right, a few cents apart, a hair apart in time.
-priv fn power(mut out: [f32], start: u64, root: f32, len: u64, vel: f32, open: bool, seed: u64) {
-    let rel: u64 = if open { 3200 } else { 1500 }
-    let g: f32 = if open { 0.9985 } else { 0.965 }
-    let a: f32 = if open { 0.34 } else { 0.5 }
-    let dec: f32 = if open { 0.9 } else { 15.0 }
-    let drv: f32 = if open { 5.0 } else { 6.5 }
-    voice(mut out, start, 3, root, root + 7.0, root + 12.0, len, rel, vel * 1.15, -0.8, g, a, dec, drv, 0.42, 0.016, seed)
-    voice(mut out, start + 140, 3, root + 0.05, root + 7.05, root + 12.05, len, rel, vel * 1.15, 0.8, g, a, dec, drv, 0.42, 0.016, seed + 17)
+/// A rhythm guitar chord, double-tracked: two takes hard left and right, a few cents apart, a hair apart in time.
+/// kind 0: palm-muted power chord (root, fifth, octave); 1: open ringing power chord; 2: palm-muted single low note.
+/// tone 0: classic rock amp, 1: heavy drop-tuned, 2: tight metal, 3: lighter, for the score.
+priv fn power(mut out: [f32], mut bus: [f32], start: u64, root: f32, len: u64, vel: f32, kind: u64, tone: u64, seed: u64) {
+    let drv: f32 = 6.0
+    let cab: f32 = 0.33
+    let hpk: f32 = 0.01
+    let shelf: f32 = 0.8
+    if tone == 1 { drv = 9.0; cab = 0.28; hpk = 0.014; shelf = 0.6 }
+    if tone == 2 { drv = 8.0; cab = 0.33; hpk = 0.014; shelf = 0.7 }
+    if tone == 3 { drv = 4.0; cab = 0.26; hpk = 0.009; shelf = 0.7 }
+    let rel: u64 = if kind == 1 { 3200 } else { 1500 }
+    let g: f32 = if kind == 1 { 0.9985 } else { 0.965 }
+    let a: f32 = if kind == 1 { 0.34 } else { 0.5 }
+    let dec: f32 = if kind == 1 { 0.9 } else { 15.0 }
+    let n: u64 = if kind == 2 { 1 } else if tone == 1 && kind == 0 { 2 } else { 3 }
+    let v: f32 = vel * 1.15
+    gvoice(mut out, mut bus, start, n, root, root + 7.0, root + 12.0, len, rel, v, -0.8, g, a, dec, drv, cab, hpk, shelf, 0.12, seed)
+    gvoice(mut out, mut bus, start + 140, n, root + 0.05, root + 7.05, root + 12.05, len, rel, v, 0.8, g, a, dec, drv, cab, hpk, shelf, 0.12, seed + 17)
 }
-priv fn bass(mut out: [f32], start: u64, midi: f32, len: u64, vel: f32, seed: u64) {
-    voice(mut out, start, 1, midi, midi, midi, len, 2400, vel * 0.55, 0.0, 0.9992, 0.5, 2.2, 2.6, 0.12, 0.004, seed)
-}
-/// Clean-ish string with an echo three sixteenths later (a dotted eighth), the other side of the mix.
-priv fn clean(mut out: [f32], start: u64, midi: f32, len: u64, vel: f32, pan: f32, echo: u64, seed: u64) {
-    voice(mut out, start, 1, midi, midi, midi, len, 2600, vel, pan, 0.9988, 0.3, 3.5, 1.2, 0.42, 0.012, seed)
-    voice(mut out, start + echo, 1, midi, midi, midi, len, 2600, vel * 0.38, -pan, 0.9988, 0.3, 3.5, 1.2, 0.42, 0.012, seed + 5)
-}
-priv fn lead(mut out: [f32], start: u64, midi: f32, len: u64, vel: f32, echo: u64, seed: u64) {
-    voice(mut out, start, 1, midi, midi, midi, len, 3000, vel, -0.15, 0.9994, 0.28, 0.9, 3.2, 0.4, 0.01, seed)
-    voice(mut out, start + echo, 1, midi, midi, midi, len, 3000, vel * 0.3, 0.55, 0.9994, 0.28, 0.9, 3.2, 0.4, 0.01, seed + 3)
-}
-
-/// A small room: four combs and two all-passes per side, fed by the mono mix, added back at a low level.
-priv fn room(mut out: [f32], frames: u64, wet: f32) {
-    let mono: Vec<f32> = []
-    for i in 0..frames { mono.push((out[i * 2] + out[i * 2 + 1]) * 0.5) }
-    for sd in 0..2 {
-        let sp: u64 = sd * 37
-        let ca: Vec<f32> = []
-        let cb: Vec<f32> = []
-        let cc: Vec<f32> = []
-        let cd: Vec<f32> = []
-        let pa: Vec<f32> = []
-        let pb: Vec<f32> = []
-        let la: u64 = 1557 + sp
-        let lb: u64 = 1617 + sp
-        let lc: u64 = 1491 + sp
-        let ld: u64 = 1422 + sp
-        let lpa: u64 = 556 + sp / 3
-        let lpb: u64 = 441 + sp / 3
-        for i in 0..la { ca.push(0.0) }
-        for i in 0..lb { cb.push(0.0) }
-        for i in 0..lc { cc.push(0.0) }
-        for i in 0..ld { cd.push(0.0) }
-        for i in 0..lpa { pa.push(0.0) }
-        for i in 0..lpb { pb.push(0.0) }
-        let ia: u64 = 0
-        let ib: u64 = 0
-        let ic: u64 = 0
-        let id: u64 = 0
-        let ip: u64 = 0
-        let iq: u64 = 0
-        let da: f32 = 0.0
-        let db: f32 = 0.0
-        let dc: f32 = 0.0
-        let dd: f32 = 0.0
-        for i in 0..frames {
-            let x: f32 = mono[i] * 0.3
-            let ya: f32 = ca[ia]
-            da += 0.45 * (ya - da)
-            ca[ia] = x + da * 0.82
-            ia = (ia + 1) % la
-            let yb: f32 = cb[ib]
-            db += 0.45 * (yb - db)
-            cb[ib] = x + db * 0.82
-            ib = (ib + 1) % lb
-            let yc: f32 = cc[ic]
-            dc += 0.45 * (yc - dc)
-            cc[ic] = x + dc * 0.82
-            ic = (ic + 1) % lc
-            let yd: f32 = cd[id]
-            dd += 0.45 * (yd - dd)
-            cd[id] = x + dd * 0.82
-            id = (id + 1) % ld
-            let s: f32 = ya + yb + yc + yd
-            let p1: f32 = pa[ip]
-            let o1: f32 = -s + p1
-            pa[ip] = s + p1 * 0.5
-            ip = (ip + 1) % lpa
-            let p2: f32 = pb[iq]
-            let o2: f32 = -o1 + p2
-            pb[iq] = o1 + p2 * 0.5
-            iq = (iq + 1) % lpb
-            out[i * 2 + sd] += o2 * wet
-        }
-    }
-}
-
-// ---------------------------------------------------------------- the arranger: one song structure, four tracks
-// Every track is 24 bars: verse (0-7), pre-chorus (8-11), chorus (12-19), outro (20-23); bars 7, 11, 19 and 23 end in a fill.
-// A track is a flat list of numbers (the config): tempo, the chord roots per bar, drum and bass patterns as 16-bit masks (bit n = sixteenth n),
-// the rhythm guitar parts and the lead line. `track_cfg` fills it in, `arrange` plays it.
-const C_SIX: u64 = 0
-const C_GR: u64 = 8
-const C_BR: u64 = 32
-const C_CID: u64 = 56
-const C_ARP: u64 = 80
-const C_CHN: u64 = 104
-const C_CHS: u64 = 105
-const C_CHL: u64 = 121
-const C_CHV: u64 = 137
-const C_MASK: u64 = 160
-const C_OPEN: u64 = 192
-const C_LEAD: u64 = 244
-const C_FLAG: u64 = 372
-const CFG_LEN: u64 = 384
-
-priv fn load(mut c: [f32], at: u64, vals: [f32]) {
-    for i in 0..vals.len() { c[at + i] = vals[i] }
-}
-/// the sixteenth positions in a bar are bit numbers; this says whether bit `n` of `mask` is set
-priv fn bit(mask: f32, n: u64) -> bool {
-    let m: u64 = mask.to_u64()
-    let p: u64 = 1
-    for i in 0..n { p = p * 2 }
-    (m / p) % 2 == 1
-}
-priv fn clap(mut out: [f32], start: u64, vel: f32) {
-    let st: u64 = 8181 + start % 4000
-    let lp: f32 = 0.0
-    let lp2: f32 = 0.0
-    let k: u64 = 0
-    while k < 9000 {
-        let t: f32 = k.to_f32() / SR
-        st = noise_next(st)
-        let x: f32 = nf(st)
-        lp += 0.2 * (x - lp)
-        lp2 += 0.5 * ((x - lp) - lp2)
-        // three quick slaps then a tail
-        let e: f32 = (-t * 55.0).exp() * 0.45 + (if t > 0.012 { (-(t - 0.012) * 60.0).exp() * 0.5 } else { 0.0 }) + (if t > 0.024 { (-(t - 0.024) * 28.0).exp() * 0.7 } else { 0.0 })
-        let y: f32 = lp2 * e
-        add2(mut out, start + k, y * vel * 1.05, y * vel * 0.95)
-        k += 1
-    }
+priv fn bass(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, vel: f32, seed: u64) {
+    gvoice(mut out, mut bus, start, 1, midi, midi, midi, len, 2400, vel * 1.3, 0.0, 0.9992, 0.5, 2.2, 2.6, 0.12, 0.004, 0.0, 0.0, seed)
 }
 /// a saturated sine under the bass, so it can be heard (and felt) on small speakers too
 priv fn sub(mut out: [f32], start: u64, midi: f32, len: u64, vel: f32) {
     let ph: f32 = 0.0
-    let w: f32 = 6.2831855 * hz_of(midi) / SR
+    let w: f32 = TAU * hz_of(midi) / SR
     let total: u64 = len + 1800
+    let ev: f32 = 1.0
+    let de: f32 = dk(3.0)
     let k: u64 = 0
     while k < total {
-        let t: f32 = k.to_f32() / SR
         ph += w
         let att: f32 = if k < 220 { k.to_f32() / 220.0 } else { 1.0 }
         let rel: f32 = if k > len { 1.0 - (k - len).to_f32() / 1800.0 } else { 1.0 }
-        let y: f32 = (2.4 * ph.sin()).tanh() * att * rel * (0.55 + 0.45 * (-t * 3.0).exp())
-        add2(mut out, start + k, y * vel, y * vel)
+        let y: f32 = (2.4 * ph.sin()).tanh() * att * rel * (0.55 + 0.45 * ev)
+        emit_frame(mut out, start + k, y * vel, y * vel)
+        ev *= de
         k += 1
     }
 }
-priv fn gap_to_next(mask: f32, step: u64) -> u64 {
+/// A clean electric guitar string with a chorus (two strings a few cents apart, left and right) and a ping-pong echo of three repeats.
+priv fn clean(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, vel: f32, pan: f32, echo: u64, seed: u64) {
+    gvoice(mut out, mut bus, start, 1, midi + 0.06, midi, midi, len, 2600, vel, -0.55 * pan, 0.9988, 0.3, 3.5, 1.4, 0.42, 0.012, 0.1, 0.45, seed)
+    gvoice(mut out, mut bus, start + 60, 1, midi - 0.06, midi, midi, len, 2600, vel * 0.9, 0.55 * pan, 0.9988, 0.3, 3.5, 1.4, 0.42, 0.012, 0.1, 0.45, seed + 5)
+    gvoice(mut out, mut bus, start + echo, 1, midi, midi, midi, len, 2600, vel * 0.36, 0.8 * pan, 0.9988, 0.3, 3.5, 1.4, 0.42, 0.012, 0.1, 0.5, seed + 9)
+    gvoice(mut out, mut bus, start + echo * 2, 1, midi, midi, midi, len, 2600, vel * 0.16, -0.8 * pan, 0.9988, 0.3, 3.5, 1.4, 0.42, 0.012, 0.1, 0.5, seed + 13)
+}
+
+/// A lead guitar note: a band-limited saw through two stages of distortion and a cabinet, with a pick click, vibrato that arrives after a moment,
+/// an optional scoop up into the note (`scoop` semitones flat at the start), an optional pinch harmonic squeal, and amp feedback (an octave
+/// sine that grows) on notes that last longer than 0.6 s.
+priv fn lead_gtr(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, vel: f32, pan: f32, scoop: f32, vib: f32, pinch: bool, drive: f32, send: f32, seed: u64) {
+    let rel: u64 = 4200
+    let total: u64 = len + rel
+    let ph: f32 = 0.0
+    let pf: f32 = 0.0
+    let pp: f32 = 0.0
+    let st: u64 = seed
+    let pre: f32 = 0.0
+    let hl: f32 = 0.0
+    let p1: f32 = 0.0
+    let c1: f32 = 0.0
+    let c2: f32 = 0.0
+    let sc: f32 = scoop
+    let dsc: f32 = dk(16.0)
+    let pe: f32 = 1.0
+    let dpe: f32 = dk(if pinch { 5.0 } else { 90.0 })
+    let gl: f32 = gl_of(pan)
+    let gr: f32 = gr_of(pan)
+    let k: u64 = 0
+    while k < total {
+        let t: f32 = k.to_f32() / SR
+        let vd: f32 = vib * (((t - 0.2) * 2.5).max(0.0)).min(1.0) * (TAU * 5.7 * t).sin()
+        let f: f32 = hz_of(midi + sc + vd)
+        let dt: f32 = f / SR
+        ph += dt
+        if ph >= 1.0 { ph -= 1.0 }
+        pf += TAU * f * 2.0 / SR
+        pp += TAU * f * 3.0 / SR
+        st = noise_next(st)
+        let fb: f32 = if t > 0.6 { ((t - 0.6) * 0.8).min(1.0) } else { 0.0 }
+        let src: f32 = if pinch { saw(ph, dt) * 0.3 + pp.sin() * (0.45 + 0.9 * pe) } else { saw(ph, dt) * 0.9 + nf(st) * pe * 0.5 }
+        let x: f32 = src + pf.sin() * fb * 0.55
+        pre += 0.3 * (x - pre)
+        let att: f32 = if k < 200 { k.to_f32() / 200.0 } else { 1.0 }
+        let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
+        let sus: f32 = 0.78 + 0.22 * (-t * 2.0).exp()
+        let u: f32 = pre * att * r * r * sus
+        hl += 0.01 * (u - hl)
+        let y: f32 = (drive * (u - hl)).tanh()
+        p1 += 0.45 * (y - p1)
+        let y2s: f32 = (1.5 * p1).tanh()
+        c1 += 0.36 * (y2s - c1)
+        c2 += 0.36 * (c1 - c2)
+        let o: f32 = c2 * vel * 0.4
+        put(mut out, mut bus, start + k, o * gl, o * gr, send)
+        sc *= dsc
+        pe *= dpe
+        k += 1
+    }
+}
+
+/// riff character -> semitones above the root, or -1 for a rest
+priv fn riff_off(c: u8) -> f32 {
+    if c >= 48 && c <= 57 { (c - 48).to_f32() } else if c == 97 { 10.0 } else if c == 98 { 11.0 } else if c >= 65 && c <= 76 { (c - 65).to_f32() } else { -1.0 }
+}
+/// sixteenths from `step` to the next event in the bar (or to the end of the bar)
+priv fn gap_to(p: str, step: u64) -> u64 {
     let g: u64 = 16 - step
+    let found: bool = false
     for j in 1..16 {
         let at: u64 = step + j
-        if at < 16 && bit(mask, at) && g == 16 - step { g = j }
+        if at < 16 && !found {
+            let c: u8 = p.byte(at)
+            if c != 46 {
+                g = j
+                found = true
+            }
+        }
     }
     g
 }
-
-priv fn track_cfg(mut c: [f32], track: u64) {
-    for i in 0..CFG_LEN { c[i] = 0.0 }
-    if track == 0 {
-        // Dead Ink: E minor, 150 BPM. Em C G D
-        c[C_SIX] = 4800.0
-        load(mut c, C_GR, [40.0, 40.0, 48.0, 50.0, 40.0, 40.0, 48.0, 50.0, 48.0, 50.0, 40.0, 47.0, 40.0, 48.0, 43.0, 50.0, 40.0, 48.0, 43.0, 50.0, 40.0, 48.0, 43.0, 47.0])
-        load(mut c, C_BR, [40.0, 40.0, 36.0, 38.0, 40.0, 40.0, 36.0, 38.0, 36.0, 38.0, 40.0, 35.0, 40.0, 36.0, 43.0, 38.0, 40.0, 36.0, 43.0, 38.0, 40.0, 36.0, 43.0, 35.0])
-        load(mut c, C_CID, [0.0, 0.0, 1.0, 3.0, 0.0, 0.0, 1.0, 3.0, 1.0, 3.0, 0.0, 4.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 4.0])
-        load(mut c, C_ARP, [64.0, 60.0, 62.0, 62.0, 59.0, 0.0, 67.0, 64.0, 67.0, 66.0, 63.0, 0.0, 71.0, 67.0, 71.0, 69.0, 66.0, 0.0, 76.0, 72.0, 74.0, 74.0, 71.0, 0.0])
-        c[C_CHN] = 10.0
-        load(mut c, C_CHS, [0.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 11.0, 12.0, 14.0])
-        load(mut c, C_CHL, [2.0, 1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0])
-        load(mut c, C_CHV, [1.0, 0.7, 0.72, 0.92, 0.8, 1.0, 0.7, 0.72, 0.92, 0.8])
-        // masks: kick, snare, closed hat, open hat, shaker, clap, bass, bass octave; four sections each
-        load(mut c, C_MASK, [1345.0, 1281.0, 17673.0, 1025.0, 4112.0, 4112.0, 4112.0, 256.0, 21845.0, 21845.0, 4369.0, 4369.0, 0.0, 17476.0, 17476.0, 0.0, 43690.0, 43690.0, 43690.0, 0.0, 0.0, 0.0, 4112.0, 0.0, 21845.0, 21845.0, 21845.0, 257.0, 0.0, 0.0, 16448.0, 0.0])
-        c[C_OPEN + 0] = 5.0
-        load(mut c, C_OPEN + 1, [0.0, 3.0, 6.0, 8.0, 12.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 9, [3.0, 3.0, 2.0, 4.0, 4.0, 0.0, 0.0, 0.0])
-        c[C_OPEN + 17] = 4.0
-        load(mut c, C_OPEN + 18, [0.0, 6.0, 8.0, 14.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 26, [6.0, 2.0, 6.0, 2.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_OPEN + 34] = 1.0
-        load(mut c, C_OPEN + 35, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 43, [15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_LEAD] = 31.0
-        load(mut c, C_LEAD + 1, [192.0, 196.0, 198.0, 200.0, 206.0, 208.0, 212.0, 214.0, 216.0, 224.0, 228.0, 232.0, 236.0, 240.0, 244.0, 248.0, 252.0, 256.0, 262.0, 264.0, 268.0, 272.0, 276.0, 280.0, 286.0, 288.0, 294.0, 296.0, 300.0, 304.0, 312.0])
-        load(mut c, C_LEAD + 41, [76.0, 74.0, 71.0, 76.0, 74.0, 72.0, 74.0, 76.0, 79.0, 74.0, 71.0, 67.0, 71.0, 69.0, 74.0, 78.0, 76.0, 79.0, 76.0, 74.0, 76.0, 76.0, 72.0, 79.0, 76.0, 74.0, 71.0, 74.0, 79.0, 78.0, 74.0])
-        load(mut c, C_LEAD + 81, [4.0, 2.0, 2.0, 6.0, 2.0, 4.0, 2.0, 2.0, 8.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 6.0, 2.0, 6.0, 2.0, 4.0, 4.0, 4.0, 4.0, 6.0, 2.0, 6.0, 2.0, 4.0, 4.0, 8.0, 4.0])
-        c[C_FLAG] = 1.0
-        c[C_FLAG + 1] = 1.0
-    } else if track == 1 {
-        // Night Press: A minor, 160 BPM, four on the floor, galloping chugs. Am F C G
-        c[C_SIX] = 4500.0
-        load(mut c, C_GR, [45.0, 41.0, 48.0, 43.0, 45.0, 41.0, 48.0, 43.0, 50.0, 53.0, 43.0, 52.0, 41.0, 48.0, 43.0, 45.0, 41.0, 48.0, 43.0, 45.0, 41.0, 48.0, 43.0, 52.0])
-        load(mut c, C_BR, [45.0, 41.0, 36.0, 43.0, 45.0, 41.0, 36.0, 43.0, 38.0, 41.0, 43.0, 40.0, 41.0, 36.0, 43.0, 45.0, 41.0, 36.0, 43.0, 45.0, 41.0, 36.0, 43.0, 40.0])
-        load(mut c, C_CID, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 4.0, 1.0, 3.0, 5.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 5.0])
-        load(mut c, C_ARP, [57.0, 53.0, 60.0, 55.0, 62.0, 64.0, 60.0, 57.0, 64.0, 59.0, 65.0, 68.0, 64.0, 60.0, 67.0, 62.0, 69.0, 71.0, 69.0, 65.0, 72.0, 67.0, 74.0, 76.0])
-        c[C_CHN] = 12.0
-        load(mut c, C_CHS, [0.0, 2.0, 3.0, 4.0, 6.0, 7.0, 8.0, 10.0, 11.0, 12.0, 14.0, 15.0])
-        load(mut c, C_CHL, [2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0])
-        load(mut c, C_CHV, [1.0, 0.7, 0.7, 0.92, 0.7, 0.7, 1.0, 0.7, 0.7, 0.92, 0.7, 0.7])
-        load(mut c, C_MASK, [2313.0, 4369.0, 5393.0, 257.0, 4112.0, 4112.0, 4112.0, 256.0, 21845.0, 65535.0, 21845.0, 4369.0, 0.0, 0.0, 17476.0, 0.0, 43690.0, 43690.0, 43690.0, 0.0, 0.0, 4112.0, 4112.0, 0.0, 21845.0, 21845.0, 21845.0, 257.0, 0.0, 17476.0, 17476.0, 0.0])
-        c[C_OPEN + 0] = 4.0
-        load(mut c, C_OPEN + 1, [0.0, 4.0, 8.0, 12.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 9, [4.0, 4.0, 4.0, 4.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_OPEN + 17] = 6.0
-        load(mut c, C_OPEN + 18, [0.0, 4.0, 6.0, 8.0, 12.0, 14.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 26, [4.0, 2.0, 2.0, 4.0, 2.0, 2.0, 0.0, 0.0])
-        c[C_OPEN + 34] = 2.0
-        load(mut c, C_OPEN + 35, [0.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 43, [8.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_LEAD] = 30.0
-        load(mut c, C_LEAD + 1, [192.0, 196.0, 198.0, 200.0, 206.0, 208.0, 212.0, 216.0, 222.0, 224.0, 228.0, 232.0, 236.0, 240.0, 246.0, 248.0, 256.0, 262.0, 264.0, 268.0, 272.0, 276.0, 280.0, 284.0, 288.0, 292.0, 296.0, 300.0, 304.0, 312.0])
-        load(mut c, C_LEAD + 41, [72.0, 69.0, 72.0, 77.0, 76.0, 76.0, 72.0, 79.0, 76.0, 74.0, 71.0, 74.0, 79.0, 76.0, 72.0, 69.0, 77.0, 76.0, 72.0, 69.0, 72.0, 76.0, 79.0, 79.0, 74.0, 79.0, 74.0, 71.0, 69.0, 76.0])
-        load(mut c, C_LEAD + 81, [4.0, 2.0, 2.0, 6.0, 2.0, 4.0, 4.0, 6.0, 2.0, 4.0, 4.0, 4.0, 4.0, 6.0, 2.0, 8.0, 6.0, 2.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 8.0, 4.0])
-        c[C_FLAG] = 1.1
-        c[C_FLAG + 1] = 1.0
-    } else if track == 2 {
-        // Wet Ink: D minor, 128 BPM, heavy half-time groove, low guitars. Dm Bb F C
-        c[C_SIX] = 5625.0
-        load(mut c, C_GR, [38.0, 38.0, 46.0, 48.0, 38.0, 38.0, 46.0, 48.0, 46.0, 41.0, 48.0, 45.0, 38.0, 46.0, 41.0, 48.0, 38.0, 46.0, 41.0, 48.0, 38.0, 46.0, 41.0, 45.0])
-        load(mut c, C_BR, [38.0, 38.0, 34.0, 36.0, 38.0, 38.0, 34.0, 36.0, 34.0, 41.0, 36.0, 33.0, 38.0, 34.0, 41.0, 36.0, 38.0, 34.0, 41.0, 36.0, 38.0, 34.0, 41.0, 33.0])
-        load(mut c, C_CID, [0.0, 0.0, 1.0, 3.0, 0.0, 0.0, 1.0, 3.0, 1.0, 2.0, 3.0, 4.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 4.0])
-        load(mut c, C_ARP, [62.0, 58.0, 60.0, 60.0, 57.0, 0.0, 65.0, 62.0, 65.0, 64.0, 61.0, 0.0, 69.0, 65.0, 69.0, 67.0, 64.0, 0.0, 74.0, 70.0, 72.0, 72.0, 69.0, 0.0])
-        c[C_CHN] = 6.0
-        load(mut c, C_CHS, [0.0, 3.0, 6.0, 8.0, 11.0, 14.0])
-        load(mut c, C_CHL, [3.0, 3.0, 2.0, 3.0, 3.0, 2.0])
-        load(mut c, C_CHV, [1.0, 0.8, 0.9, 1.0, 0.8, 0.9])
-        load(mut c, C_MASK, [1097.0, 1345.0, 9545.0, 1.0, 256.0, 16640.0, 33024.0, 256.0, 4369.0, 21845.0, 21845.0, 4369.0, 0.0, 0.0, 17476.0, 0.0, 43690.0, 43690.0, 43690.0, 0.0, 0.0, 0.0, 256.0, 0.0, 1097.0, 1345.0, 21845.0, 1.0, 0.0, 0.0, 16448.0, 0.0])
-        c[C_OPEN + 0] = 3.0
-        load(mut c, C_OPEN + 1, [0.0, 6.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 9, [6.0, 2.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_OPEN + 17] = 3.0
-        load(mut c, C_OPEN + 18, [0.0, 8.0, 14.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 26, [8.0, 6.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_OPEN + 34] = 1.0
-        load(mut c, C_OPEN + 35, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 43, [15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_LEAD] = 22.0
-        load(mut c, C_LEAD + 1, [192.0, 200.0, 204.0, 208.0, 214.0, 216.0, 224.0, 232.0, 236.0, 240.0, 246.0, 248.0, 256.0, 264.0, 268.0, 272.0, 278.0, 280.0, 288.0, 296.0, 304.0, 312.0])
-        load(mut c, C_LEAD + 41, [74.0, 72.0, 69.0, 70.0, 72.0, 74.0, 77.0, 76.0, 72.0, 76.0, 74.0, 72.0, 81.0, 79.0, 77.0, 77.0, 74.0, 70.0, 72.0, 77.0, 76.0, 72.0])
-        load(mut c, C_LEAD + 81, [8.0, 4.0, 4.0, 6.0, 2.0, 8.0, 8.0, 4.0, 4.0, 6.0, 2.0, 8.0, 8.0, 4.0, 4.0, 6.0, 2.0, 8.0, 8.0, 8.0, 8.0, 4.0])
-        c[C_FLAG] = 1.25
-        c[C_FLAG + 1] = 1.25
-    } else {
-        // the boss track: B minor, 180 BPM, double kick, tremolo chugs. Bm G D A
-        c[C_SIX] = 4000.0
-        load(mut c, C_GR, [47.0, 47.0, 43.0, 45.0, 47.0, 47.0, 43.0, 45.0, 43.0, 45.0, 47.0, 42.0, 47.0, 43.0, 50.0, 45.0, 47.0, 43.0, 50.0, 45.0, 47.0, 43.0, 50.0, 42.0])
-        load(mut c, C_BR, [35.0, 35.0, 31.0, 33.0, 35.0, 35.0, 31.0, 33.0, 31.0, 33.0, 35.0, 30.0, 35.0, 31.0, 38.0, 33.0, 35.0, 31.0, 38.0, 33.0, 35.0, 31.0, 38.0, 30.0])
-        load(mut c, C_CID, [0.0, 0.0, 1.0, 3.0, 0.0, 0.0, 1.0, 3.0, 1.0, 3.0, 0.0, 4.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 4.0])
-        load(mut c, C_ARP, [59.0, 55.0, 62.0, 57.0, 54.0, 0.0, 62.0, 59.0, 66.0, 61.0, 58.0, 0.0, 66.0, 62.0, 69.0, 64.0, 61.0, 0.0, 71.0, 67.0, 74.0, 69.0, 66.0, 0.0])
-        c[C_CHN] = 16.0
-        load(mut c, C_CHS, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0])
-        load(mut c, C_CHL, [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
-        load(mut c, C_CHV, [1.0, 0.6, 0.62, 0.6, 0.9, 0.6, 0.62, 0.6, 1.0, 0.6, 0.62, 0.6, 0.9, 0.6, 0.62, 0.6])
-        load(mut c, C_MASK, [21845.0, 30583.0, 30583.0, 4369.0, 4112.0, 4112.0, 4112.0, 4112.0, 21845.0, 21845.0, 4369.0, 4369.0, 0.0, 17476.0, 17476.0, 0.0, 43690.0, 43690.0, 43690.0, 0.0, 0.0, 4112.0, 4112.0, 0.0, 21845.0, 21845.0, 21845.0, 257.0, 0.0, 0.0, 17476.0, 0.0])
-        c[C_OPEN + 0] = 5.0
-        load(mut c, C_OPEN + 1, [0.0, 2.0, 4.0, 8.0, 12.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 9, [2.0, 2.0, 4.0, 4.0, 4.0, 0.0, 0.0, 0.0])
-        c[C_OPEN + 17] = 8.0
-        load(mut c, C_OPEN + 18, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
-        load(mut c, C_OPEN + 26, [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0])
-        c[C_OPEN + 34] = 2.0
-        load(mut c, C_OPEN + 35, [0.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        load(mut c, C_OPEN + 43, [8.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        c[C_LEAD] = 40.0
-        load(mut c, C_LEAD + 1, [192.0, 194.0, 196.0, 200.0, 202.0, 204.0, 208.0, 212.0, 214.0, 216.0, 220.0, 224.0, 228.0, 232.0, 234.0, 236.0, 240.0, 244.0, 248.0, 252.0, 256.0, 258.0, 260.0, 264.0, 266.0, 268.0, 272.0, 276.0, 278.0, 280.0, 284.0, 288.0, 292.0, 296.0, 298.0, 300.0, 304.0, 308.0, 312.0, 316.0])
-        load(mut c, C_LEAD + 41, [78.0, 81.0, 83.0, 81.0, 78.0, 76.0, 74.0, 79.0, 83.0, 79.0, 74.0, 78.0, 74.0, 78.0, 81.0, 78.0, 76.0, 81.0, 80.0, 76.0, 78.0, 81.0, 83.0, 81.0, 78.0, 76.0, 74.0, 79.0, 83.0, 79.0, 74.0, 78.0, 74.0, 78.0, 81.0, 78.0, 76.0, 81.0, 80.0, 76.0])
-        load(mut c, C_LEAD + 81, [2.0, 2.0, 4.0, 2.0, 2.0, 4.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 2.0, 2.0, 4.0, 2.0, 2.0, 4.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0])
-        c[C_FLAG] = 1.2
-        c[C_FLAG + 1] = 1.3
-    }
-}
-
-/// Plays a track's config into `out` (interleaved stereo) and returns the number of frames.
-priv fn arrange(mut out: [f32], c: [f32]) -> u64 {
-    let six: u64 = c[C_SIX].to_u64()
-    let frames: u64 = 24 * 16 * six
-    let gdrive: f32 = c[C_FLAG]
-    let bassvel: f32 = c[C_FLAG + 1]
-    for bar in 0..24 {
-        let b0: u64 = bar * 16
-        let g: f32 = c[C_GR + bar]
-        let r: f32 = c[C_BR + bar]
-        let ci: u64 = c[C_CID + bar].to_u64()
-        let sec: u64 = if bar < 8 { 0 } else if bar < 12 { 1 } else if bar < 20 { 2 } else { 3 }
-        let fill: bool = bar == 7 || bar == 11 || bar == 19 || bar == 23
-        // ---- rhythm guitar
-        if sec == 0 {
-            let gv: f32 = if bar < 4 { 0.8 } else { 1.0 }
-            let n: u64 = c[C_CHN].to_u64()
-            for j in 0..n {
-                let st: u64 = c[C_CHS + j].to_u64()
-                let ln: u64 = c[C_CHL + j].to_u64()
-                power(mut out, (b0 + st) * six, g, ln * six - 500, gv * c[C_CHV + j] * gdrive, false, 100 + bar * 13 + j)
-            }
-        } else {
-            let at: u64 = C_OPEN + (sec - 1) * 17
-            let n: u64 = c[at].to_u64()
-            for j in 0..n {
-                let st: u64 = c[at + 1 + j].to_u64()
-                let ln: u64 = c[at + 9 + j].to_u64()
-                if !(fill && st >= 8 && sec != 3) { power(mut out, (b0 + st) * six, g, ln * six - 500, 0.95 * gdrive, true, 200 + sec * 100 + bar * 7 + j) }
-            }
-        }
-        // ---- clean arpeggio with an echo: second half of the verse and the outro
-        if (bar >= 4 && bar < 8) || sec == 3 {
-            let ap: [u64; 8] = [0, 1, 2, 3, 2, 1, 2, 3]
-            for e in 0..8 {
-                let m: f32 = c[C_ARP + ap[e] * 6 + ci]
-                let pan: f32 = if e % 2 == 0 { 0.35 } else { -0.35 }
-                clean(mut out, (b0 + e * 2) * six, m, 2 * six, 0.5, pan, 3 * six, 700 + bar * 9 + e)
-            }
-        }
-        // ---- bass: a pick bass with a sub sine under it
-        let bm: f32 = c[C_MASK + 6 * 4 + sec]
-        let bo: f32 = c[C_MASK + 7 * 4 + sec]
-        for st in 0..16 {
-            if bit(bm, st) && !(fill && st >= 12) {
-                let m: f32 = if bit(bo, st) { r + 12.0 } else if st == 14 && bar % 4 == 3 { r + 7.0 } else { r }
-                let ln: u64 = gap_to_next(bm, st)
-                let acc: f32 = if st % 4 == 0 { 1.0 } else { 0.8 }
-                bass(mut out, (b0 + st) * six, m, ln * six - 600, acc * bassvel, 850 + bar * 16 + st)
-                sub(mut out, (b0 + st) * six, r, ln * six - 600, 0.13 * acc * bassvel)
-            }
-        }
-        // ---- drums
-        if bar == 0 || bar == 12 || bar == 16 || bar == 20 { crash(mut out, b0 * six, 0.55) }
-        let top: u64 = if fill { 8 } else { 16 }
-        for st in 0..top {
+/// Plays one bar of a riff string. `mute` is the chug kind (0 power chord, 2 single note).
+priv fn riff_bar(mut out: [f32], mut bus: [f32], b0: u64, six: u64, root: f32, pat: str, tone: u64, mute: u64, vel: f32, hold: u64, seed: u64) {
+    for st in 0..16 {
+        let c: u8 = pat.byte(st)
+        let off: f32 = riff_off(c)
+        if off >= 0.0 {
+            let gp: u64 = gap_to(pat, st)
             let at: u64 = (b0 + st) * six
-            if bit(c[C_MASK + sec], st) { kick(mut out, at, if st % 4 == 0 { 1.0 } else { 0.85 }) }
-            if bit(c[C_MASK + 4 + sec], st) { snare(mut out, at, 1.0) }
-            if bit(c[C_MASK + 8 + sec], st) { hat(mut out, at, if st % 4 == 0 { 0.4 } else { 0.24 }, 80.0, 0.25) }
-            if bit(c[C_MASK + 12 + sec], st) { hat(mut out, at, 0.3, 11.0, 0.3) }
-            if bit(c[C_MASK + 16 + sec], st) { hat(mut out, at, 0.16, 120.0, -0.3) }
-            if bit(c[C_MASK + 20 + sec], st) { clap(mut out, at, 0.5) }
-        }
-        if bar == 7 || bar == 11 {
-            kick(mut out, (b0 + 8) * six, 0.95)
-            snare(mut out, (b0 + 8) * six, 0.5)
-            snare(mut out, (b0 + 10) * six, 0.6)
-            snare(mut out, (b0 + 12) * six, 0.75)
-            snare(mut out, (b0 + 13) * six, 0.8)
-            snare(mut out, (b0 + 14) * six, 0.95)
-            snare(mut out, (b0 + 15) * six, 1.0)
-        }
-        if bar == 19 || bar == 23 {
-            snare(mut out, (b0 + 8) * six, 0.9)
-            snare(mut out, (b0 + 9) * six, 0.7)
-            tom(mut out, (b0 + 10) * six, 190.0, 0.9, -0.3)
-            tom(mut out, (b0 + 11) * six, 190.0, 0.8, -0.3)
-            tom(mut out, (b0 + 12) * six, 150.0, 0.95, 0.1)
-            tom(mut out, (b0 + 13) * six, 150.0, 0.85, 0.1)
-            tom(mut out, (b0 + 14) * six, 110.0, 1.0, 0.4)
-            tom(mut out, (b0 + 15) * six, 110.0, 1.0, 0.4)
-            kick(mut out, (b0 + 15) * six, 1.0)
+            if c >= 65 && c <= 76 {
+                let ext: u64 = if st + gp >= 16 { hold } else { 0 }
+                power(mut out, mut bus, at, root + off, (gp * six + ext) - 300, vel * 0.95, 1, tone, seed + st * 5)
+            } else {
+                power(mut out, mut bus, at, root + off, umin(gp, 2) * six - 250, vel, mute, tone, seed + st * 5)
+            }
         }
     }
-    // ---- lead line over the chorus
-    let nl: u64 = c[C_LEAD].to_u64()
-    for k in 0..nl {
-        lead(mut out, c[C_LEAD + 1 + k].to_u64() * six, c[C_LEAD + 41 + k], c[C_LEAD + 81 + k].to_u64() * six - 400, 0.55, 3 * six, 900 + k)
+}
+/// The bass plays the notes of the riff string at the same pitch as the guitar root, with a sub sine under it.
+priv fn bass_bar(mut out: [f32], mut bus: [f32], b0: u64, six: u64, root: f32, pat: str, vel: f32, subv: f32, seed: u64) {
+    for st in 0..16 {
+        let c: u8 = pat.byte(st)
+        let off: f32 = riff_off(c)
+        if off >= 0.0 {
+            let gp: u64 = gap_to(pat, st)
+            let at: u64 = (b0 + st) * six
+            let acc: f32 = if st % 4 == 0 { 1.0 } else { 0.8 }
+            bass(mut out, mut bus, at, root + off, gp * six - 600, acc * vel, seed + st * 3)
+            sub(mut out, at, if root < 36.0 { root + 12.0 } else { root }, gp * six - 600, subv * acc)
+        }
     }
-    frames
+}
+/// melody character -> semitones above base, -1 rest, -2 hold
+priv fn mel_off(c: u8) -> f32 {
+    if c >= 97 && c <= 122 { (c - 97).to_f32() } else if c >= 65 && c <= 90 { (c - 65).to_f32() } else if c == 45 { -2.0 } else { -1.0 }
+}
+/// Plays a one-bar melody string with a lead guitar. `harm` adds a second guitar a diatonic third above (natural minor on `key`).
+priv fn mel_bar(mut out: [f32], mut bus: [f32], b0: u64, six: u64, base: f32, pat: str, vel: f32, pan: f32, drive: f32, key: f32, harm: bool, hold: u64, seed: u64) {
+    for st in 0..16 {
+        let c: u8 = pat.byte(st)
+        let off: f32 = mel_off(c)
+        if off >= 0.0 {
+            let n: u64 = 1
+            for j in 1..16 {
+                let at: u64 = st + j
+                if at < 16 {
+                    let c2: u8 = pat.byte(at)
+                    if c2 == 45 && n == j { n = j + 1 }
+                }
+            }
+            let ext: u64 = if st + n >= 16 { hold } else { 0 }
+            let ln: u64 = n * six + ext - 500
+            let sc: f32 = if c <= 90 { 1.0 } else { 0.0 }
+            let m: f32 = base + off
+            lead_gtr(mut out, mut bus, (b0 + st) * six, m, ln, vel, pan, -sc, 0.22, false, drive, 0.3, seed + st * 3)
+            if harm { lead_gtr(mut out, mut bus, (b0 + st) * six + 60, m + third_up(m, key), ln, vel * 0.85, -pan, -sc, 0.2, false, drive, 0.3, seed + st * 3 + 1) }
+        }
+    }
+}
+/// semitones from `m` up to the next note of the natural minor scale of `key` that is a third above
+priv fn third_up(m: f32, key: f32) -> f32 {
+    let pc: u64 = (m - key + 120.0).round().to_u64() % 12
+    if pc == 3 || pc == 8 || pc == 10 { 4.0 } else { 3.0 }
 }
 
-@export("music")
-pub fn music(mut out: [f32], track: u32) -> u32 {
-    let cfg: Vec<f32> = []
-    for i in 0..CFG_LEN { cfg.push(0.0) }
-    track_cfg(mut cfg, umin(track.to_u64(), 3))
-    let six: u64 = cfg[C_SIX].to_u64()
-    let frames: u64 = umin(24 * 16 * six, out.len() / 2)
-    for i in 0..out.len() { out[i] = 0.0 }
-    arrange(mut out, cfg)
-    room(mut out, frames, 0.5)
-    // ---- master: low end up, soft clip, take the top off, set the level
+// ---------------------------------------------------------------- the orchestra
+/// One note of a string section: a detuned saw per side (two per side when `ens` is 1) through a low-pass that opens as the bow bites.
+/// bright 0-1 sets how open the filter gets; att is the attack in frames; send the reverb level.
+priv fn strn(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, vel: f32, bright: f32, att: u64, ens: u64, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let rel: u64 = 2600
+    let total: u64 = len + rel
+    let sd: u64 = noise_next(seed)
+    let pa: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pb: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pc: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pd: f32 = rnd01(sd)
+    let lowl: f32 = 0.0
+    let bandl: f32 = 0.0
+    let lowr: f32 = 0.0
+    let bandr: f32 = 0.0
+    let open: f32 = 1.0
+    let dop: f32 = dk(28.0)
+    let ev: f32 = 1.0
+    let dev: f32 = dk(5.0)
+    let fc0: f32 = f * 3.0 + 1400.0 + bright * 4200.0
+    let k: u64 = 0
+    while k < total {
+        let t: f32 = k.to_f32() / SR
+        let vib: f32 = 1.0 + 0.0028 * (((t - 0.12) * 4.0).max(0.0)).min(1.0) * (TAU * 5.3 * t).sin()
+        let ff: f32 = f * vib / SR
+        pa += ff * 0.9948
+        if pa >= 1.0 { pa -= 1.0 }
+        pb += ff * 0.9983
+        if pb >= 1.0 { pb -= 1.0 }
+        pc += ff * 1.0017
+        if pc >= 1.0 { pc -= 1.0 }
+        pd += ff * 1.0052
+        if pd >= 1.0 { pd -= 1.0 }
+        let xl: f32 = saw(pa, ff * 0.9948) + (if ens > 0 { saw(pb, ff * 0.9983) } else { 0.0 })
+        let xr: f32 = saw(pd, ff * 1.0052) + (if ens > 0 { saw(pc, ff * 1.0017) } else { 0.0 })
+        let fc: f32 = (TAU * fc0 * (0.4 + 0.6 * (1.0 - open)) / SR).min(0.8)
+        let hl: f32 = xl - lowl - bandl * 0.8
+        bandl += fc * hl
+        lowl += fc * bandl
+        let hr: f32 = xr - lowr - bandr * 0.8
+        bandr += fc * hr
+        lowr += fc * bandr
+        let a: f32 = if k < att { k.to_f32() / att.to_f32() } else { 1.0 }
+        let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
+        let env: f32 = a * r * r * (0.62 + 0.38 * ev) * vel * (if ens > 0 { 0.5 } else { 0.7 })
+        put(mut out, mut bus, start + k, lowl * env, lowr * env, send)
+        open *= dop
+        ev *= dev
+        k += 1
+    }
+}
+
+/// A low brass swell: stacked detuned saws (two octaves), a saturated sine an octave down, a resonant low-pass that opens with the swell,
+/// and more drive as it grows. att is the swell in frames, `open` how bright it gets (Hz), a small pitch fall at the start gives the "braam".
+priv fn braam(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, rel: u64, att: u64, vel: f32, drive: f32, open: f32, nv: u64, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let rt: [f32; 9] = [1.0, 0.9971, 1.0035, 1.993, 2.009, 0.9931, 1.0075, 0.9873, 1.0133]
+    let am: [f32; 9] = [1.0, 0.9, 0.9, 0.8, 0.8, 0.8, 0.8, 0.7, 0.7]
+    let wr: [f32; 9] = [0.5, 0.4, 0.6, 0.1, 0.9, 0.2, 0.8, 0.0, 1.0]
+    let ph: [f32; 9] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let sd: u64 = seed
+    for j in 0..9 {
+        sd = noise_next(sd)
+        ph[j] = rnd01(sd)
+    }
+    let ps: f32 = 0.0
+    let lowl: f32 = 0.0
+    let bandl: f32 = 0.0
+    let lowr: f32 = 0.0
+    let bandr: f32 = 0.0
+    let gl: f32 = 1.0
+    let dgl: f32 = dk(9.0)
+    let total: u64 = len + rel
+    let k: u64 = 0
+    while k < total {
+        let e0: f32 = if k < att { k.to_f32() / att.to_f32() } else { 1.0 }
+        let e: f32 = e0 * e0 * (3.0 - 2.0 * e0)
+        let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
+        let pm: f32 = 1.0 + 0.012 * gl
+        let xl: f32 = 0.0
+        let xr: f32 = 0.0
+        for j in 0..nv {
+            let dt: f32 = f * rt[j] * pm / SR
+            ph[j] += dt
+            if ph[j] >= 1.0 { ph[j] -= 1.0 }
+            let s: f32 = saw(ph[j], dt) * am[j]
+            xl += s * (1.0 - wr[j])
+            xr += s * wr[j]
+        }
+        ps += TAU * f * 0.5 * pm / SR
+        let sb: f32 = (2.0 * ps.sin()).tanh() * 0.45
+        xl += sb
+        xr += sb
+        let fc: f32 = (TAU * (150.0 + open * e * e) / SR).min(0.8)
+        let hl: f32 = xl - lowl - bandl * 0.55
+        bandl += fc * hl
+        lowl += fc * bandl
+        let hr: f32 = xr - lowr - bandr * 0.55
+        bandr += fc * hr
+        lowr += fc * bandr
+        let dr: f32 = 0.6 + drive * e
+        let ol: f32 = (lowl * dr * 0.35).tanh() * e * r * r * vel * 0.42
+        let orr: f32 = (lowr * dr * 0.35).tanh() * e * r * r * vel * 0.42
+        put(mut out, mut bus, start + k, ol, orr, send)
+        gl *= dgl
+        k += 1
+    }
+}
+
+/// A choir "ooh" to "aah": detuned saws and breath noise through three formant band-passes. vowel0 and vowel1 (0 = ooh, 1 = aah) are where the note starts and ends.
+priv fn choir(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, rel: u64, vel: f32, vowel0: f32, vowel1: f32, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let total: u64 = len + rel
+    let sd: u64 = noise_next(seed)
+    let pa: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pb: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pc: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pd: f32 = rnd01(sd)
+    let l1: f32 = 0.0
+    let b1: f32 = 0.0
+    let l2: f32 = 0.0
+    let b2: f32 = 0.0
+    let l3: f32 = 0.0
+    let b3: f32 = 0.0
+    let m1: f32 = 0.0
+    let c1: f32 = 0.0
+    let m2: f32 = 0.0
+    let c2: f32 = 0.0
+    let m3: f32 = 0.0
+    let c3: f32 = 0.0
+    let k: u64 = 0
+    while k < total {
+        let t: f32 = k.to_f32() / SR
+        let u: f32 = (k.to_f32() / len.to_f32()).min(1.0)
+        let v: f32 = vowel0 + (vowel1 - vowel0) * u
+        let vib: f32 = 1.0 + 0.004 * (((t - 0.3) * 2.0).max(0.0)).min(1.0) * (TAU * 5.0 * t).sin()
+        let ff: f32 = f * vib / SR
+        pa += ff * 0.9965
+        if pa >= 1.0 { pa -= 1.0 }
+        pb += ff * 1.0006
+        if pb >= 1.0 { pb -= 1.0 }
+        pc += ff * 0.9994
+        if pc >= 1.0 { pc -= 1.0 }
+        pd += ff * 1.0038
+        if pd >= 1.0 { pd -= 1.0 }
+        sd = noise_next(sd)
+        let br: f32 = nf(sd) * 0.25
+        let xl: f32 = saw(pa, ff * 0.9965) + saw(pb, ff * 1.0006) + br
+        let xr: f32 = saw(pc, ff * 0.9994) + saw(pd, ff * 1.0038) - br
+        let w1: f32 = (TAU * (300.0 + 500.0 * v) / SR).min(0.8)
+        let w2: f32 = (TAU * (870.0 + 280.0 * v) / SR).min(0.8)
+        let w3: f32 = (TAU * (2240.0 + 660.0 * v) / SR).min(0.8)
+        let h1: f32 = xl - l1 - b1 * 0.16
+        b1 += w1 * h1
+        l1 += w1 * b1
+        let h2: f32 = xl - l2 - b2 * 0.13
+        b2 += w2 * h2
+        l2 += w2 * b2
+        let h3: f32 = xl - l3 - b3 * 0.11
+        b3 += w3 * h3
+        l3 += w3 * b3
+        let g1: f32 = xr - m1 - c1 * 0.16
+        c1 += w1 * g1
+        m1 += w1 * c1
+        let g2: f32 = xr - m2 - c2 * 0.13
+        c2 += w2 * g2
+        m2 += w2 * c2
+        let g3: f32 = xr - m3 - c3 * 0.11
+        c3 += w3 * g3
+        m3 += w3 * c3
+        let a: f32 = if t < 0.5 { t / 0.5 } else { 1.0 }
+        let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
+        let env: f32 = a * a * r * r * vel * 0.14
+        let ol: f32 = (b1 * 1.0 + b2 * 0.7 + b3 * 0.35) * env
+        let orr: f32 = (c1 * 1.0 + c2 * 0.7 + c3 * 0.35) * env
+        put(mut out, mut bus, start + k, ol, orr, send)
+        k += 1
+    }
+}
+
+/// A bowed low string for the two-note tension motifs: two saws, a low-pass that opens as the bow speeds up, slow vibrato.
+priv fn cello(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64, vel: f32, pan: f32, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let rel: u64 = 9000
+    let total: u64 = len + rel
+    let sd: u64 = noise_next(seed)
+    let pa: f32 = rnd01(sd)
+    sd = noise_next(sd)
+    let pb: f32 = rnd01(sd)
+    let low: f32 = 0.0
+    let band: f32 = 0.0
+    let gl: f32 = gl_of(pan)
+    let gr: f32 = gr_of(pan)
+    let k: u64 = 0
+    while k < total {
+        let t: f32 = k.to_f32() / SR
+        let vib: f32 = 1.0 + 0.0042 * (((t - 0.25) * 2.0).max(0.0)).min(1.0) * (TAU * 5.6 * t).sin()
+        let ff: f32 = f * vib / SR
+        pa += ff * 0.9976
+        if pa >= 1.0 { pa -= 1.0 }
+        pb += ff * 1.0024
+        if pb >= 1.0 { pb -= 1.0 }
+        sd = noise_next(sd)
+        let x: f32 = saw(pa, ff * 0.9976) + saw(pb, ff * 1.0024) + nf(sd) * 0.05
+        let a: f32 = if t < 0.25 { t / 0.25 } else { 1.0 }
+        let fc: f32 = (TAU * (380.0 + 1100.0 * a * a) / SR).min(0.8)
+        let hh: f32 = x - low - band * 0.6
+        band += fc * hh
+        low += fc * band
+        let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
+        let o: f32 = low * a * r * r * vel * 0.15
+        put(mut out, mut bus, start + k, o * gl, o * gr, send)
+        k += 1
+    }
+}
+
+/// A rising Shepard tone: seven octave-spaced sines, loudest in the middle of the range, all gliding up together `octs` octaves over `len` frames.
+priv fn shepard(mut out: [f32], mut bus: [f32], start: u64, len: u64, vel: f32, fbase: f32, octs: f32, send: f32) {
+    let ph: [f32; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let k: u64 = 0
+    while k < len {
+        let u: f32 = k.to_f32() / len.to_f32()
+        let s: f32 = octs * u
+        let sl: f32 = 0.0
+        let sr: f32 = 0.0
+        for j in 0..7 {
+            let x: f32 = j.to_f32() + s
+            let p: f32 = x - 7.0 * (x / 7.0).floor()
+            let fr: f32 = fbase * (p * 0.6931472).exp()
+            ph[j] += TAU * fr / SR
+            let z: f32 = (p - 3.5) / 1.1
+            let am: f32 = (-0.5 * z * z).exp()
+            let y: f32 = ph[j].sin() * am
+            if j % 2 == 0 { sl += y } else { sr += y }
+        }
+        let env: f32 = u * u * (if k + 4000 > len { (len - k).to_f32() / 4000.0 } else { 1.0 })
+        put(mut out, mut bus, start + k, sl * env * vel * 1.2, sr * env * vel * 1.2, send)
+        k += 1
+    }
+}
+
+/// A big hall: eight damped comb filters and four all-passes per side, fed by the mono send. It is run once round the loop before it is heard,
+/// so the tail of the last bars carries into the first. size scales the delays (1 = hall, 0.5 = room), fb is the feedback, damp darkens the tail.
+priv fn hall(mut out: [f32], bus: [f32], frames: u64, wet: f32, fb: f32, damp: f32, size: f32) {
+    let ca: [u64; 8] = [1687, 1783, 1913, 2027, 2131, 2243, 2339, 2447]
+    let pa: [u64; 4] = [631, 489, 379, 251]
+    for ch in 0..2 {
+        let spread: u64 = ch * 23
+        let cbuf: Vec<f32> = []
+        let clen: Vec<u64> = []
+        let coff: Vec<u64> = []
+        let cpos: Vec<u64> = []
+        let cst: Vec<f32> = []
+        let tot: u64 = 0
+        for c in 0..8 {
+            let l: u64 = ((ca[c] + spread).to_f32() * size).to_u64()
+            clen.push(l)
+            coff.push(tot)
+            cpos.push(0)
+            cst.push(0.0)
+            tot += l
+        }
+        for i in 0..tot { cbuf.push(0.0) }
+        let abuf: Vec<f32> = []
+        let alen: Vec<u64> = []
+        let aoff: Vec<u64> = []
+        let apos: Vec<u64> = []
+        let atot: u64 = 0
+        for q in 0..4 {
+            let l: u64 = ((pa[q] + spread).to_f32() * size).to_u64()
+            alen.push(l)
+            aoff.push(atot)
+            apos.push(0)
+            atot += l
+        }
+        for i in 0..atot { abuf.push(0.0) }
+        let warm: u64 = umin(frames, 230000)
+        let total: u64 = warm + frames
+        let p: u64 = 0
+        while p < total {
+            let i: u64 = if p < warm { frames - warm + p } else { p - warm }
+            let x: f32 = (bus[i * 2] + bus[i * 2 + 1]) * 0.5 * 0.2
+            let s: f32 = 0.0
+            for c in 0..8 {
+                let idx: u64 = coff[c] + cpos[c]
+                let y: f32 = cbuf[idx]
+                cst[c] = y * (1.0 - damp) + cst[c] * damp
+                cbuf[idx] = x + cst[c] * fb
+                let np: u64 = cpos[c] + 1
+                cpos[c] = if np >= clen[c] { 0 } else { np }
+                s += y
+            }
+            for q in 0..4 {
+                let idx: u64 = aoff[q] + apos[q]
+                let bo: f32 = abuf[idx]
+                let o: f32 = bo - s
+                abuf[idx] = s + bo * 0.5
+                let np: u64 = apos[q] + 1
+                apos[q] = if np >= alen[q] { 0 } else { np }
+                s = o
+            }
+            if p >= warm { out[i * 2 + ch] += s * wet }
+            p += 1
+        }
+    }
+}
+
+/// The master bus: a low shelf, a compressor that keeps the drum peaks from setting the level, a soft clip, a two-pole low-pass, then the final level.
+/// gain over the length of the loop, from five points (start, quarter, half, three quarters, end), so a score can swell
+priv fn arc_at(u: f32, a: [f32]) -> f32 {
+    let x: f32 = u * 4.0
+    if x < 1.0 { a[0] + (a[1] - a[0]) * x } else if x < 2.0 { a[1] + (a[2] - a[1]) * (x - 1.0) } else if x < 3.0 { a[2] + (a[3] - a[2]) * (x - 2.0) } else { a[3] + (a[4] - a[3]) * (x - 3.0) }
+}
+priv fn master(mut out: [f32], frames: u64, lo_gain: f32, thr: f32, makeup: f32, drive: f32, lp: f32, arc: [f32], target: f32) {
     let lo: f32 = 0.0
     let lo2: f32 = 0.0
+    let pk0: f32 = 0.0001
+    for i in 0..frames {
+        let ml: f32 = out[i * 2]
+        let mr: f32 = out[i * 2 + 1]
+        lo += 0.018 * ((ml + mr) * 0.5 - lo)
+        lo2 += 0.018 * (lo - lo2)
+        let ag: f32 = arc_at(i.to_f32() / frames.to_f32(), arc)
+        out[i * 2] = (ml + lo2 * lo_gain) * ag
+        out[i * 2 + 1] = (mr + lo2 * lo_gain) * ag
+        if out[i * 2].abs() > pk0 { pk0 = out[i * 2].abs() }
+        if out[i * 2 + 1].abs() > pk0 { pk0 = out[i * 2 + 1].abs() }
+    }
+    let pre: f32 = 1.0 / pk0
+    let env: f32 = 0.0
+    let dcl: f32 = 0.0
+    let dcr: f32 = 0.0
     let l1: f32 = 0.0
     let l2: f32 = 0.0
     let r1: f32 = 0.0
     let r2: f32 = 0.0
     let peak: f32 = 0.0001
     for i in 0..frames {
-        let ml: f32 = out[i * 2]
-        let mr: f32 = out[i * 2 + 1]
-        lo += 0.018 * ((ml + mr) * 0.5 - lo)
-        lo2 += 0.018 * (lo - lo2)
-        let l: f32 = ((ml + lo2 * 0.25) * 1.3).tanh()
-        let rr: f32 = ((mr + lo2 * 0.25) * 1.3).tanh()
-        l1 += 0.55 * (l - l1)
-        l2 += 0.55 * (l1 - l2)
-        r1 += 0.55 * (rr - r1)
-        r2 += 0.55 * (r1 - r2)
+        let l: f32 = out[i * 2] * pre
+        let r: f32 = out[i * 2 + 1] * pre
+        let pk: f32 = if l.abs() > r.abs() { l.abs() } else { r.abs() }
+        if pk > env { env += 0.02 * (pk - env) } else { env += 0.0006 * (pk - env) }
+        let gn: f32 = if env > thr { let q: f32 = (thr / env).sqrt(); q * q.sqrt() } else { 1.0 }
+        let cl: f32 = ((l * gn * makeup) * drive).tanh()
+        let cr: f32 = ((r * gn * makeup) * drive).tanh()
+        dcl += 0.0007 * (cl - dcl)
+        dcr += 0.0007 * (cr - dcr)
+        l1 += lp * (cl - dcl - l1)
+        l2 += lp * (l1 - l2)
+        r1 += lp * (cr - dcr - r1)
+        r2 += lp * (r1 - r2)
         out[i * 2] = l2
         out[i * 2 + 1] = r2
         if l2.abs() > peak { peak = l2.abs() }
         if r2.abs() > peak { peak = r2.abs() }
     }
-    let gain: f32 = 0.85 / peak
+    let gain: f32 = target / peak
     for i in 0..frames * 2 { out[i] = out[i] * gain }
+}
+
+priv fn pick4(i: u64, a: f32, b: f32, c: f32, d: f32) -> f32 { if i == 0 { a } else if i == 1 { b } else if i == 2 { c } else { d } }
+/// the j-th note of the string ostinato, in semitones above the chord root; t is the chord's third (3 minor, 4 major)
+priv fn ost(j: u64, t: f32) -> f32 {
+    let m: u64 = j % 8
+    if m == 0 { 0.0 } else if m == 1 { 7.0 } else if m == 2 { 12.0 } else if m == 3 { 7.0 } else if m == 4 { 12.0 + t } else if m == 5 { 12.0 } else if m == 6 { 7.0 } else { t }
+}
+/// a four-note arpeggio shape for the clean guitar: j in 0..7 (eight notes a bar)
+priv fn arp(j: u64, t: f32) -> f32 {
+    let m: u64 = j % 8
+    if m == 0 { 0.0 } else if m == 1 { 7.0 } else if m == 2 { 12.0 } else if m == 3 { 12.0 + t } else if m == 4 { 19.0 } else if m == 5 { 12.0 + t } else if m == 6 { 12.0 } else { 7.0 }
+}
+
+// ---------------------------------------------------------------- the tracks
+// 0 Dead Ink: hard rock in E minor, 150 BPM, a driving riff and a lead melody on the chorus (24 bars)
+priv fn mel0(i: u64) -> str {
+    if i == 0 { "m---h---k---h---" } else if i == 1 { "d---h---m-------" } else if i == 2 { "p---m---i---m---" } else if i == 3 { "i---m---p-------" } else if i == 4 { "p---k---h---k---" } else if i == 5 { "h---k---p-------" } else if i == 6 { "r---o---k---o---" } else { "k---o---r-------" }
+}
+priv fn track_deadink(mut out: [f32], mut bus: [f32], six: u64) {
+    let rootc: [f32; 8] = [40.0, 40.0, 36.0, 36.0, 43.0, 43.0, 38.0, 38.0]
+    for bar in 0..24 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let sd: u64 = 1000 + bar * 40
+        let pat: str = if bar % 4 == 3 { "0.00.0.6.5.3.0.." } else { "0.00.0.3.0.05.3." }
+        let fill: bool = bar == 3 || bar == 11 || bar == 19 || bar == 23
+        // ---- guitars and bass
+        if bar < 12 || (bar >= 20 && bar < 23) {
+            riff_bar(mut out, mut bus, b0, six, 40.0, pat, 0, 0, if bar < 2 { 0.9 } else { 1.0 }, 0, sd)
+            bass_bar(mut out, mut bus, b0, six, 40.0, pat, 0.9, 0.22, sd + 3)
+        } else if bar < 20 {
+            let r: f32 = rootc[bar - 12]
+            riff_bar(mut out, mut bus, b0, six, r, "A.....A.A.......", 0, 0, 1.0, if bar == 19 { 16 * six } else { 0 }, sd)
+            bass_bar(mut out, mut bus, b0, six, r, "A.A.A.A.A.A.A.A.", 0.9, 0.22, sd + 3)
+            mel_bar(mut out, mut bus, b0, six, 64.0, mel0(bar - 12), 0.62, -0.15, 11.0, 40.0, false, 0, sd + 9)
+        } else {
+            riff_bar(mut out, mut bus, b0, six, 40.0, "A...............", 0, 0, 1.0, 0, sd)
+            bass_bar(mut out, mut bus, b0, six, 40.0, "A...............", 0.9, 0.22, sd + 3)
+        }
+        if bar == 20 { lead_gtr(mut out, mut bus, at0, 76.0, 32 * six - 500, 0.6, -0.1, -1.0, 0.25, false, 11.0, 0.35, 777) }
+        if bar == 7 { lead_gtr(mut out, mut bus, (b0 + 12) * six, 52.0, 4 * six - 400, 0.6, 0.1, 0.0, 0.2, true, 11.0, 0.4, 555) }
+        // ---- drums
+        if bar >= 2 && bar < 4 {
+            drum_bar(mut out, mut bus, b0, six, "x.......x.......", "................", "x.x.x.x.x.x.x.x.", "..............x.", 0, if fill { 8 } else { 16 }, 0.9)
+        } else if bar >= 4 && bar < 12 {
+            drum_bar(mut out, mut bus, b0, six, "x..x...x.x.x....", "....x.......x...", "x.x.x.x.x.x.x.x.", if bar % 4 == 3 { "..............x." } else { "................" }, 0, if fill { 8 } else { 16 }, 1.0)
+        } else if bar >= 12 && bar < 20 {
+            drum_bar(mut out, mut bus, b0, six, "x.....x.x.......", "....x.......x...", "X.x.x.x.X.x.x.x.", "................", 0, if fill { 8 } else { 16 }, 1.0)
+        } else if bar >= 20 {
+            drum_bar(mut out, mut bus, b0, six, "x.......x.......", "........x.......", "x.x.x.x.x.x.x.x.", "................", 0, if fill { 8 } else { 16 }, 0.95)
+        }
+        if bar == 12 || bar == 14 || bar == 16 || bar == 18 || bar == 20 { crash(mut out, mut bus, at0, 0.5, 2.2, 0.25) }
+        if bar == 3 { fill_half(mut out, mut bus, b0, six, 0, 1.0) }
+        if bar == 11 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+        if bar == 19 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+        if bar == 23 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+    }
+}
+
+// 2 Wet Ink: half-time, drop-C chug in C minor, 112.5 BPM, with a clean chorus-delay breakdown (16 bars)
+priv fn track_wetink(mut out: [f32], mut bus: [f32], six: u64) {
+    for bar in 0..16 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let sd: u64 = 2000 + bar * 40
+        let ri: u64 = bar % 4
+        let pat: str = if ri == 0 { "0..0..0..0..0.0." } else if ri == 1 { "0..0..0..0..0.1." } else if ri == 2 { "0..0..3..0..3.5." } else { "0..0..0..0.6.5.3" }
+        let fill: bool = bar == 3 || bar == 7 || bar == 11 || bar == 15
+        if bar < 4 {
+            riff_bar(mut out, mut bus, b0, six, 36.0, pat, 1, 2, 0.6 + 0.1 * bar.to_f32(), 0, sd)
+            bass_bar(mut out, mut bus, b0, six, 36.0, pat, 0.5, 0.04, sd + 3)
+            if bar >= 1 { drum_bar(mut out, mut bus, b0, six, "x..x..x..x..x.x.", if bar >= 2 { "........x......." } else { "................" }, "................", "................", 1, if fill { 8 } else { 16 }, 0.85) }
+        } else if bar < 8 || bar >= 12 {
+            riff_bar(mut out, mut bus, b0, six, 36.0, pat, 1, 0, 1.0, 0, sd)
+            bass_bar(mut out, mut bus, b0, six, 36.0, pat, 0.55, 0.04, sd + 3)
+            drum_bar(mut out, mut bus, b0, six, "x..x..x..x..x.x.", "........x.......", "x.x.x.x.x.x.x.x.", ".......x.......x", 1, if fill { 8 } else { 16 }, 1.0)
+            if bar == 4 || bar == 12 { crash(mut out, mut bus, at0, 0.55, 2.0, 0.25) }
+            if bar >= 12 {
+                let mel: str = if bar == 12 { "P-------m-------" } else if bar == 13 { "R-------p-------" } else if bar == 14 { "T---r---p-------" } else { "m---------------" }
+                mel_bar(mut out, mut bus, b0, six, 60.0, mel, 0.6, 0.1, 10.0, 36.0, false, if bar == 15 { 16 * six } else { 0 }, sd + 9)
+            }
+        } else {
+            let ci: u64 = bar - 8
+            let r: f32 = pick4(ci, 48.0, 44.0, 51.0, 46.0)
+            let t: f32 = pick4(ci, 3.0, 4.0, 4.0, 4.0)
+            for j in 0..8 {
+                clean(mut out, mut bus, (b0 + 2 * j) * six, r + arp(j, t), 3 * six, 0.75, if j % 2 == 0 { 0.5 } else { -0.5 }, 3 * six, sd + j * 7)
+            }
+            sub(mut out, at0, pick4(ci, 36.0, 32.0, 39.0, 34.0), 16 * six - 800, 0.2)
+            drum_bar(mut out, mut bus, b0, six, "x.......x.......", "........g.......", "g.g.g.g.g.g.g.g.", "................", 1, if fill { 8 } else { 16 }, 0.8)
+            if bar == 11 { swell(mut out, mut bus, at0, 16 * six, 0.9, 400.0, 9000.0, 0.3) }
+        }
+        if bar == 3 { fill_half(mut out, mut bus, b0, six, 2, 1.0) }
+        if bar == 7 { fill_half(mut out, mut bus, b0, six, 2, 1.0) }
+        if bar == 11 { fill_half(mut out, mut bus, b0, six, 0, 1.0) }
+        if bar == 15 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+    }
+}
+
+// 4 Night Shift: galloping D minor at 171 BPM, harmonised leads in thirds (24 bars)
+priv fn mel2(i: u64) -> str {
+    if i == 0 { "m---o---p---o---" } else if i == 1 { "m---h---m-------" } else if i == 2 { "r---p---m---p---" } else if i == 3 { "m---i---m-------" } else if i == 4 { "p---r---t---r---" } else if i == 5 { "p---m---k-------" } else if i == 6 { "o---r---p---o---" } else { "k---o---r-------" }
+}
+/// the guitar riff for each bar of Night Shift: gallops on D, moving to F, G and A
+priv fn gal(bar: u64) -> str {
+    if bar >= 12 && bar < 20 { return "A.......A.A.A..." }
+    if bar == 3 || bar == 7 || bar == 10 || bar == 22 { return "0.000.000.003.33" }
+    if bar == 6 { return "0.000.003.335.55" }
+    if bar == 11 { return "5.555.557.777.77" }
+    "0.000.000.000.00"
+}
+priv fn track_nightshift(mut out: [f32], mut bus: [f32], six: u64) {
+    let rootc: [f32; 8] = [38.0, 38.0, 34.0, 34.0, 41.0, 41.0, 36.0, 36.0]
+    for bar in 0..24 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let sd: u64 = 3000 + bar * 40
+        let fill: bool = bar == 3 || bar == 11 || bar == 19 || bar == 23
+        let gp: str = gal(bar)
+        if bar < 12 || bar >= 20 {
+            riff_bar(mut out, mut bus, b0, six, 38.0, gp, 2, 0, 1.0, 0, sd)
+            bass_bar(mut out, mut bus, b0, six, 38.0, gp, 0.85, 0.2, sd + 3)
+        } else {
+            let r: f32 = rootc[bar - 12]
+            riff_bar(mut out, mut bus, b0, six, r, gp, 2, 0, 1.0, if bar == 19 { 16 * six } else { 0 }, sd)
+            bass_bar(mut out, mut bus, b0, six, r, "A.......A.A.A...", 0.85, 0.2, sd + 3)
+            mel_bar(mut out, mut bus, b0, six, 62.0, mel2(bar - 12), 0.55, -0.2, 11.0, 38.0, true, 0, sd + 9)
+        }
+        if bar == 20 { mel_bar(mut out, mut bus, b0, six, 62.0, "m---------------", 0.55, -0.2, 11.0, 38.0, true, 16 * six, sd + 9) }
+        if bar >= 2 && bar < 12 {
+            drum_bar(mut out, mut bus, b0, six, "x.xxx.xxx.xxx.xx", "....x.......x...", "x.x.x.x.x.x.x.x.", "................", 2, if fill { 8 } else { 16 }, 1.0)
+        } else if bar >= 12 && bar < 20 {
+            drum_bar(mut out, mut bus, b0, six, "x.x.x.x.x.x.x.x.", "....x.......x...", "................", "x.x.x.x.x.x.x.x.", 2, if fill { 8 } else { 16 }, 1.0)
+        } else if bar >= 20 {
+            drum_bar(mut out, mut bus, b0, six, "x.xxx.xxx.xxx.xx", "....x.......x...", "x.x.x.x.x.x.x.x.", "................", 2, if fill { 8 } else { 16 }, 1.0)
+        }
+        if bar == 4 || bar == 12 || bar == 14 || bar == 16 || bar == 18 || bar == 20 { crash(mut out, mut bus, at0, 0.5, 2.2, 0.25) }
+        if bar == 3 { fill_half(mut out, mut bus, b0, six, 0, 1.0) }
+        if bar == 11 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+        if bar == 19 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+        if bar == 23 { fill_half(mut out, mut bus, b0, six, 1, 1.0) }
+    }
+}
+
+// 5 Printworks: a clean chorus-delay arpeggio in G minor at 100 BPM that erupts into distorted power chords (16 bars)
+priv fn track_printworks(mut out: [f32], mut bus: [f32], six: u64) {
+    for bar in 0..16 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let sd: u64 = 5000 + bar * 40
+        let ci: u64 = if bar < 8 { bar % 4 } else { (bar - 8) / 2 }
+        let r: f32 = pick4(ci, 43.0, 39.0, 46.0, 41.0)
+        let t: f32 = if ci == 0 { 3.0 } else { 4.0 }
+        // the clean arpeggio: the whole way, softer once the guitars come in
+        let cv: f32 = if bar < 4 { 0.6 } else if bar < 8 { 0.8 } else if bar < 12 { 0.45 } else { 0.28 }
+        if bar < 12 || bar >= 14 {
+            for j in 0..8 {
+                clean(mut out, mut bus, (b0 + 2 * j) * six, r + arp(j, t), 3 * six, cv, if j % 2 == 0 { 0.5 } else { -0.5 }, 3 * six, sd + j * 7)
+            }
+        }
+        sub(mut out, at0, pick4(ci, 31.0, 27.0, 34.0, 29.0), 16 * six - 900, if bar < 8 { 0.28 } else { 0.18 })
+        if bar >= 4 && bar < 8 {
+            bass(mut out, mut bus, at0, r - 12.0, 8 * six - 600, 0.8, sd + 1)
+            bass(mut out, mut bus, at0 + 8 * six, r - 12.0, 8 * six - 600, 0.7, sd + 2)
+            drum_bar(mut out, mut bus, b0, six, "x.......x.......", "........g.......", "g.g.g.g.g.g.g.g.", "................", 0, if bar == 7 { 8 } else { 16 }, 0.8)
+        }
+        if bar == 7 { fill_half(mut out, mut bus, b0, six, 0, 1.0) }
+        if bar >= 8 {
+            let pat: str = if bar % 2 == 0 { "A.....0.0.0.0.0." } else { "A.....0.0.0.0.0A" }
+            riff_bar(mut out, mut bus, b0, six, r, pat, 0, 0, 1.0, if bar == 15 { 6 * six } else { 0 }, sd)
+            bass_bar(mut out, mut bus, b0, six, r - 12.0, "A.....A.A.A.A.A.", 0.9, 0.2, sd + 3)
+            drum_bar(mut out, mut bus, b0, six, "x.......x.x.....", "....x.......x...", "x.x.x.x.x.x.x.x.", "................", 0, 16, 1.0)
+            if bar % 2 == 0 { crash(mut out, mut bus, at0, 0.5, 2.2, 0.25) }
+        }
+        if bar == 11 { lead_gtr(mut out, mut bus, (b0 + 8) * six, 55.0, 6 * six - 400, 0.6, 0.1, 0.0, 0.2, true, 11.0, 0.4, 556) }
+        if bar >= 12 {
+            let mel: str = if bar == 12 { "k---h---d---h---" } else if bar == 13 { "d---h---k-------" } else if bar == 14 { "o---k---f---k---" } else { "f---k---o-------" }
+            mel_bar(mut out, mut bus, b0, six, 67.0, mel, 0.6, -0.1, 10.0, 43.0, false, if bar == 15 { 16 * six } else { 0 }, sd + 9)
+        }
+    }
+}
+
+// 1 Hollow Hours: a slow score in A minor at 96 BPM. Am F C G, two bars each, twice: ticking and cello, then strings, choir, brass and taiko (16 bars)
+priv fn track_hollow(mut out: [f32], mut bus: [f32], six: u64) {
+    let bar_f: u64 = 16 * six
+    let frames: u64 = 16 * bar_f
+    sub(mut out, 0, 33.0, frames - 3000, 0.1)
+    for bar in 0..16 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let bf: f32 = bar.to_f32()
+        let sd: u64 = 7000 + bar * 50
+        let ci: u64 = (bar / 2) % 4
+        let cr: f32 = pick4(ci, 57.0, 53.0, 60.0, 55.0)
+        let br: f32 = pick4(ci, 45.0, 41.0, 48.0, 43.0)
+        let tt: f32 = if ci == 0 { 3.0 } else { 4.0 }
+        if bar < 8 {
+            for j in 0..8 {
+                hat(mut out, mut bus, (b0 + 2 * j) * six, (if j % 2 == 0 { 0.34 } else { 0.2 }) * (1.0 - 0.07 * bf), 260.0, if j % 2 == 0 { 0.5 } else { -0.5 }, 0.35)
+            }
+            let m: f32 = if bar % 2 == 0 { pick4(ci, 52.0, 48.0, 55.0, 50.0) } else { pick4(ci, 53.0, 50.0, 57.0, 52.0) }
+            cello(mut out, mut bus, at0, m, bar_f - 4000, 0.5 + 0.05 * bf, -0.2, 0.4, sd)
+        }
+        if bar >= 4 {
+            let fast: bool = bar >= 14
+            let steps: u64 = if fast { 16 } else { 8 }
+            let sp: u64 = 16 / steps
+            let v1: f32 = if bar < 8 { 0.55 } else { 0.72 }
+            for j in 0..steps {
+                let at: u64 = (b0 + j * sp) * six
+                let acc: f32 = if j % (steps / 4) == 0 { 1.0 } else { 0.7 }
+                let nm: f32 = cr + ost(j, tt)
+                let ln: u64 = sp * six * 3 / 4
+                strn(mut out, mut bus, at, nm, ln, v1 * acc, 0.35 + 0.04 * bf, 600, 0, 0.3, sd + j * 3)
+                strn(mut out, mut bus, at, nm - 12.0, ln, 0.5 * acc, 0.2, 600, 0, 0.2, sd + j * 3 + 5)
+                if bar >= 8 { strn(mut out, mut bus, at, nm + 12.0, ln, 0.6 * acc, 0.6, 600, 1, 0.3, sd + j * 3 + 1) }
+                if bar >= 12 && j % 2 == 0 && nm + 24.0 < 90.0 { strn(mut out, mut bus, at, nm + 24.0, ln, 0.5 * acc, 0.8, 600, 0, 0.35, sd + j * 3 + 2) }
+            }
+        }
+        if bar >= 6 && bar % 2 == 0 {
+            let vw0: f32 = if bar < 10 { 0.0 } else { 0.4 }
+            let vw1: f32 = if bar < 10 { 0.5 } else { 1.0 }
+            let cv: f32 = 0.35 + 0.03 * bf
+            let ln: u64 = 2 * bar_f - 4000
+            choir(mut out, mut bus, at0, cr, ln, 14000, cv, vw0, vw1, 0.55, sd)
+            choir(mut out, mut bus, at0, cr + 7.0, ln, 14000, cv * 0.8, vw0, vw1, 0.55, sd + 1)
+            choir(mut out, mut bus, at0, cr + 12.0, ln, 14000, cv * 0.7, vw0, vw1, 0.55, sd + 2)
+            if bar >= 10 { choir(mut out, mut bus, at0, cr + 12.0 + tt, ln, 14000, cv * 0.6, vw0, vw1, 0.55, sd + 3) }
+        }
+        if bar == 4 { braam(mut out, mut bus, at0, br, 2 * bar_f, 40000, 12000, 0.3, 1.5, 1400.0, 9, 0.3, sd) }
+        if bar == 6 { braam(mut out, mut bus, at0, br, 2 * bar_f, 6000, 2 * bar_f - 4000, 0.45, 2.2, 2200.0, 9, 0.3, sd + 1) }
+        if bar >= 8 && bar % 2 == 0 {
+            braam(mut out, mut bus, at0, br, 2 * bar_f, 40000, 2500, 0.8 + 0.05 * bf, 2.6, 2600.0, 9, 0.3, sd + 2)
+            sub(mut out, at0, br - 12.0, 2 * bar_f - 3000, 0.2)
+            if bar >= 12 { braam(mut out, mut bus, at0, br - 12.0, 2 * bar_f, 40000, 2500, 0.6, 1.5, 600.0, 5, 0.2, sd + 3) }
+        }
+        if bar >= 8 {
+            let tv: f32 = 0.55 + 0.03 * bf
+            taiko(mut out, mut bus, at0, 58.0, tv, 0.0, 3.2, 0.4)
+            if bar >= 10 { taiko(mut out, mut bus, (b0 + 8) * six, 58.0, tv * 0.8, 0.0, 3.2, 0.4) }
+            if bar >= 12 {
+                taiko(mut out, mut bus, (b0 + 4) * six, 72.0, tv * 0.6, -0.2, 4.0, 0.3)
+                taiko(mut out, mut bus, (b0 + 12) * six, 72.0, tv * 0.7, 0.2, 4.0, 0.3)
+            }
+            if bar >= 14 {
+                for j in 0..4 { taiko(mut out, mut bus, (b0 + 2 + 4 * j) * six, 90.0, 0.4 + 0.05 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 5.0, 0.3) }
+            }
+            if bar == 13 || bar == 15 {
+                for j in 0..4 { framedrum(mut out, mut bus, (b0 + 12 + j) * six, 130.0 + 8.0 * j.to_f32(), 0.3 + 0.12 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 0.3) }
+            }
+        }
+        if bar == 10 {
+            shepard(mut out, mut bus, at0, 2 * bar_f, 0.9, 55.0, 1.0, 0.4)
+            swell(mut out, mut bus, at0, 2 * bar_f, 0.8, 300.0, 9000.0, 0.4)
+        }
+        if bar == 12 {
+            anvil(mut out, mut bus, at0, 98.0, 0.5, 1.4, 0.0, 0.5)
+            taiko(mut out, mut bus, at0, 40.0, 1.0, 0.0, 2.2, 0.5)
+        }
+        if bar == 15 { taiko(mut out, mut bus, at0 + 12 * six, 45.0, 1.0, 0.0, 2.5, 0.5) }
+    }
+}
+
+// 3 The Press Room: C minor at 144 BPM, Cm Ab Eb Bb, two bars each, three times. A ticking start, a rising string ostinato, then brass and drums, and heavy guitars in the last cycle (24 bars)
+priv fn track_pressroom(mut out: [f32], mut bus: [f32], six: u64) {
+    let bar_f: u64 = 16 * six
+    let frames: u64 = 24 * bar_f
+    sub(mut out, 0, 36.0, frames - 3000, 0.06)
+    sub(mut out, 0, 36.0, 8 * bar_f, 0.16)   // the pedal is clearest in the quiet first third
+    for bar in 0..24 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let bf: f32 = bar.to_f32()
+        let sd: u64 = 9000 + bar * 50
+        let ci: u64 = (bar / 2) % 4
+        let cr: f32 = pick4(ci, 60.0, 56.0, 63.0, 58.0)
+        let br: f32 = pick4(ci, 36.0, 32.0, 39.0, 34.0)
+        let tt: f32 = if ci == 0 { 3.0 } else { 4.0 }
+        let last: bool = bar == 23
+        if bar < 8 {
+            for j in 0..16 {
+                hat(mut out, mut bus, (b0 + j) * six, (if j % 4 == 0 { 0.3 } else { 0.15 }) * (1.0 - 0.05 * bf), 300.0, if j % 2 == 0 { 0.5 } else { -0.5 }, 0.3)
+            }
+            let m: f32 = if bar % 2 == 0 { pick4(ci, 55.0, 51.0, 46.0, 53.0) } else { pick4(ci, 56.0, 53.0, 48.0, 55.0) }
+            cello(mut out, mut bus, at0, m, bar_f - 4000, 0.5 + 0.04 * bf, 0.2, 0.4, sd)
+        }
+        if bar >= 4 {
+            let v1: f32 = if bar < 8 { 0.5 } else if bar < 16 { 0.68 } else { 0.75 }
+            let steps: u64 = if last { 4 } else { 8 }
+            for j in 0..steps {
+                let at: u64 = (b0 + j * 2) * six
+                let acc: f32 = if j % 2 == 0 { 1.0 } else { 0.7 }
+                let nm: f32 = cr + ost(j, tt)
+                let ln: u64 = 2 * six * 3 / 4
+                strn(mut out, mut bus, at, nm, ln, v1 * acc, 0.3 + 0.03 * bf, 500, 0, 0.3, sd + j * 3)
+                if bar >= 8 { strn(mut out, mut bus, at, nm + 12.0, ln, 0.58 * acc, 0.55, 500, 1, 0.3, sd + j * 3 + 1) }
+                if bar >= 12 && j % 2 == 0 && nm + 19.0 < 92.0 { strn(mut out, mut bus, at, nm + 19.0, ln, 0.45 * acc, 0.8, 500, 0, 0.35, sd + j * 3 + 2) }
+            }
+            if bar >= 4 && bar < 8 { sub(mut out, at0, br, bar_f - 3000, 0.14) }
+        }
+        if bar >= 10 && bar % 2 == 0 {
+            let ln: u64 = 2 * bar_f - 4000
+            let cv: f32 = 0.55 + 0.02 * bf
+            choir(mut out, mut bus, at0, cr, ln, 14000, cv, 0.3, 1.0, 0.55, sd)
+            choir(mut out, mut bus, at0, cr + 7.0, ln, 14000, cv * 0.8, 0.3, 1.0, 0.55, sd + 1)
+            choir(mut out, mut bus, at0, cr + 12.0, ln, 14000, cv * 0.7, 0.3, 1.0, 0.55, sd + 2)
+        }
+        if bar == 6 { braam(mut out, mut bus, at0, br + 12.0, 2 * bar_f, 6000, 2 * bar_f - 4000, 0.6, 2.0, 2000.0, 9, 0.3, sd) }
+        if bar >= 8 && bar % 2 == 0 {
+            let bv: f32 = if bar < 16 { 0.7 + 0.04 * bf } else { 1.0 }
+            braam(mut out, mut bus, at0, br + 12.0, 2 * bar_f - 4000, 30000, 2200, bv, 2.6, 2600.0, 9, 0.3, sd + 2)
+            sub(mut out, at0, br, 2 * bar_f - 3000, 0.2)
+            if bar >= 16 { braam(mut out, mut bus, at0, br, 2 * bar_f - 4000, 30000, 2200, 0.5, 1.5, 600.0, 5, 0.2, sd + 3) }
+        }
+        if bar >= 8 && !last {
+            let tv: f32 = 0.47 + 0.02 * bf
+            taiko(mut out, mut bus, at0, 62.0, tv, 0.0, 3.2, 0.4)
+            taiko(mut out, mut bus, (b0 + 8) * six, 62.0, tv * 0.85, 0.0, 3.2, 0.4)
+            if bar >= 12 {
+                taiko(mut out, mut bus, (b0 + 4) * six, 72.0, tv * 0.65, -0.2, 4.0, 0.3)
+                taiko(mut out, mut bus, (b0 + 12) * six, 72.0, tv * 0.65, 0.2, 4.0, 0.3)
+            }
+            if bar >= 16 {
+                for j in 0..4 { taiko(mut out, mut bus, (b0 + 2 + 4 * j) * six, 88.0, 0.45, if j % 2 == 0 { -0.3 } else { 0.3 }, 5.0, 0.3) }
+            }
+        }
+        if bar >= 16 && !last {
+            let pat: str = "0.0.0.0.0.0.0.0."
+            riff_bar(mut out, mut bus, b0, six, br, pat, 1, 0, 0.9, 0, sd)
+            bass_bar(mut out, mut bus, b0, six, br, pat, 0.8, 0.14, sd + 3)
+            drum_bar(mut out, mut bus, b0, six, "x.....x.x.......", "........x.......", "o.o.o.o.o.o.o.o.", "................", 1, 16, 0.85)
+            let th: f32 = pick4(ci, 75.0, 80.0, 82.0, 77.0)
+            let tl: f32 = pick4(ci, 79.0, 84.0, 79.0, 74.0)
+            strn(mut out, mut bus, at0, if bar % 2 == 0 { th } else { tl }, bar_f - 2000, 0.8, 0.8, 5000, 1, 0.5, sd + 5)
+        }
+        if bar == 16 { crash(mut out, mut bus, at0, 0.55, 2.0, 0.3) }
+        if bar == 20 { crash(mut out, mut bus, at0, 0.55, 2.0, 0.3) }
+        if bar == 14 {
+            shepard(mut out, mut bus, at0, 2 * bar_f, 0.9, 55.0, 1.0, 0.4)
+            swell(mut out, mut bus, at0, 2 * bar_f, 0.8, 300.0, 9000.0, 0.4)
+        }
+        if bar == 16 { anvil(mut out, mut bus, at0, 130.0, 0.5, 1.4, 0.0, 0.5) }
+        if bar == 21 || bar == 23 {
+            for j in 0..8 { framedrum(mut out, mut bus, (b0 + 8 + j) * six, 125.0 + 6.0 * j.to_f32(), 0.25 + 0.08 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 0.3) }
+        }
+        if bar == 23 {
+            taiko(mut out, mut bus, at0 + 12 * six, 45.0, 1.0, 0.0, 2.5, 0.5)
+            taiko(mut out, mut bus, at0 + 12 * six, 62.0, 0.9, 0.0, 3.0, 0.5)
+        }
+    }
+}
+
+// 6 The Pressman: the boss theme, F# minor at 180 BPM, F#m D A E, two bars each, three times. Taiko, brass, choir, 16th strings and guitar chugs (24 bars)
+priv fn track_pressman(mut out: [f32], mut bus: [f32], six: u64) {
+    let bar_f: u64 = 16 * six
+    let frames: u64 = 24 * bar_f
+    sub(mut out, 0, 30.0, frames - 3000, 0.12)
+    for bar in 0..24 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let bf: f32 = bar.to_f32()
+        let sd: u64 = 11000 + bar * 50
+        let ci: u64 = (bar / 2) % 4
+        let cr: f32 = pick4(ci, 54.0, 50.0, 57.0, 52.0)
+        let br: f32 = pick4(ci, 42.0, 38.0, 45.0, 40.0)
+        let tt: f32 = if ci == 0 { 3.0 } else { 4.0 }
+        let last: bool = bar == 23
+        if bar < 4 {
+            taiko(mut out, mut bus, at0, 55.0, 0.6 + 0.08 * bf, 0.0, 3.0, 0.4)
+            taiko(mut out, mut bus, (b0 + 8) * six, 55.0, 0.5 + 0.08 * bf, 0.0, 3.0, 0.4)
+            if bar >= 2 { for j in 0..4 { taiko(mut out, mut bus, (b0 + 2 + 4 * j) * six, 85.0, 0.4 + 0.04 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 5.0, 0.3) } }
+        }
+        if bar == 0 {
+            shepard(mut out, mut bus, 0, 4 * bar_f, 0.9, 55.0, 2.0, 0.4)
+            swell(mut out, mut bus, 0, 4 * bar_f, 0.8, 300.0, 9000.0, 0.4)
+            anvil(mut out, mut bus, 0, 150.0, 0.5, 1.2, 0.0, 0.5)
+        }
+        if bar == 2 { braam(mut out, mut bus, at0, br, 2 * bar_f, 6000, 2 * bar_f - 4000, 0.7, 2.4, 2200.0, 9, 0.3, sd) }
+        if bar >= 4 && !last {
+            let steps: u64 = 16
+            let v1: f32 = if bar < 12 { 0.62 } else { 0.78 }
+            for j in 0..steps {
+                let at: u64 = (b0 + j) * six
+                let acc: f32 = if j % 4 == 0 { 1.0 } else { 0.68 }
+                let nm: f32 = cr + ost(j, tt)
+                let ln: u64 = six * 3 / 4
+                strn(mut out, mut bus, at, nm, ln, v1 * acc, 0.45, 400, 0, 0.25, sd + j * 3)
+                if bar >= 8 { strn(mut out, mut bus, at, nm + 12.0, ln, 0.55 * acc, 0.65, 400, 1, 0.25, sd + j * 3 + 1) }
+            }
+            riff_bar(mut out, mut bus, b0, six, br, "0000000000000000", 2, 0, 0.95, 0, sd)
+            bass_bar(mut out, mut bus, b0, six, br, "0.0.0.0.0.0.0.0.", 0.85, 0.18, sd + 3)
+        }
+        if bar >= 4 && bar % 2 == 0 {
+            let ln: u64 = 2 * bar_f - 4000
+            let cv: f32 = 0.7 + 0.015 * bf
+            choir(mut out, mut bus, at0, cr + 12.0, ln, 12000, cv, 0.6, 1.0, 0.5, sd)
+            choir(mut out, mut bus, at0, cr + 19.0, ln, 12000, cv * 0.8, 0.6, 1.0, 0.5, sd + 1)
+            if bar >= 12 { choir(mut out, mut bus, at0, cr + 24.0, ln, 12000, cv * 0.7, 0.6, 1.0, 0.5, sd + 2) }
+            braam(mut out, mut bus, at0, br + 12.0, 2 * bar_f - 4000, 26000, 1600, 0.85 + 0.01 * bf, 2.8, 2800.0, 9, 0.3, sd + 3)
+            braam(mut out, mut bus, at0, br, 2 * bar_f - 4000, 26000, 1600, 0.6, 1.6, 700.0, 5, 0.2, sd + 4)
+            sub(mut out, at0, br - 12.0, 2 * bar_f - 3000, 0.2)
+        }
+        if bar >= 4 && !last {
+            let tv: f32 = 0.7
+            for j in 0..8 { taiko(mut out, mut bus, (b0 + 2 * j) * six, if j % 4 == 0 { 55.0 } else if j % 2 == 0 { 66.0 } else { 80.0 }, if j % 4 == 0 { tv + 0.3 } else { tv - 0.2 }, if j % 2 == 0 { -0.15 } else { 0.15 }, if j % 4 == 0 { 3.2 } else { 5.5 }, 0.3) }
+            drum_bar(mut out, mut bus, b0, six, if bar < 8 { "x.x.x.x.x.x.x.x." } else { "x.xxx.xxx.xxx.xx" }, "....x.......x...", if bar >= 12 { "x.x.x.x.x.x.x.x." } else { "................" }, "................", 2, 16, 0.9)
+        }
+        if bar == 4 || bar == 8 || bar == 12 || bar == 16 || bar == 20 { anvil(mut out, mut bus, at0, 150.0 - 3.0 * bf, 0.45, 1.2, 0.0, 0.5) }
+        if bar == 4 || bar == 12 || bar == 16 { crash(mut out, mut bus, at0, 0.55, 2.0, 0.3) }
+        if bar >= 12 && bar < 20 {
+            let mel: str = if bar == 12 { "m-p-r---p-m-----" } else if bar == 13 { "h---m---p-------" } else if bar == 14 { "k-m-p---m-k-----" } else if bar == 15 { "i---m---p-------" } else if bar == 16 { "p-r-t---r-p-----" } else if bar == 17 { "k---p---t-------" } else if bar == 18 { "o-r-t---r-o-----" } else { "k---o---r-------" }
+            mel_bar(mut out, mut bus, b0, six, 66.0, mel, 0.62, 0.0, 11.0, 42.0, false, 0, sd + 9)
+        }
+        if bar == 10 {
+            shepard(mut out, mut bus, at0, 2 * bar_f, 0.9, 55.0, 1.0, 0.4)
+            swell(mut out, mut bus, at0, 2 * bar_f, 0.8, 300.0, 9000.0, 0.4)
+        }
+        if bar >= 20 && !last {
+            riff_bar(mut out, mut bus, b0, six, br, "A...............", 2, 0, 0.95, 0, sd + 20)
+        }
+        if bar == 22 {
+            shepard(mut out, mut bus, at0, 2 * bar_f, 0.9, 55.0, 1.0, 0.4)
+            swell(mut out, mut bus, at0, 2 * bar_f, 0.8, 300.0, 9000.0, 0.4)
+        }
+        if bar == 11 || bar == 19 || bar == 23 {
+            for j in 0..8 { framedrum(mut out, mut bus, (b0 + 8 + j) * six, 125.0 + 6.0 * j.to_f32(), 0.3 + 0.08 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 0.3) }
+        }
+        if bar == 23 { taiko(mut out, mut bus, at0 + 12 * six, 45.0, 1.0, 0.0, 2.5, 0.5) }
+    }
+}
+
+
+priv fn track_six(t: u64) -> u64 {
+    if t == 0 { 4800 } else if t == 1 { 7500 } else if t == 2 { 6400 } else if t == 3 { 5000 } else if t == 4 { 4200 } else if t == 5 { 7200 } else { 4000 }
+}
+priv fn track_bars(t: u64) -> u64 {
+    if t == 0 { 24 } else if t == 1 { 16 } else if t == 2 { 16 } else if t == 3 { 24 } else if t == 4 { 24 } else if t == 5 { 16 } else { 24 }
+}
+
+/// Renders music track `track` (0-6) as interleaved stereo into `out` and returns the number of frames. Tracks:
+/// 0 Dead Ink (hard rock, E minor, 150 BPM), 1 Hollow Hours (score, A minor, 96), 2 Wet Ink (drop-C half-time, 112.5), 3 The Press Room (score, C minor, 144),
+/// 4 Night Shift (gallop, D minor, 171), 5 Printworks (clean to heavy, G minor, 100), 6 The Pressman (boss, F# minor, 180).
+@export("music")
+pub fn music(mut out: [f32], track: u32) -> u32 {
+    let t: u64 = umin(track.to_u64(), 6)
+    let six: u64 = track_six(t)
+    let frames: u64 = track_bars(t) * 16 * six
+    for i in 0..out.len() { out[i] = 0.0 }
+    let bus: Vec<f32> = []
+    for i in 0..out.len() { bus.push(0.0) }
+    if t == 0 { track_deadink(mut out, mut bus, six) } else if t == 1 { track_hollow(mut out, mut bus, six) } else if t == 2 { track_wetink(mut out, mut bus, six) } else if t == 3 { track_pressroom(mut out, mut bus, six) } else if t == 4 { track_nightshift(mut out, mut bus, six) } else if t == 5 { track_printworks(mut out, mut bus, six) } else { track_pressman(mut out, mut bus, six) }
+    fold(mut out, frames)
+    fold(mut bus, frames)
+    let score: bool = t == 1 || t == 3 || t == 6
+    if score { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else { hall(mut out, bus, frames, 0.45, 0.78, 0.4, 0.6) }
+    let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
+    let lg: f32 = if score { 0.1 } else if t == 2 { 0.05 } else { 0.35 }
+    let thr: f32 = if t == 6 { 0.2 } else if score { 0.3 } else { 0.3 }
+    let drv: f32 = if t == 6 { 2.8 } else if score { 2.0 } else { 1.8 }
+    let lpc: f32 = if score { 0.6 } else { 0.68 }
+    if t == 1 { arc = [2.4, 1.6, 1.0, 1.0, 1.2] }
+    if t == 3 { arc = [2.4, 1.6, 1.0, 1.0, 1.05] }
+    master(mut out, frames, lg, thr, 1.0, drv, lpc, arc, 0.85)
     frames.to_u32()
 }
 
@@ -863,7 +2217,7 @@ pub fn music(mut out: [f32], track: u32) -> u32 {
 test "every sound effect renders audible, unclipped samples" {
     let buf: Vec<f32> = []
     for i in 0..130000 { buf.push(0.0) }
-    for id in 0..22 {
+    for id in 0..35 {
         let n = sfx(id.to_u32(), mut buf)
         assert n > 0
         let peak: f32 = 0.0
@@ -873,26 +2227,109 @@ test "every sound effect renders audible, unclipped samples" {
     }
 }
 
-test "every music track renders one full 24-bar stereo loop at a safe level" {
+test "the new effects 22 to 28 and the variants 29 to 34 are all there" {
     let buf: Vec<f32> = []
-    for i in 0..4400000 { buf.push(0.0) }
-    for t in 0..4 {
-        let n = music(mut buf, t.to_u32())
-        assert n > 1500000
-        let peak: f32 = 0.0
-        let sum: f32 = 0.0
-        let left: f32 = 0.0
-        let right: f32 = 0.0
-        for i in 0..n.to_u64() * 2 {
-            let a: f32 = buf[i].abs()
-            if a > peak { peak = a }
-            sum += a
-            if i % 2 == 0 { left += a } else { right += a }
-        }
-        assert peak > 0.8
-        assert peak <= 0.86
-        assert sum / (n.to_f32() * 2.0) > 0.05
-        assert left > 0.0
-        assert right > 0.0
+    for i in 0..130000 { buf.push(0.0) }
+    for id in 22..35 {
+        let n = sfx(id.to_u32(), mut buf)
+        assert n > 2000
+        let sq: f32 = 0.0
+        for i in 0..n.to_u64() { sq += buf[i] * buf[i] }
+        assert (sq / n.to_f32()).sqrt() > 0.03
     }
+}
+
+test "gun shots hit full strength within five milliseconds" {
+    let buf: Vec<f32> = []
+    for i in 0..130000 { buf.push(0.0) }
+    for id in 0..6 {
+        let n = sfx(id.to_u32(), mut buf)
+        let peak: f32 = 0.0
+        for i in 0..n.to_u64() { if buf[i].abs() > peak { peak = buf[i].abs() } }
+        let early: f32 = 0.0
+        for i in 0..240 { if buf[i].abs() > early { early = buf[i].abs() } }
+        if id != 4 { assert early > peak * 0.5 }
+    }
+    let n = sfx(22, mut buf)
+    let peak: f32 = 0.0
+    for i in 0..n.to_u64() { if buf[i].abs() > peak { peak = buf[i].abs() } }
+    let early: f32 = 0.0
+    for i in 0..240 { if buf[i].abs() > early { early = buf[i].abs() } }
+    assert early > peak * 0.5
+}
+
+test "the variants of an impact are different sounds" {
+    let a: Vec<f32> = []
+    let b: Vec<f32> = []
+    for i in 0..130000 {
+        a.push(0.0)
+        b.push(0.0)
+    }
+    let ids: [u32; 6] = [29, 30, 31, 32, 33, 34]
+    let base: [u32; 6] = [6, 6, 6, 21, 25, 26]
+    for j in 0..6 {
+        let na = sfx(base[j], mut a)
+        let nb = sfx(ids[j], mut b)
+        let diff: f32 = 0.0
+        for i in 0..3000 { diff += (a[i] - b[i]).abs() }
+        assert diff > 3.0
+        assert na > 0
+        assert nb > 0
+    }
+}
+
+/// a rendered loop of `n` frames must be long enough, loud but not clipped, and sound in both ears
+priv fn loop_ok(buf: [f32], n: u64) -> bool {
+    let peak: f32 = 0.0
+    let sum: f32 = 0.0
+    let left: f32 = 0.0
+    let right: f32 = 0.0
+    for i in 0..n * 2 {
+        let a: f32 = buf[i].abs()
+        if a > peak { peak = a }
+        sum += a
+        if i % 2 == 0 { left += a } else { right += a }
+    }
+    n > 1500000 && n < 2150000 && peak > 0.8 && peak <= 0.86 && sum / (n.to_f32() * 2.0) > 0.05 && left > 0.0 && right > 0.0
+}
+priv fn blank(n: u64) -> Vec<f32> {
+    let buf: Vec<f32> = []
+    for i in 0..n { buf.push(0.0) }
+    buf
+}
+
+test "music track 0 (Dead Ink) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 0)
+    assert loop_ok(buf, n.to_u64())
+}
+test "music track 1 (Hollow Hours) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 1)
+    assert loop_ok(buf, n.to_u64())
+}
+test "music track 2 (Wet Ink) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 2)
+    assert loop_ok(buf, n.to_u64())
+}
+test "music track 3 (The Press Room) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 3)
+    assert loop_ok(buf, n.to_u64())
+}
+test "music track 4 (Night Shift) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 4)
+    assert loop_ok(buf, n.to_u64())
+}
+test "music track 5 (Printworks) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 5)
+    assert loop_ok(buf, n.to_u64())
+}
+test "music track 6 (The Pressman, the boss theme) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 6)
+    assert loop_ok(buf, n.to_u64())
 }

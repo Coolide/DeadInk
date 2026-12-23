@@ -10,9 +10,11 @@ export const H = { T: 0, PX: 1, PZ: 2, PVX: 3, PVZ: 4, HP: 5, FACE: 6, COINS: 7,
 export const ZB = 128, ZN = 100, ZS = 16, BB = 1728, BN = 96, BS = 8, PB = 2496, PN = 64, PS = 8, EB = 3008, EN = 160, ES = 6;
 export const CB = 3968, CN = 48, CS = 7;   // props the hero and the dead cannot walk through: x, z, half width, half depth (-1 = circle), turn (the sim adds cos and sin)
 export const IB = 4304, IN = 16, IS = 6;   // things you buy with the use key: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch), x, z, id, price
-export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21 };
-export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun'];
-export const GUN_LABEL = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN'];
+export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21, SPLASH: 22, IMPACT: 23 };
+export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];
+export const GUN_LABEL = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];
 export const PERKS = [{ name: 'FIRE RATE', short: 'F', color: '#ffb020' }, { name: 'JUGGERNOG', short: 'J', color: '#e0302e' }, { name: 'STAMINA UP', short: 'S', color: '#3ab45a' }, { name: 'QUICK RELOAD', short: 'R', color: '#3a86f0' }];
 export const BOSSES = ['THE PRESSMAN', 'THE FOREMAN', 'THE BINDER'];
-export const SFX = { pistol: 0, smg: 1, rifle: 2, shotgun: 3, flame: 4, minigun: 5, hit: 6, kill: 7, coin: 8, pickup: 9, gate: 10, wave: 11, boss: 12, hurt: 13, heart: 14, over: 15, upgrade: 16, empty: 17, reload: 18, rage: 19, groan: 20, splat: 21 };
+export const SFX = { pistol: 0, smg: 1, rifle: 2, shotgun: 3, flame: 4, minigun: 5, hit: 6, kill: 7, coin: 8, pickup: 9, gate: 10, wave: 11, boss: 12, hurt: 13, heart: 14, over: 15, upgrade: 16, empty: 17, reload: 18, rage: 19, groan: 20, splat: 21, revolver: 22, raygun: 23, glass: 24, ping: 25, chip: 26, spawn: 27, zap: 28, hit2: 29, hit3: 30, hit4: 31, splat2: 32, ping2: 33, chip2: 34 };
+// where the dead break in: the shop windows along the north wall (x), the west building's windows (z at x = -18.9) and the manholes in the south (x at z = 7.4). Blood picks from the same lists.
+export const WIN_X = [-11.3, -7.5, -4.3, -0.5, 2.7, 6.5, 9.7, 13.5, 16.7, 23.7, 27.5, 30.7, 34.5, 44.7], WEST_Z = [5.7, 2.0, -2.3, -6.0], HOLE_X = [-12.0, 4.0, 24.5, 36.5];

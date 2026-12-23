@@ -25,21 +25,21 @@ await set({ 7: 600, 1: -3.2, 2: 0 }); await page.waitForTimeout(500); console.lo
 await goto(19.0, 0, 1300); await page.waitForTimeout(1500); console.log('gate2', JSON.stringify({ zones: (await get()).zones }));
 await goto(34.4, 0, 2300); await page.waitForTimeout(1500); console.log('gate3', JSON.stringify({ zones: (await get()).zones }));
 // 2. perk machine: walk to FIRE RATE, buy four levels, check price steps
-await killAll(); await goto(13, 8.6, 9000, 1800); console.log('near FIRE RATE', JSON.stringify((await get()).near)); await shot('f2-machine.png');
+await killAll(); await goto(18.4, -8.9, 9000, 1800); console.log('near FIRE RATE', JSON.stringify((await get()).near)); await shot('f2-machine.png');
 for (let i = 0; i < 5; i++) { const c0 = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' E ->', 'perk0=' + g.perks[0], 'cost=' + (c0 - g.coins)); }
 await shot('f2b-perk-maxed.png');
 // 3. Juggernog raises max hp
-await goto(-17.2, 8.6, 9000); await tap('KeyE'); await tap('KeyE'); const jg = await get(); console.log('juggernog', jg.perks, 'maxhp', jg.maxhp);
-await goto(0.5, -8.6, 9000); await tap('KeyE'); await goto(33, -8.6, 9000); await tap('KeyE'); console.log('perks', JSON.stringify((await get()).perks));
+await goto(-17.6, -8.9, 9000); await tap('KeyE'); await tap('KeyE'); const jg = await get(); console.log('juggernog', jg.perks, 'maxhp', jg.maxhp);
+await goto(-15.2, -8.9, 9000); await tap('KeyE'); await goto(32.65, -8.9, 9000); await tap('KeyE'); console.log('perks', JSON.stringify((await get()).perks));
 // 4. wall guns: SMG, shotgun, rifle, then buy the SMG again (half price ammo)
-await goto(-6, -9.2, 3000, 1800); console.log('near SMG', JSON.stringify((await get()).near)); await shot('f3-wall-smg.png'); await tap('KeyE'); console.log('after smg', JSON.stringify(await get()));
-await goto(6.5, -9.2, 3000, 1500); await shot('f3b-wall-shotgun.png'); await tap('KeyE'); await goto(22.5, -9.2, 3000); await tap('KeyE'); const wg = await get(); console.log('after rifle', JSON.stringify({ slotG: wg.slotG, slotA: wg.slotA, coins: wg.coins }));
-await goto(-6, -9.2, 3000); const c0 = (await get()).coins; await tap('KeyE'); console.log('smg again cost', c0 - (await get()).coins);
+await goto(-9.35, -9.38, 3000, 1800); console.log('near SMG', JSON.stringify((await get()).near)); await shot('f3-wall-smg.png'); await tap('KeyE'); console.log('after smg', JSON.stringify(await get()));
+await goto(4.65, -9.38, 3000, 1500); await shot('f3b-wall-shotgun.png'); await tap('KeyE'); await goto(11.65, -9.38, 3000, 1200); await shot('f3c-revolver.png'); await tap('KeyE'); await goto(25.65, -9.38, 3000); await tap('KeyE'); await goto(46.65, -9.38, 5000, 1500); await shot('f3d-raygun.png'); await tap('KeyE'); console.log('raygun slotG', JSON.stringify((await get()).slotG)); const wg = await get(); console.log('after rifle', JSON.stringify({ slotG: wg.slotG, slotA: wg.slotA, coins: wg.coins }));
+await goto(-9.35, -9.38, 3000); const c0 = (await get()).coins; await tap('KeyE'); console.log('smg again cost', c0 - (await get()).coins);
 // 5. slot switch with 1, 2, 3, Q
 for (const k of ['Digit1', 'Digit2', 'Digit3', 'KeyQ']) { await tap(k); const g = await get(); console.log('switch', k, 'slot', g.slot, 'gun', g.gun); }
 await shot('f4-slots.png');
 // 6. Pack-a-Punch twice
-await goto(46, 0, 9000, 1800); console.log('near PAP', JSON.stringify((await get()).near)); await shot('f5-pap.png');
+await goto(39.6, -8.7, 9000, 1800); console.log('near PAP', JSON.stringify((await get()).near)); await shot('f5-pap.png');
 for (let i = 0; i < 3; i++) { const c = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' PAP ->', 'level=' + g.pap, 'cost=' + (c - g.coins), 'ammo', g.slotA[g.slot]); }
 // 8. boss wave 5: kill everything, jump to wave 4, let wave 5 start
 await goto(-8, 0, 500); await killAll(); await set({ 9: 4, 24: 0.05 }); await page.mouse.down(); await page.waitForTimeout(4200); await shot('f6-boss.png'); console.log('boss', JSON.stringify(await get()));

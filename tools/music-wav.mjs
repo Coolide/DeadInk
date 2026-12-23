@@ -1,19 +1,28 @@
-// Renders the Blood music loop to a stereo WAV and prints level, stereo and tone numbers, so the mix can be checked without listening.
+// Renders a Blood music loop to a stereo WAV and prints level, stereo and tone numbers, so the mix can be checked without listening.
+// node tools/music-wav.mjs [track|all]   (tracks 0-6, names in web/src/audio.js; writes /tmp/deadink-music<N>.wav)
 import { readFile, writeFile } from 'node:fs/promises';
 import { loadBlood } from '../web/src/sim.js';
+import { TRACK_NAMES } from '../web/src/audio.js';
 const wasm = await readFile(new URL('../web/wasm/deadink.wasm', import.meta.url));
 globalThis.fetch = async () => ({ arrayBuffer: async () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
-const TRACK = +process.argv[2] || 0, b = await loadBlood('x'); const t0 = performance.now(); const m = b.music(b.scratch(4400000), TRACK); const ms = performance.now() - t0, N = m.length / 2, SR = 48000;
-let peak = 0, sq = 0, dif = 0; for (let i = 0; i < N; i++) { const l = m[i * 2], r = m[i * 2 + 1]; peak = Math.max(peak, Math.abs(l), Math.abs(r)); sq += l * l + r * r; dif += (l - r) * (l - r); }
-const mono = new Float32Array(N); for (let i = 0; i < N; i++) mono[i] = (m[i * 2] + m[i * 2 + 1]) * .5;
-const NN = 4096, bands = [[20, 120], [120, 400], [400, 1200], [1200, 2500], [2500, 5000], [5000, 24000]], E = bands.map(() => 0); let cen = 0, cw = 0;
-for (let s = 0; s + NN < N; s += NN * 40) { for (let k = 1; k < NN / 2; k += 2) { let re = 0, im = 0; const w = 2 * Math.PI * k / NN; for (let i = 0; i < NN; i++) { const h = .5 - .5 * Math.cos(2 * Math.PI * i / NN), v = mono[s + i] * h; re += v * Math.cos(w * i); im -= v * Math.sin(w * i); } const p = re * re + im * im, f = k * SR / NN; cen += p * f; cw += p; bands.forEach(([a, z], j) => { if (f >= a && f < z) E[j] += p; }); } }
-const tot = E.reduce((a, c) => a + c, 0);
-// loudness per bar, to see the sections
-const bar = N / 24 | 0, perBar = []; for (let k = 0; k < 24; k++) { let s2 = 0; for (let i = k * bar; i < (k + 1) * bar; i++) s2 += mono[i] * mono[i]; perBar.push(Math.sqrt(s2 / bar).toFixed(2)); }
-console.log(`frames ${N} (${(N / SR).toFixed(1)} s) rendered in ${ms.toFixed(0)} ms, peak ${peak.toFixed(3)}, rms ${Math.sqrt(sq / (2 * N)).toFixed(3)}, side/mid ${(Math.sqrt(dif / N) / Math.sqrt(sq / N)).toFixed(2)}`);
-console.log('band share %:', bands.map(([a, z], j) => `${a}-${z}:${(E[j] / tot * 100).toFixed(1)}`).join('  '), ' centroid Hz', (cen / cw).toFixed(0));
-console.log('rms per bar:', perBar.join(' '));
-const wav = Buffer.alloc(44 + N * 4); wav.write('RIFF', 0); wav.writeUInt32LE(36 + N * 4, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22); wav.writeUInt32LE(SR, 24); wav.writeUInt32LE(SR * 4, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(N * 4, 40);
-for (let i = 0; i < N * 2; i++) wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, m[i])) * 32767), 44 + i * 2);
-await writeFile(`/tmp/deadink-music${TRACK}.wav`, wav); console.log(`wrote /tmp/deadink-music${TRACK}.wav`);
+const SR = 48000, BARS = [24, 16, 16, 24, 24, 16, 24], b = await loadBlood('x'), sc = b.scratch(4400000);
+const arg = process.argv[2] ?? '0', list = arg === 'all' ? Object.keys(TRACK_NAMES).map(Number) : [+arg || 0];
+const bands = [[20, 80], [80, 150], [150, 400], [400, 1200], [1200, 2500], [2500, 5000], [5000, 24000]];
+let total = 0;
+for (const TRACK of list) {
+  const t0 = performance.now(), m = b.music(sc, TRACK), ms = performance.now() - t0, N = m.length / 2; total += ms;
+  let peak = 0, sq = 0, dif = 0; for (let i = 0; i < N; i++) { const l = m[i * 2], r = m[i * 2 + 1]; peak = Math.max(peak, Math.abs(l), Math.abs(r)); sq += l * l + r * r; dif += (l - r) * (l - r); }
+  const mono = new Float32Array(N); for (let i = 0; i < N; i++) mono[i] = (m[i * 2] + m[i * 2 + 1]) * .5;
+  const NN = 4096, E = bands.map(() => 0); let cen = 0, cw = 0;
+  for (let s = 0; s + NN < N; s += NN * 10) { for (let k = 1; k < NN / 2; k += 2) { let re = 0, im = 0; const w = 2 * Math.PI * k / NN; for (let i = 0; i < NN; i++) { const h = .5 - .5 * Math.cos(2 * Math.PI * i / NN), v = mono[s + i] * h; re += v * Math.cos(w * i); im -= v * Math.sin(w * i); } const p = re * re + im * im, f = k * SR / NN; cen += p * f; cw += p; bands.forEach(([a, z], j) => { if (f >= a && f < z) E[j] += p; }); } }
+  const tot = E.reduce((a, c) => a + c, 0);
+  // loudness per bar, to see the sections (the score tracks should climb)
+  const nb = BARS[TRACK], bar = N / nb | 0, perBar = []; for (let k = 0; k < nb; k++) { let s2 = 0; for (let i = k * bar; i < (k + 1) * bar; i++) s2 += mono[i] * mono[i]; perBar.push(Math.sqrt(s2 / bar).toFixed(2)); }
+  console.log(`track ${TRACK} "${TRACK_NAMES[TRACK]}": ${N} frames (${(N / SR).toFixed(1)} s, ${nb} bars) rendered in ${ms.toFixed(0)} ms, peak ${peak.toFixed(3)}, rms ${Math.sqrt(sq / (2 * N)).toFixed(3)}, side/mid ${(Math.sqrt(dif / N) / Math.sqrt(sq / N)).toFixed(2)}`);
+  console.log('band share %:', bands.map(([a, z], j) => `${a}-${z}:${(E[j] / tot * 100).toFixed(1)}`).join('  '), ' below 150 Hz:', ((E[0] + E[1]) / tot * 100).toFixed(1), ' centroid Hz', (cen / cw).toFixed(0));
+  console.log('rms per bar:', perBar.join(' '));
+  const wav = Buffer.alloc(44 + N * 4); wav.write('RIFF', 0); wav.writeUInt32LE(36 + N * 4, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22); wav.writeUInt32LE(SR, 24); wav.writeUInt32LE(SR * 4, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(N * 4, 40);
+  for (let i = 0; i < N * 2; i++) wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, m[i])) * 32767), 44 + i * 2);
+  await writeFile(`/tmp/deadink-music${TRACK}.wav`, wav); console.log(`wrote /tmp/deadink-music${TRACK}.wav`);
+}
+if (list.length > 1) console.log(`all ${list.length} tracks rendered in ${total.toFixed(0)} ms`);
