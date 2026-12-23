@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<link rel="icon" href="data:,"><title>Dead Ink 3D mockups</title>
+<style>
+@font-face{font-family:'Newsreader';font-weight:500;src:url(fonts/Newsreader-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Archivo Black';font-weight:400;src:url(fonts/archivo-black-400-normal.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1600px;height:900px;overflow:hidden;background:#0b0a20}
+#root{position:relative;width:1600px;height:900px;overflow:hidden;background:#0b0a20}
+#c{position:absolute;left:0;top:0;width:1600px;height:900px;display:block}
+#hud{position:absolute;inset:0;filter:blur(.55px)}
+#hud>*{position:absolute}
+#lines{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(4,2,18,.12) 0 2px,rgba(255,255,255,.012) 2px 4px)}
+.serif{font:500 44px/1 'Newsreader';color:#ffe23e;white-space:nowrap;text-shadow:0 3px 0 rgba(0,0,0,.9),3px 3px 0 rgba(0,0,0,.75),-2px 0 0 rgba(0,0,0,.55),0 -2px 0 rgba(0,0,0,.45),0 5px 12px rgba(0,0,0,.6)}
+.ab{font-family:'Archivo Black';text-transform:uppercase;white-space:nowrap}
+.gold{color:#ffd23a;text-shadow:0 3px 0 rgba(0,0,0,.9),3px 3px 0 rgba(0,0,0,.7),-2px 0 0 rgba(0,0,0,.6),0 -2px 0 rgba(0,0,0,.5),0 5px 10px rgba(0,0,0,.55)}
+.white{color:#f2efff;text-shadow:0 3px 0 rgba(0,0,0,.9),3px 3px 0 rgba(0,0,0,.7),-2px 0 0 rgba(0,0,0,.6),0 -2px 0 rgba(0,0,0,.5)}
+.panel{background:rgba(10,8,26,.62);border:3px solid #05040c;box-shadow:0 0 0 2px #6d6f96 inset,0 6px 14px rgba(0,0,0,.45)}
+.bar{height:26px;background:#150f24;border:3px solid #05040c;box-shadow:0 0 0 2px #6d6f96 inset;position:relative;overflow:hidden}
+.bar>i{position:absolute;left:0;top:0;bottom:0;display:block}
+.key{display:inline-flex;align-items:center;justify-content:center;min-width:54px;height:54px;padding:0 14px;margin:0 4px;border-radius:9px;background:linear-gradient(#3a3d5e,#23233c);border:3px solid #05040c;box-shadow:0 0 0 2px #8d90b4 inset,0 5px 0 #05040c;font:400 26px 'Archivo Black';color:#e8eaff}
+.tag{position:absolute;transform:translate(-50%,-100%);text-align:center;white-space:nowrap}
+.tag .t{font:400 26px/1 'Archivo Black';text-transform:uppercase}
+.tag .s{font:500 22px/1 'Newsreader';color:#fff4d0;margin-top:4px;text-shadow:0 2px 0 #000,2px 2px 0 #000,-2px 0 0 #000,0 -2px 0 #000,0 0 9px rgba(0,0,0,.85)}
+.pop{position:absolute;transform:translate(-50%,-50%);font:400 30px 'Archivo Black'}
+.cap{position:absolute;left:14px;bottom:10px;font:400 13px 'Archivo Black';color:rgba(255,255,255,.4);letter-spacing:.08em;text-transform:uppercase}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="root">
+  <canvas id="c" width="1600" height="900"></canvas>
+  <div id="hud"></div>
+  <div id="lines"></div>
+</div>
+<script type="module" src="./src/mock3d.js"></script>
+</body></html>
