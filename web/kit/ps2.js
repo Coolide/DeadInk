@@ -32,7 +32,7 @@ const css = (h, k = 1, a = 1) => { const c = hex(h).map((v) => clamp(v * k) * 25
 function tex(w, h, draw, o = {}) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter;
-  t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = o.mip !== false; t.anisotropy = o.aniso || 4; return t;
+  t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = o.mip !== false; t.anisotropy = o.aniso || 8; return t;
 }
 const rect = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const speckle = (g, x, y, w, h, n, dark = .25, light = .12, s = 2) => { for (let i = 0; i < n; i++) { const d = rnd() < .6; g.fillStyle = d ? `rgba(0,0,10,${rnd() * dark})` : `rgba(255,245,230,${rnd() * light})`; g.fillRect(x + rnd() * w, y + rnd() * h, 1 + rnd() * s, 1 + rnd() * s); } };
@@ -196,18 +196,25 @@ class Stage {
     this.w = o.w || 432; this.h = o.h || Math.round(this.w * 16 / 9);  /* DEADINK: o.h for landscape */ const R = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(o.W || 1080, o.H || 1920, false);  /* DEADINK: output size */ R.outputColorSpace = THREE.LinearSRGBColorSpace; R.autoClear = true;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, (o.W || 1080) / (o.H || 1920), .1, 400)  /* DEADINK: aspect */; this.vcam = new THREE.PerspectiveCamera(); this.dry = [];       // dry: things the wet ground must not mirror
     const T = (w, h, s = 0, d = true) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: d, samples: s });
-    this.A = T(this.w, this.h, o.samples ?? 0); this.B = T(this.w, this.h, o.samples ?? 0); this.M = T(this.w >> 1, this.h >> 1); this.b1 = T(this.w >> 2, this.h >> 2, 0, false); this.b2 = T(this.w >> 2, this.h >> 2, 0, false);
+    this.samples = o.samples ?? 0; this.bw = o.bw || this.w; this._T = T;  /* DEADINK: bw = the width the glow blur step is measured in, so it looks the same at any render size */
+    this.A = T(this.w, this.h, this.samples); this.B = T(this.w, this.h, this.samples); this.M = T(this.w >> 1, this.h >> 1); this.b1 = T(this.w >> 2, this.h >> 2, 0, false); this.b2 = T(this.w >> 2, this.h >> 2, 0, false);
     this.mirror = { tM: { value: this.M.texture }, uTM: { value: new THREE.Matrix4() } };
     this.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.q.frustumCulled = false; this.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); const vs = 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }', S = (u, f) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: 'varying vec2 vU; ' + f, depthTest: false, depthWrite: false });
     this.blur = S({ t: { value: null }, d: { value: new THREE.Vector2() }, k: { value: 0 } }, `uniform sampler2D t; uniform vec2 d; uniform float k; void main(){ vec3 c = vec3(0.); float W = 0.; for (int i = -6; i <= 6; i++) { float f = float(i), w = exp(-f * f / 14.); vec3 s = min(texture2D(t, vU + d * f).rgb, vec3(1.3)); if (k > 0.) s = max(s - k, 0.) / (1. - k); c += s * w; W += w; } gl_FragColor = vec4(c / W, 1.); }`);
     this.look = { ghost: .26, glow: .30, sat: 1.10, exposure: 1.14, ...o.look };
-    this.post = S({ tA: { value: this.A.texture }, tB: { value: this.B.texture }, tG: { value: this.b2.texture }, uPx: { value: new THREE.Vector2(1 / this.w, 1 / this.h) }, uK: { value: new THREE.Vector4() }, uF: { value: 0 } }, `uniform sampler2D tA, tB, tG; uniform vec2 uPx; uniform vec4 uK; uniform float uF;
+    this.post = S({ tA: { value: this.A.texture }, tB: { value: this.B.texture }, tG: { value: this.b2.texture }, uPx: { value: new THREE.Vector2(1 / this.w, 1 / this.h) }, uK: { value: new THREE.Vector4() }, uF: { value: 0 }, uC: { value: o.comb ?? 1 }, uN: { value: o.grain ?? .022 } }, `uniform sampler2D tA, tB, tG; uniform vec2 uPx; uniform vec4 uK; uniform float uF, uC, uN;  /* DEADINK: uC interlace comb strength, uN grain */
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){ float row = mod(floor(vU.y / uPx.y) + uF, 2.); vec2 o = vec2(uPx.x * .42, 0.);                                                   // composite cable: colour bleeds sideways a little
         vec3 a = texture2D(tA, vU).rgb; a = vec3(mix(a.r, texture2D(tA, vU + o).r, .7), a.g, mix(a.b, texture2D(tA, vU - o).b, .7));
-        vec3 b = texture2D(tB, vU - vec2(uPx.x * .3, 0.)).rgb, c = mix(a, b, uK.x * (.72 + .56 * row));                                              // the odd field is a little older: ghost + interlace comb
+        vec3 b = texture2D(tB, vU - vec2(uPx.x * .3, 0.)).rgb, c = mix(a, b, uK.x * mix(1., .72 + .56 * row, uC));                                              // the odd field is a little older: ghost + interlace comb
         c = c * uK.w + texture2D(tG, vU).rgb * uK.y; c = c / (1. + max(c - .75, 0.) * .5); c = clamp(c, 0., 1.); float l = dot(c, vec3(.3, .59, .11)); c = clamp(mix(vec3(l), c, uK.z), 0., 1.); c = c * (1. + .10 * (1. - c)); c = mix(c, c * c * (3. - 2. * c), .42);
-        vec2 q = vU - .5; c *= 1. - .62 * dot(q, q); c = c * .975 + vec3(.012, .008, .030); c += (h(floor(vU / uPx) + uF * 17.) - .5) * .022; gl_FragColor = vec4(clamp(c, 0., 1.), 1.); }`);
+        vec2 q = vU - .5; c *= 1. - .62 * dot(q, q); c = c * .975 + vec3(.012, .008, .030); c += (h(floor(vU / uPx) + uF * 17.) - .5) * uN; gl_FragColor = vec4(clamp(c, 0., 1.), 1.); }`);
+  }
+  // DEADINK: change the canvas size (W x H device pixels) and the internal render size (w x h) while running
+  resize(W, H, w, h) {
+    this.r.setSize(W, H, false); this.w = w; this.h = h; const T = this._T; for (const k of ['A', 'B', 'M', 'b1', 'b2']) this[k].dispose();
+    this.A = T(w, h, this.samples); this.B = T(w, h, this.samples); this.M = T(w >> 1, h >> 1); this.b1 = T(w >> 2, h >> 2, 0, false); this.b2 = T(w >> 2, h >> 2, 0, false);
+    this.mirror.tM.value = this.M.texture; const u = this.post.uniforms; u.tG.value = this.b2.texture; u.tA.value = this.A.texture; u.tB.value = this.B.texture; u.uPx.value.set(1 / w, 1 / h);
   }
   pass(m, to) { this.q.material = m; this.r.setRenderTarget(to); this.r.render(this.q, this.qc); }
   shot(to) {
@@ -219,13 +226,13 @@ class Stage {
   // DEADINK: realtime render. The previous frame is kept (ping-pong) instead of being drawn a second time, so ghosting costs nothing.
   live(t, pose, o = {}) {
     const g = o.ghost ?? this.look.ghost; const sw = this.A; this.A = this.B; this.B = sw; pose(t); this.shot(this.A);
-    const b = this.blur.uniforms; b.t.value = this.A.texture; b.k.value = .62; b.d.value.set(2.2 / this.w, 0); this.pass(this.blur, this.b1); b.t.value = this.b1.texture; b.k.value = 0; b.d.value.set(0, 2.2 / this.h); this.pass(this.blur, this.b2);
+    const b = this.blur.uniforms; b.t.value = this.A.texture; b.k.value = .62; b.d.value.set(2.2 / this.bw, 0); this.pass(this.blur, this.b1); b.t.value = this.b1.texture; b.k.value = 0; b.d.value.set(0, 2.2 / (this.bw * this.h / this.w)); this.pass(this.blur, this.b2);
     const u = this.post.uniforms; u.tA.value = this.A.texture; u.tB.value = this.B.texture; u.uK.value.set(g, this.look.glow, this.look.sat, this.look.exposure); u.uF.value = Math.round(t * 30) % 2; this.pass(this.post, null);
   }
   // pose(t) must place everything from t alone. The frame before is drawn again every time, so frames can render in any order
   render(t, pose, o = {}) {
     const g = o.ghost ?? this.look.ghost; pose(Math.max(0, t - (o.back ?? 1 / 45))); this.shot(this.B); pose(t); this.shot(this.A);
-    const b = this.blur.uniforms; b.t.value = this.A.texture; b.k.value = .62; b.d.value.set(2.2 / this.w, 0); this.pass(this.blur, this.b1); b.t.value = this.b1.texture; b.k.value = 0; b.d.value.set(0, 2.2 / this.h); this.pass(this.blur, this.b2);
+    const b = this.blur.uniforms; b.t.value = this.A.texture; b.k.value = .62; b.d.value.set(2.2 / this.bw, 0); this.pass(this.blur, this.b1); b.t.value = this.b1.texture; b.k.value = 0; b.d.value.set(0, 2.2 / (this.bw * this.h / this.w)); this.pass(this.blur, this.b2);
     const u = this.post.uniforms; u.uK.value.set(g, this.look.glow, this.look.sat, this.look.exposure); u.uF.value = Math.round(t * 30) % 2; this.pass(this.post, null);
   }
 }

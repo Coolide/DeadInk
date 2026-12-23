@@ -14,7 +14,7 @@ page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + 
 page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 const t0 = Date.now();
-await page.goto(`${base}/web/game.html`);
+await page.goto(`${base}/web/game.html?q=1`);
 await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 console.log('loaded in', Date.now() - t0, 'ms');
 await page.waitForTimeout(2500);

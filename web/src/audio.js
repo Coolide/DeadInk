@@ -15,7 +15,7 @@ export class Sound {
     // Blood synthesises everything here
     const scratch = this.b.scratch(48000 * 3);
     for (const [name, id] of Object.entries(SFX)) { const d = this.b.sfx(id, scratch); const buf = ctx.createBuffer(1, d.length, SR); buf.copyToChannel(d, 0); this.bufs[name] = buf; }
-    const ms = this.b.scratch(660000); const md = this.b.music(ms); const mb = ctx.createBuffer(1, md.length, SR); mb.copyToChannel(md, 0); this.musicBuf = mb;
+    const ms = this.b.scratch(1280000); const md = this.b.music(ms); const mb = ctx.createBuffer(1, md.length, SR); mb.copyToChannel(md, 0); this.musicBuf = mb;
     this.ready = true;
   }
   play(name, o = {}) {
@@ -30,9 +30,10 @@ export class Sound {
   music(on, rate = 1) {
     if (!this.ready) return; const t = this.ctx.currentTime;
     if (on && !this.msrc) { const s = this.msrc = this.ctx.createBufferSource(); s.buffer = this.musicBuf; s.loop = true; s.connect(this.musicBus); s.start(); }
-    this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(on ? .3 : 0, t, on ? .5 : .6);
+    this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(on && !this.mute ? .33 : 0, t, on ? .5 : .6); this.wantMusic = on;
     if (this.msrc) this.msrc.playbackRate.setTargetAtTime(rate, t, 1.5);
     if (!on && this.msrc) { const s = this.msrc; this.msrc = null; setTimeout(() => { try { s.stop(); } catch { } }, 2500); }
   }
+  toggleMusic() { this.mute = !this.mute; if (this.ready) this.musicBus.gain.setTargetAtTime(this.mute || !this.wantMusic ? 0 : .33, this.ctx.currentTime, .15); return !this.mute; }
   pause(p) { if (this.ready) p ? this.ctx.suspend() : this.ctx.resume(); }
 }

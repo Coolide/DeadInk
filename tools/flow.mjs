@@ -12,7 +12,7 @@ page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + 
 const shot = (n) => page.screenshot({ path: join(root, 'shots', n) });
 const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for (const [k, v] of Object.entries(o)) f[+k] = v; }, o);
 const get = () => page.evaluate(() => { const f = window.DEADINK.state(); return { mode: window.DEADINK.mode, wave: f[9], alive: f[11], hp: f[5], zones: f[12], level: f[29], gun: f[13], coins: f[7], score: f[8], px: f[1], boss: f[32] }; });
-await page.goto(`${base}/web/game.html`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
+await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 await page.mouse.move(1100, 450);
 // 1. gate: 600 coins next to the first roadblock
@@ -26,6 +26,8 @@ await set({ 1: 24, 2: 0 }); await page.waitForTimeout(600); await shot('f3-yard.
 // 4. boss wave: jump to wave 9, kill everything, let wave 10 start
 await set({ 9: 9, 10: 0, 24: 0.1, 5: 100 }); await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 140; i++) f[64 + i * 12] = 0; f[11] = 0; });
 await page.mouse.down(); await page.waitForTimeout(3500); await shot('f4-boss.png'); console.log('boss', JSON.stringify(await get()));
+// 4b. pause
+await page.keyboard.press('Escape'); await page.waitForTimeout(400); await shot('f6-pause.png'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
 // 5. die
 await set({ 5: 1 }); await page.waitForTimeout(6000); console.log('death', JSON.stringify(await get())); await shot('f5-over.png');
 await page.mouse.up(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); console.log('retry', JSON.stringify(await get()));
