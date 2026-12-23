@@ -1,9 +1,12 @@
 namespace deadink
-
 // Dead Ink simulation. All state lives in one f32 buffer owned by the host, so the host can read
 // it directly and Blood stays deterministic: same seed + same inputs = same game.
 // The layout below is mirrored in web/src/layout.js.
+//
+// What lives here: the hero (three gun slots, perks, Pack-a-Punch), the dead (they find their way round props with a flow field),
+// the bosses (slam, charge, summon), waves, pickups, the gates and every purchase.
 
+// ---------------------------------------------------------------- header slots
 const H_T: u64 = 0
 const H_PX: u64 = 1
 const H_PZ: u64 = 2
@@ -39,36 +42,77 @@ const H_RECOIL: u64 = 31
 const H_BOSSHP: u64 = 32
 const H_BOSSMAX: u64 = 33
 const H_LEFT: u64 = 34
+const H_MAXHP: u64 = 35
+const H_SLOT: u64 = 36
+const H_REGEN: u64 = 37
 const H_IN_MX: u64 = 40
 const H_IN_MZ: u64 = 41
 const H_IN_AX: u64 = 42
 const H_IN_AZ: u64 = 43
 const H_IN_FIRE: u64 = 44
+const H_IN_USE: u64 = 45
+const H_IN_SWITCH: u64 = 46
+const H_IN_RELOAD: u64 = 47
+const H_USEPREV: u64 = 48
+const H_FLOWT: u64 = 49
 const H_PRICE0: u64 = 50
-const H_GUNUP0: u64 = 53
-const H_UPX: u64 = 55
-const H_UPZ: u64 = 56
 const H_GATE0: u64 = 57
-
-const ZB: u64 = 64
-const ZN: u64 = 140
-const ZS: u64 = 12
-const BB: u64 = 1792
+const H_NEAR: u64 = 60
+const H_NEARID: u64 = 61
+const H_NEARPRICE: u64 = 62
+const H_NEARFLAG: u64 = 63
+const H_SLOTG: u64 = 64
+const H_SLOTA: u64 = 67
+const H_SLOTR: u64 = 70
+const H_SLOTP: u64 = 73
+const H_PERK: u64 = 76
+const H_BSTATE: u64 = 80
+const H_BTIME: u64 = 81
+const H_BDX: u64 = 82
+const H_BDZ: u64 = 83
+const H_BKIND: u64 = 84
+const H_BPHASE: u64 = 85
+const H_BCD: u64 = 86
+const H_BIDX: u64 = 87
+const H_BTIER: u64 = 88
+const H_FLOWOK: u64 = 90
+const H_FLOWZ: u64 = 91
+const H_TELE: u64 = 92
+// ---------------------------------------------------------------- regions
+const ZB: u64 = 128
+const ZN: u64 = 100
+const ZS: u64 = 16
+const BB: u64 = 1728
 const BN: u64 = 96
 const BS: u64 = 8
-const PB: u64 = 2560
+const PB: u64 = 2496
 const PN: u64 = 64
 const PS: u64 = 8
-const EB: u64 = 3072
-const EN: u64 = 120
+const EB: u64 = 3008
+const EN: u64 = 160
 const ES: u64 = 6
-// props the player and the dead cannot walk through: x, z, half width, half depth, turn about y (half depth < 0 means a circle of radius half width)
-const CB: u64 = 3800
-const CN: u64 = 40
-const CS: u64 = 5
-pub const STATE_LEN: u64 = 4096
-
-// event codes
+// props the player and the dead cannot walk through: x, z, half width, half depth (< 0: a circle of radius half width), turn about y, then cos and sin of the turn (filled in here)
+const CB: u64 = 3968
+const CN: u64 = 48
+const CS: u64 = 7
+// things you can buy by standing close and pressing use: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch), x, z, id, price
+const IB: u64 = 4304
+const IN: u64 = 16
+const IS: u64 = 6
+// the flow field: a 1 m grid over the arena. blocked flags for small and big walkers, distance to the hero for both, and a queue
+const GW: u64 = 70
+const GH: u64 = 23
+const NC: u64 = 1610
+const FB0: u64 = 4400
+const FB1: u64 = 6010
+const FD0: u64 = 7620
+const FD1: u64 = 9230
+const FQ: u64 = 10840
+const GX0: f32 = -20.0
+const GZ0: f32 = -11.5
+const INF: f32 = 9999.0
+pub const STATE_LEN: u64 = 12544
+// ---------------------------------------------------------------- events
 const E_SHOT: f32 = 1.0
 const E_HIT: f32 = 2.0
 const E_KILL: f32 = 3.0
@@ -78,17 +122,20 @@ const E_GATE: f32 = 6.0
 const E_WAVE: f32 = 7.0
 const E_BOSS: f32 = 8.0
 const E_OVER: f32 = 9.0
-const E_UPGRADE: f32 = 10.0
 const E_EMPTY: f32 = 11.0
 const E_RELOAD: f32 = 12.0
 const E_RAGE: f32 = 13.0
 const E_CLEAR: f32 = 14.0
 const E_SPAWN: f32 = 15.0
-
+const E_BOSSATK: f32 = 16.0
+const E_PERK: f32 = 17.0
+const E_WALL: f32 = 18.0
+const E_PAP: f32 = 19.0
+const E_SWITCH: f32 = 20.0
+const E_DENY: f32 = 21.0
 const ARENA_X0: f32 = -19.3
 const ARENA_X1: f32 = 48.4
 const ARENA_Z: f32 = 10.2
-
 // ---------------------------------------------------------------- small helpers
 fn rnd(mut s: [f32]) -> f32 {
     let x: u64 = s[H_RNG].to_u64()
@@ -96,7 +143,6 @@ fn rnd(mut s: [f32]) -> f32 {
     s[H_RNG] = n.to_f32()
     n.to_f32() / 16777216.0
 }
-
 fn emit(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
     let n: u64 = s[H_EVN].to_u64()
     if n < EN {
@@ -110,26 +156,30 @@ fn emit(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
         s[H_EVN] = (n + 1).to_f32()
     }
 }
-
 fn gun_now(s: [f32]) -> u64 {
     if s[H_TLEFT] > 0.0 { s[H_TGUN].to_u64() } else { s[H_GUN].to_u64() }
 }
-
-// pistol 0, smg 1, rifle 2, shotgun 3, flamethrower 4, minigun 5
+fn imin(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+fn times(base: f32, n: f32) -> f32 {
+    let m: f32 = 1.0
+    for i in 0..n.to_u64() { m = m * base }
+    m
+}
+// ---------------------------------------------------------------- guns: pistol 0, smg 1, rifle 2, shotgun 3, flamethrower 4, minigun 5
 fn g_cd(g: u64) -> f32 {
     match g { 0 => 0.27, 1 => 0.085, 2 => 0.125, 3 => 0.72, 4 => 0.04, _ => 0.042 }
 }
 fn g_mag(g: u64) -> f32 {
-    match g { 0 => 12.0, 1 => 32.0, 2 => 30.0, _ => 999.0 }
+    match g { 0 => 12.0, 1 => 32.0, 2 => 30.0, 3 => 8.0, _ => 999.0 }
 }
 fn g_reload(g: u64) -> f32 {
-    match g { 0 => 0.85, 1 => 1.15, _ => 1.4 }
+    match g { 0 => 0.85, 1 => 1.15, 3 => 1.9, _ => 1.4 }
 }
 fn g_cap(g: u64) -> f32 {
-    match g { 1 => 192.0, 2 => 210.0, _ => 9999.0 }
+    match g { 1 => 192.0, 2 => 210.0, 3 => 64.0, _ => 9999.0 }
 }
 fn g_pellets(g: u64) -> u64 {
-    match g { 3 => 7, 4 => 1, _ => 1 }
+    match g { 3 => 7, _ => 1 }
 }
 fn g_spread(g: u64) -> f32 {
     match g { 0 => 0.02, 1 => 0.075, 2 => 0.03, 3 => 0.2, 4 => 0.16, _ => 0.09 }
@@ -146,37 +196,48 @@ fn g_dmg(g: u64) -> f32 {
 fn g_pierce(g: u64) -> f32 {
     match g { 2 => 1.0, 4 => 99.0, _ => 0.0 }
 }
-
+/// Pack-a-Punch: level 1 hits 2.2x, level 2 hits 3.6x, and the magazine and reserve grow by half a magazine per level.
+fn pap_mult(p: f32) -> f32 { 1.0 + p * 1.1 + p * p * 0.1 }
+fn mag_of(g: u64, p: f32) -> f32 { if g_mag(g) > 900.0 { g_mag(g) } else { (g_mag(g) * (1.0 + 0.5 * p)).floor() } }
+fn cap_of(g: u64, p: f32) -> f32 { if g_cap(g) > 9000.0 { g_cap(g) } else { (g_cap(g) * (1.0 + 0.5 * p)).floor() } }
+fn pap_price(p: f32) -> f32 { if p < 0.5 { 2500.0 } else { 5000.0 } }
+/// Perk machines: 0 Firerate, 1 Juggernog, 2 Stamina Up, 3 Quick Reload. Four levels each.
+fn perk_price(id: u64, lvl: f32) -> f32 {
+    let base: f32 = match id { 0 => 900.0, 1 => 700.0, 2 => 600.0, _ => 800.0 }
+    ((base * (1.0 + lvl * 0.9)) / 10.0).floor() * 10.0
+}
+// ---------------------------------------------------------------- the dead
 fn z_hp(kind: u64, wave: f32) -> f32 {
     match kind {
-        0 => 3.0 + (wave / 6.0).floor(),
-        1 => 1.0 + (wave / 12.0).floor(),
-        2 => 14.0 + wave,
-        _ => 90.0 + wave * 3.0,
+        0 => 3.0 + (wave / 5.0).floor(),
+        1 => 1.0 + (wave / 10.0).floor(),
+        2 => 14.0 + wave * 1.2,
+        _ => 100.0 + wave * 38.0 + (wave / 5.0).floor() * 40.0,
     }
 }
 fn z_speed(kind: u64) -> f32 {
-    match kind { 0 => 1.9, 1 => 4.6, 2 => 1.5, _ => 2.1 }
+    match kind { 0 => 1.9, 1 => 4.6, 2 => 1.5, _ => 2.3 }
 }
 fn z_rad(kind: u64) -> f32 {
-    match kind { 0 => 0.45, 1 => 0.4, 2 => 0.78, _ => 1.25 }
+    match kind { 0 => 0.45, 1 => 0.4, 2 => 0.78, _ => 1.9 }
 }
 fn z_dmg(kind: u64) -> f32 {
-    match kind { 0 => 9.0, 1 => 7.0, 2 => 20.0, _ => 32.0 }
+    match kind { 0 => 9.0, 1 => 7.0, 2 => 20.0, _ => 40.0 }
 }
 fn z_pts(kind: u64) -> f32 {
     match kind { 0 => 100.0, 1 => 150.0, 2 => 600.0, _ => 5000.0 }
 }
 fn z_coin(kind: u64) -> f32 {
-    match kind { 0 => 10.0, 1 => 15.0, 2 => 60.0, _ => 600.0 }
+    match kind { 0 => 25.0, 1 => 35.0, 2 => 120.0, _ => 1200.0 }
 }
-
 // ---------------------------------------------------------------- map
 fn max_x(s: [f32]) -> f32 {
     let z: u64 = s[H_ZONES].to_u64()
     if z >= 4 { ARENA_X1 } else { s[H_GATE0 + z - 1] - 0.9 }
 }
-
+fn wall_at(x: f32, z: f32, r: f32) -> bool {
+    z.abs() > 3.6 && x > 19.9 - r && x < 21.3 + r
+}
 /// Keeps something of radius r inside the open zones and out of the gate wall.
 fn clamp_xz(s: [f32], x: f32, z: f32, r: f32) -> (f32, f32) {
     let nx: f32 = x
@@ -192,7 +253,21 @@ fn clamp_xz(s: [f32], x: f32, z: f32, r: f32) -> (f32, f32) {
     }
     (nx, nz)
 }
-
+fn inside_prop(s: [f32], o: u64, x: f32, z: f32, r: f32) -> bool {
+    let hx: f32 = s[o + 2]
+    let hz: f32 = s[o + 3]
+    let dx: f32 = x - s[o]
+    let dz: f32 = z - s[o + 1]
+    if hx <= 0.0 {
+        false
+    } else if hz < 0.0 {
+        dx * dx + dz * dz < (hx + r) * (hx + r)
+    } else {
+        let lx: f32 = dx * s[o + 5] - dz * s[o + 6]
+        let lz: f32 = dx * s[o + 6] + dz * s[o + 5]
+        lx.abs() < hx + r && lz.abs() < hz + r
+    }
+}
 /// Pushes a circle of radius r out of every prop. Returns the new position and 1.0 if anything pushed it.
 fn push_props(s: [f32], x: f32, z: f32, r: f32) -> (f32, f32, f32) {
     let nx: f32 = x
@@ -215,8 +290,8 @@ fn push_props(s: [f32], x: f32, z: f32, r: f32) -> (f32, f32, f32) {
                     hit = 1.0
                 }
             } else {
-                let c: f32 = s[o + 4].cos()
-                let sn: f32 = s[o + 4].sin()
+                let c: f32 = s[o + 5]
+                let sn: f32 = s[o + 6]
                 let lx: f32 = dx * c - dz * sn
                 let lz: f32 = dx * sn + dz * c
                 let ex: f32 = hx + r
@@ -262,6 +337,146 @@ fn move_clear(s: [f32], ox: f32, oz: f32, x: f32, z: f32, r: f32) -> (f32, f32, 
     }
     (px, pz, hit)
 }
+// ---------------------------------------------------------------- the flow field: how the dead find their way round props
+fn cell_of(x: f32, z: f32) -> u64 {
+    let gx: f32 = (x - GX0).floor().max(0.0).min((GW - 1).to_f32())
+    let gz: f32 = (z - GZ0).floor().max(0.0).min((GH - 1).to_f32())
+    gz.to_u64() * GW + gx.to_u64()
+}
+fn cell_cx(c: u64) -> f32 { GX0 + (c % GW).to_f32() + 0.5 }
+fn cell_cz(c: u64) -> f32 { GZ0 + (c / GW).to_f32() + 0.5 }
+fn prep_colliders(mut s: [f32]) {
+    for i in 0..CN {
+        let o: u64 = CB + i * CS
+        s[o + 5] = s[o + 4].cos()
+        s[o + 6] = s[o + 4].sin()
+    }
+}
+/// Marks every cell a small walker (blk0) and a big walker (blk1) cannot stand in: walls, shut zones, the gate wall, and anything near a prop.
+fn flow_blocks(mut s: [f32]) {
+    prep_colliders(mut s)
+    let mx: f32 = max_x(s)
+    for c in 0..NC {
+        let cx: f32 = cell_cx(c)
+        let cz: f32 = cell_cz(c)
+        let base: bool = cz.abs() > 10.1 || cx < ARENA_X0 + 0.3 || cx > mx || (cx > 19.35 && cx < 21.85 && cz.abs() > 3.5)
+        let a0: bool = base
+        let a1: bool = base || cz.abs() > 8.6
+        for i in 0..CN {
+            let o: u64 = CB + i * CS
+            if inside_prop(s, o, cx, cz, 0.55) { a0 = true }
+            if inside_prop(s, o, cx, cz, 1.15) { a1 = true }
+        }
+        s[FB0 + c] = if a0 { 1.0 } else { 0.0 }
+        s[FB1 + c] = if a1 { 1.0 } else { 0.0 }
+    }
+    s[H_FLOWOK] = 1.0
+    s[H_FLOWZ] = s[H_ZONES]
+}
+/// Breadth-first walk out from the hero's cell: dst[c] is the number of steps from c to the hero (9999 if unreachable).
+fn flow_bfs(mut s: [f32], blk: u64, dst: u64, start: u64) {
+    for i in 0..NC { s[dst + i] = INF }
+    let head: u64 = 0
+    let tail: u64 = 1
+    s[FQ] = start.to_f32()
+    s[dst + start] = 0.0
+    while head < tail {
+        let c: u64 = s[FQ + head].to_u64()
+        head += 1
+        let cx: u64 = c % GW
+        let cz: u64 = c / GW
+        let d: f32 = s[dst + c] + 1.0
+        for a in 0..3 {
+            for b in 0..3 {
+                let nx1: u64 = cx + a
+                let nz1: u64 = cz + b
+                if nx1 >= 1 && nx1 <= GW && nz1 >= 1 && nz1 <= GH && !(a == 1 && b == 1) {
+                    let nx: u64 = nx1 - 1
+                    let nz: u64 = nz1 - 1
+                    let n: u64 = nz * GW + nx
+                    if s[blk + n] < 0.5 && s[dst + n] > d {
+                        let diag: bool = a != 1 && b != 1
+                        let ok: bool = if diag { s[blk + nz * GW + cx] < 0.5 && s[blk + cz * GW + nx] < 0.5 } else { true }
+                        if ok {
+                            s[dst + n] = d
+                            s[FQ + tail] = n.to_f32()
+                            tail += 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+/// Where to walk from (x, z) to get closer to the hero: the centre of the neighbouring cell with the lowest distance.
+/// Returns the unit direction and 1.0, or 0.0 if the field does not reach this far.
+fn field_dir(s: [f32], big: bool, x: f32, z: f32) -> (f32, f32, f32) {
+    let dst: u64 = if big { FD1 } else { FD0 }
+    let blk: u64 = if big { FB1 } else { FB0 }
+    let c: u64 = cell_of(x, z)
+    let cx: u64 = c % GW
+    let cz: u64 = c / GW
+    let best: f32 = s[dst + c]
+    let free_here: bool = s[blk + c] < 0.5
+    let bx: f32 = 0.0
+    let bz: f32 = 0.0
+    let found: f32 = 0.0
+    for a in 0..3 {
+        for b in 0..3 {
+            let nx1: u64 = cx + a
+            let nz1: u64 = cz + b
+            if nx1 >= 1 && nx1 <= GW && nz1 >= 1 && nz1 <= GH && !(a == 1 && b == 1) {
+                let nx: u64 = nx1 - 1
+                let nz: u64 = nz1 - 1
+                let n: u64 = nz * GW + nx
+                let dn: f32 = s[dst + n]
+                let diag: bool = a != 1 && b != 1
+                let ok: bool = if diag && free_here { s[blk + nz * GW + cx] < 0.5 && s[blk + cz * GW + nx] < 0.5 } else { true }
+                if dn < best && ok {
+                    best = dn
+                    bx = cell_cx(n)
+                    bz = cell_cz(n)
+                    found = 1.0
+                }
+            }
+        }
+    }
+    let dx: f32 = bx - x
+    let dz: f32 = bz - z
+    let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
+    if found > 0.5 { (dx / d, dz / d, 1.0) } else { (0.0, 0.0, 0.0) }
+}
+/// Is the straight line between two points free of props and the gate wall for something of radius r?
+fn line_clear(s: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32) -> bool {
+    let dx: f32 = x1 - x0
+    let dz: f32 = z1 - z0
+    let d: f32 = (dx * dx + dz * dz).sqrt()
+    let n: u64 = imin((d / 0.8).to_u64(), 40) + 1
+    let ok: bool = true
+    for k in 1..n {
+        let t: f32 = k.to_f32() / n.to_f32()
+        let x: f32 = x0 + dx * t
+        let z: f32 = z0 + dz * t
+        if wall_at(x, z, r) { ok = false }
+        for i in 0..CN {
+            if inside_prop(s, CB + i * CS, x, z, r) { ok = false }
+        }
+    }
+    ok
+}
+fn flow_update(mut s: [f32], dt: f32) {
+    if s[H_FLOWOK] < 0.5 || s[H_FLOWZ] != s[H_ZONES] {
+        flow_blocks(mut s)
+        s[H_FLOWT] = 0.0
+    }
+    s[H_FLOWT] -= dt
+    if s[H_FLOWT] <= 0.0 {
+        s[H_FLOWT] = 0.12
+        let start: u64 = cell_of(s[H_PX], s[H_PZ])
+        flow_bfs(mut s, FB0, FD0, start)
+        flow_bfs(mut s, FB1, FD1, start)
+    }
+}
 // ---------------------------------------------------------------- init
 @export("init")
 pub fn init(mut s: [f32], seed: u32) {
@@ -270,11 +485,18 @@ pub fn init(mut s: [f32], seed: u32) {
     s[H_PX] = -12.0
     s[H_PZ] = 0.0
     s[H_HP] = 100.0
+    s[H_MAXHP] = 100.0
     s[H_ZONES] = 1.0
     s[H_GUN] = 0.0
-    s[H_LEVEL] = 1.0
+    s[H_LEVEL] = 0.0
     s[H_AMMO] = 12.0
     s[H_RES] = 9999.0
+    s[H_SLOT] = 0.0
+    s[H_SLOTG] = 0.0
+    s[H_SLOTG + 1] = -1.0
+    s[H_SLOTG + 2] = -1.0
+    s[H_SLOTA] = 12.0
+    s[H_SLOTR] = 9999.0
     s[H_COMBO] = 1.0
     s[H_STATE] = 1.0
     s[H_BREAK] = 1.6
@@ -282,15 +504,10 @@ pub fn init(mut s: [f32], seed: u32) {
     s[H_PRICE0] = 500.0
     s[H_PRICE0 + 1] = 1200.0
     s[H_PRICE0 + 2] = 2200.0
-    s[H_GUNUP0] = 450.0
-    s[H_GUNUP0 + 1] = 1200.0
-    s[H_UPX] = -13.0
-    s[H_UPZ] = 4.4
     s[H_GATE0] = -2.0
     s[H_GATE0 + 1] = 20.6
     s[H_GATE0 + 2] = 36.0
 }
-
 // ---------------------------------------------------------------- spawning
 fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
     let slot: u64 = PN
@@ -312,31 +529,35 @@ fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
     s[o + 6] = rnd(mut s) * 6.28
     s[o + 7] = 0.0
 }
-
-fn spawn_one(mut s: [f32], kind: u64) {
+/// A spot at the edge of the open zones, far from the hero, that the flow field can walk to the hero from.
+fn pick_spawn(mut s: [f32], big: bool) -> (f32, f32) {
+    let hi: f32 = max_x(s) - 1.0
+    let px: f32 = s[H_PX]
+    let pz: f32 = s[H_PZ]
+    let dst: u64 = if big { FD1 } else { FD0 }
+    let x: f32 = ARENA_X0 + 1.0
+    let z: f32 = 9.9
+    let tries: u64 = 0
+    let ok: bool = false
+    while !ok && tries < 16 {
+        x = ARENA_X0 + 1.0 + rnd(mut s) * (hi - ARENA_X0 - 1.0)
+        z = if big { (rnd(mut s) - 0.5) * 13.0 } else if rnd(mut s) < 0.72 { -9.9 } else { 9.9 }
+        let dx: f32 = x - px
+        let dz: f32 = z - pz
+        let reach: bool = s[dst + cell_of(x, z)] < 9000.0 || s[H_FLOWOK] < 0.5
+        ok = dx * dx + dz * dz > 110.0 && reach
+        if x > 19.0 && x < 22.0 { ok = false }
+        tries += 1
+    }
+    (x, z)
+}
+fn spawn_at(mut s: [f32], kind: u64, x: f32, z: f32) {
     let wave: f32 = s[H_WAVE]
     let slot: u64 = ZN
     for i in 0..ZN {
         if slot == ZN && s[ZB + i * ZS] == 0.0 { slot = i }
     }
     if slot == ZN { return }
-    let hi: f32 = max_x(s) - 1.0
-    let px: f32 = s[H_PX]
-    let pz: f32 = s[H_PZ]
-    let x: f32 = 0.0
-    let z: f32 = 0.0
-    let tries: u64 = 0
-    let ok: bool = false
-    while !ok && tries < 12 {
-        x = ARENA_X0 + 1.0 + rnd(mut s) * (hi - ARENA_X0 - 1.0)
-        z = if rnd(mut s) < 0.72 { -9.9 } else { 9.9 }
-        let dx: f32 = x - px
-        let dz: f32 = z - pz
-        ok = dx * dx + dz * dz > 110.0 || tries > 9
-        if x > 19.0 && x < 22.0 { ok = false }
-        tries += 1
-    }
-    if !ok { x = ARENA_X0 + 1.0; z = 9.9 }
     let o: u64 = ZB + slot * ZS
     s[o] = 1.0
     s[o + 1] = kind.to_f32()
@@ -350,15 +571,30 @@ fn spawn_one(mut s: [f32], kind: u64) {
     s[o + 9] = z_speed(kind) * (0.85 + rnd(mut s) * 0.35) * (1.0 + wave.min(24.0) * 0.022)
     s[o + 10] = 0.4
     s[o + 11] = 0.0
+    s[o + 12] = s[o + 6]
+    s[o + 13] = 0.0
+    s[o + 14] = 0.0
+    s[o + 15] = 1.0
     s[H_ALIVE] += 1.0
     emit(mut s, E_SPAWN, x, z, kind.to_f32(), 0.0, 0.0)
     if kind == 3 {
+        let tier: f32 = (wave / 5.0).floor()
+        s[o + 9] = z_speed(3) + tier.min(6.0) * 0.12
         s[H_BOSSHP] = s[o + 6]
         s[H_BOSSMAX] = s[o + 6]
-        emit(mut s, E_BOSS, x, z, 0.0, 0.0, 0.0)
+        s[H_BIDX] = slot.to_f32()
+        s[H_BTIER] = tier
+        s[H_BKIND] = ((tier - 1.0).max(0.0).to_u64() % 3).to_f32()
+        s[H_BSTATE] = 0.0
+        s[H_BPHASE] = 0.0
+        s[H_BCD] = 2.5
+        emit(mut s, E_BOSS, x, z, s[H_BKIND], tier, 0.0)
     }
 }
-
+fn spawn_one(mut s: [f32], kind: u64) {
+    let (x, z) = pick_spawn(mut s, kind >= 2)
+    spawn_at(mut s, kind, x, z)
+}
 fn pick_kind(mut s: [f32]) -> u64 {
     let w: f32 = s[H_WAVE]
     let r: f32 = rnd(mut s)
@@ -366,7 +602,6 @@ fn pick_kind(mut s: [f32]) -> u64 {
     let pr: f32 = if w >= 2.0 { 0.12 + (w - 2.0).min(14.0) * 0.02 } else { 0.0 }
     if r < pb { 2 } else if r < pb + pr { 1 } else { 0 }
 }
-
 fn start_wave(mut s: [f32]) {
     s[H_WAVE] += 1.0
     let w: f32 = s[H_WAVE]
@@ -375,14 +610,32 @@ fn start_wave(mut s: [f32]) {
     s[H_SPAWNT] = 0.5
     s[H_BREAK] = 0.0
     emit(mut s, E_WAVE, 0.0, 0.0, w, count, 0.0)
-    let wi: u64 = w.to_u64()
-    if wi % 10 == 0 {
-        spawn_one(mut s, 3)
-        s[H_TOSPAWN] += 0.0
-    }
+    if w.to_u64() % 5 == 0 { spawn_one(mut s, 3) }
 }
-
-// ---------------------------------------------------------------- weapons
+// ---------------------------------------------------------------- guns in hand: three slots
+fn slot_save(mut s: [f32]) {
+    let sl: u64 = s[H_SLOT].to_u64()
+    s[H_SLOTA + sl] = s[H_AMMO]
+    s[H_SLOTR + sl] = s[H_RES]
+    s[H_SLOTP + sl] = s[H_LEVEL]
+}
+fn slot_load(mut s: [f32], sl: u64) {
+    s[H_SLOT] = sl.to_f32()
+    s[H_GUN] = s[H_SLOTG + sl]
+    s[H_AMMO] = s[H_SLOTA + sl]
+    s[H_RES] = s[H_SLOTR + sl]
+    s[H_LEVEL] = s[H_SLOTP + sl]
+    s[H_RELOAD] = 0.0
+    s[H_CD] = 0.28
+}
+/// Which slot holds gun g (3 if none).
+fn slot_of(s: [f32], g: u64) -> u64 {
+    let found: u64 = 3
+    for i in 0..3 {
+        if s[H_SLOTG + i] == g.to_f32() { found = i }
+    }
+    found
+}
 fn bullet_add(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f32, pierce: f32) {
     let slot: u64 = BN
     for i in 0..BN {
@@ -399,10 +652,10 @@ fn bullet_add(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f3
     s[o + 6] = dmg
     s[o + 7] = pierce
 }
-
 fn fire(mut s: [f32]) {
     let g: u64 = gun_now(s)
     let timed: bool = s[H_TLEFT] > 0.0
+    let pap: f32 = if timed { 0.0 } else { s[H_LEVEL] }
     let face: f32 = s[H_FACE]
     let rage: f32 = if s[H_RAGE] > 0.0 { 2.0 } else { 1.0 }
     let fx: f32 = face.sin()
@@ -410,33 +663,54 @@ fn fire(mut s: [f32]) {
     let mx: f32 = s[H_PX] + fx * 0.85
     let mz: f32 = s[H_PZ] + fz * 0.85
     let n: u64 = g_pellets(g)
-    let dmgm: f32 = g_dmg(g) * rage * (1.0 + (s[H_LEVEL] - 1.0) * 0.0)
+    let dmgm: f32 = g_dmg(g) * pap_mult(pap) * rage
     for k in 0..n {
         let a: f32 = face + (rnd(mut s) - 0.5) * 2.0 * g_spread(g)
         let sp: f32 = g_speed(g) * (0.92 + rnd(mut s) * 0.16)
         bullet_add(mut s, mx, mz, a.sin() * sp, a.cos() * sp, g_life(g), dmgm, g_pierce(g))
     }
-    s[H_CD] = g_cd(g) / (if s[H_RAGE] > 0.0 { 1.7 } else { 1.0 })
+    s[H_CD] = g_cd(g) * times(0.88, s[H_PERK]) / (if s[H_RAGE] > 0.0 { 1.7 } else { 1.0 })
     s[H_RECOIL] = if g == 3 { 1.0 } else { 0.5 }
     emit(mut s, E_SHOT, mx, mz, g.to_f32(), face, 0.0)
-    if !timed {
-        s[H_AMMO] -= 1.0
-        if g != 0 { s[H_RES] -= 0.0 }
-    }
+    if !timed { s[H_AMMO] -= 1.0 }
 }
-
+fn start_reload(mut s: [f32], g: u64) {
+    s[H_RELOAD] = g_reload(g) * times(0.8, s[H_PERK + 3])
+    emit(mut s, E_RELOAD, s[H_PX], s[H_PZ], g.to_f32(), 0.0, 0.0)
+}
 fn weapons(mut s: [f32], dt: f32) {
     s[H_CD] = (s[H_CD] - dt).max(0.0)
     s[H_RECOIL] = (s[H_RECOIL] - dt * 6.0).max(0.0)
     if s[H_TLEFT] > 0.0 { s[H_TLEFT] = (s[H_TLEFT] - dt).max(0.0) }
     if s[H_RAGE] > 0.0 { s[H_RAGE] = (s[H_RAGE] - dt).max(0.0) }
+    // switching: 1 to 3 pick a slot, 4 next, 5 previous
+    let sw: f32 = s[H_IN_SWITCH]
+    if sw > 0.5 {
+        s[H_IN_SWITCH] = 0.0
+        let cur: u64 = s[H_SLOT].to_u64()
+        let target: u64 = cur
+        if sw < 3.5 { target = sw.to_u64() - 1 }
+        else if sw < 4.5 { target = if s[H_SLOTG + (cur + 1) % 3] >= 0.0 { (cur + 1) % 3 } else if s[H_SLOTG + (cur + 2) % 3] >= 0.0 { (cur + 2) % 3 } else { cur } }
+        else { target = if s[H_SLOTG + (cur + 2) % 3] >= 0.0 { (cur + 2) % 3 } else if s[H_SLOTG + (cur + 1) % 3] >= 0.0 { (cur + 1) % 3 } else { cur } }
+        if target != cur && s[H_SLOTG + target] >= 0.0 {
+            slot_save(mut s)
+            slot_load(mut s, target)
+            emit(mut s, E_SWITCH, s[H_PX], s[H_PZ], s[H_GUN], target.to_f32(), 0.0)
+        }
+    }
     let g: u64 = gun_now(s)
     let timed: bool = s[H_TLEFT] > 0.0
+    let pap: f32 = if timed { 0.0 } else { s[H_LEVEL] }
+    // reload on request
+    if s[H_IN_RELOAD] > 0.5 {
+        s[H_IN_RELOAD] = 0.0
+        if !timed && s[H_RELOAD] <= 0.0 && s[H_AMMO] < mag_of(g, pap) && s[H_RES] > 0.0 { start_reload(mut s, g) }
+    }
     if s[H_RELOAD] > 0.0 {
         s[H_RELOAD] -= dt
         if s[H_RELOAD] <= 0.0 {
             s[H_RELOAD] = 0.0
-            let mag: f32 = g_mag(g)
+            let mag: f32 = mag_of(g, pap)
             let need: f32 = mag - s[H_AMMO]
             let take: f32 = if s[H_RES] > 9000.0 { need } else { need.min(s[H_RES]) }
             s[H_AMMO] += take
@@ -448,26 +722,15 @@ fn weapons(mut s: [f32], dt: f32) {
     if want && s[H_CD] <= 0.0 {
         if timed || s[H_AMMO] > 0.0 {
             fire(mut s)
-            if !timed && s[H_AMMO] <= 0.0 && s[H_RES] > 0.0 {
-                s[H_RELOAD] = g_reload(g)
-                emit(mut s, E_RELOAD, s[H_PX], s[H_PZ], g.to_f32(), 0.0, 0.0)
-            }
+            if !timed && s[H_AMMO] <= 0.0 && s[H_RES] > 0.0 { start_reload(mut s, g) }
         } else if s[H_RES] > 0.0 {
-            s[H_RELOAD] = g_reload(g)
-            emit(mut s, E_RELOAD, s[H_PX], s[H_PZ], g.to_f32(), 0.0, 0.0)
+            start_reload(mut s, g)
         } else {
             s[H_CD] = 0.35
             emit(mut s, E_EMPTY, s[H_PX], s[H_PZ], 0.0, 0.0, 0.0)
         }
     }
-    // out of reserve for a base gun: fall back to the pistol so the player is never stuck
-    if !timed && s[H_AMMO] <= 0.0 && s[H_RES] <= 0.0 && s[H_GUN] != 0.0 {
-        s[H_GUN] = 0.0
-        s[H_AMMO] = 12.0
-        s[H_RES] = 9999.0
-    }
 }
-
 // ---------------------------------------------------------------- kills and drops
 fn kill_zombie(mut s: [f32], o: u64, dx: f32, dz: f32) {
     let kind: u64 = s[o + 1].to_u64()
@@ -479,16 +742,19 @@ fn kill_zombie(mut s: [f32], o: u64, dx: f32, dz: f32) {
     // combo: kills inside two seconds of each other build a multiplier
     if s[H_COMBOT] > 0.0 { s[H_COMBO] = (s[H_COMBO] + 1.0).min(8.0) } else { s[H_COMBO] = 1.0 }
     s[H_COMBOT] = 2.2
-    let pts: f32 = z_pts(kind) * s[H_COMBO]
+    let tier: f32 = if kind == 3 { s[H_BTIER] } else { 1.0 }
+    let pts: f32 = z_pts(kind) * tier * s[H_COMBO]
     s[H_SCORE] += pts
     emit(mut s, E_KILL, x, z, kind.to_f32() + s[H_COMBO] * 10.0, dx, dz)   // kind in the units, the combo in the tens
-    pickup_add(mut s, 0.0, x + (rnd(mut s) - 0.5) * 0.8, z + (rnd(mut s) - 0.5) * 0.8, z_coin(kind))
+    pickup_add(mut s, 0.0, x + (rnd(mut s) - 0.5) * 0.8, z + (rnd(mut s) - 0.5) * 0.8, z_coin(kind) * (if kind == 3 { tier } else { 1.0 }))
     let r: f32 = rnd(mut s)
     if kind == 3 {
         pickup_add(mut s, 6.0, x, z, 0.0)
-        pickup_add(mut s, 2.0, x + 1.4, z, 40.0)
-        pickup_add(mut s, 1.0, x - 1.4, z, 0.0)
+        pickup_add(mut s, 2.0, x + 1.8, z, 60.0)
+        pickup_add(mut s, 1.0, x - 1.8, z, 0.0)
+        pickup_add(mut s, 3.0, x, z + 1.8, 0.0)
         s[H_BOSSHP] = 0.0
+        s[H_BSTATE] = 0.0
     } else if r < 0.10 {
         pickup_add(mut s, 1.0, x, z, 0.0)
     } else if r < 0.145 {
@@ -501,11 +767,11 @@ fn kill_zombie(mut s: [f32], o: u64, dx: f32, dz: f32) {
         pickup_add(mut s, 5.0, x, z, 0.0)
     }
 }
-
 fn hurt_player(mut s: [f32], dmg: f32, fromx: f32, fromz: f32) {
     if s[H_HURT] > 0.0 || s[H_STATE] != 1.0 { return }
     s[H_HP] -= dmg
     s[H_HURT] = 0.4
+    s[H_REGEN] = 6.0
     s[H_COMBO] = 1.0
     emit(mut s, E_HURT, s[H_PX], s[H_PZ], dmg, fromx, fromz)
     if s[H_HP] <= 0.0 {
@@ -514,14 +780,14 @@ fn hurt_player(mut s: [f32], dmg: f32, fromx: f32, fromz: f32) {
         emit(mut s, E_OVER, s[H_PX], s[H_PZ], s[H_SCORE], 0.0, 0.0)
     }
 }
-
 // ---------------------------------------------------------------- per-frame updates
 fn move_player(mut s: [f32], dt: f32) {
     let mx: f32 = s[H_IN_MX]
     let mz: f32 = s[H_IN_MZ]
     let len: f32 = (mx * mx + mz * mz).sqrt()
-    let tx: f32 = if len > 0.01 { mx / len * 6.4 } else { 0.0 }
-    let tz: f32 = if len > 0.01 { mz / len * 6.4 } else { 0.0 }
+    let speed: f32 = 6.4 * (1.0 + 0.07 * s[H_PERK + 2])
+    let tx: f32 = if len > 0.01 { mx / len * speed } else { 0.0 }
+    let tz: f32 = if len > 0.01 { mz / len * speed } else { 0.0 }
     let k: f32 = (dt * 14.0).min(1.0)
     s[H_PVX] += (tx - s[H_PVX]) * k
     s[H_PVZ] += (tz - s[H_PVZ]) * k
@@ -532,9 +798,8 @@ fn move_player(mut s: [f32], dt: f32) {
     let az: f32 = s[H_IN_AZ] - nz
     if ax * ax + az * az > 0.04 { s[H_FACE] = ax.atan2(az) }
 }
-
+/// Gates (walk in), and everything with a use button: perk machines, wall guns, Pack-a-Punch.
 fn shop(mut s: [f32]) {
-    // gates
     let zones: u64 = s[H_ZONES].to_u64()
     if zones < 4 {
         let k: u64 = zones - 1
@@ -546,27 +811,100 @@ fn shop(mut s: [f32]) {
             emit(mut s, E_GATE, gx, 0.0, (zones + 1).to_f32(), price, 0.0)
         }
     }
-    // gun bench
-    let lv: u64 = s[H_LEVEL].to_u64()
-    if lv < 3 {
-        let dx: f32 = s[H_PX] - s[H_UPX]
-        let dz: f32 = s[H_PZ] - s[H_UPZ]
-        let price: f32 = s[H_GUNUP0 + lv - 1]
-        if dx * dx + dz * dz < 6.5 && s[H_COINS] >= price {
-            s[H_COINS] -= price
-            s[H_LEVEL] += 1.0
-            s[H_GUN] = lv.to_f32()
-            let g: u64 = lv
-            s[H_AMMO] = g_mag(g)
-            s[H_RES] = g_cap(g) * 0.6
-            s[H_RELOAD] = 0.0
-            emit(mut s, E_UPGRADE, s[H_PX], s[H_PZ], (lv + 1).to_f32(), price, 0.0)
+    // the nearest thing you can buy
+    let best: f32 = 6.0
+    let bi: u64 = IN
+    for i in 0..IN {
+        let o: u64 = IB + i * IS
+        if s[o] > 0.5 {
+            let dx: f32 = s[H_PX] - s[o + 1]
+            let dz: f32 = s[H_PZ] - s[o + 2]
+            let d2: f32 = dx * dx + dz * dz
+            if d2 < best { best = d2; bi = i }
         }
     }
+    s[H_NEAR] = 0.0
+    s[H_NEARID] = 0.0
+    s[H_NEARPRICE] = 0.0
+    s[H_NEARFLAG] = 0.0
+    let press: bool = s[H_IN_USE] > 0.5 && s[H_USEPREV] < 0.5
+    s[H_USEPREV] = s[H_IN_USE]
+    if bi == IN { return }
+    let o: u64 = IB + bi * IS
+    let kind: f32 = s[o]
+    let id: u64 = s[o + 3].to_u64()
+    let price: f32 = 0.0
+    let maxed: bool = false
+    let ammo_only: bool = false
+    let have: u64 = 3
+    let cur: u64 = s[H_SLOT].to_u64()
+    if kind < 1.5 {
+        let lvl: f32 = s[H_PERK + id]
+        if lvl >= 4.0 { maxed = true } else { price = perk_price(id, lvl) }
+    } else if kind < 2.5 {
+        have = slot_of(s, id)
+        price = s[o + 4]
+        if have < 3 { price = (price * 0.5).floor(); ammo_only = true }
+    } else {
+        let pap: f32 = s[H_LEVEL]
+        if pap >= 1.5 || s[H_TLEFT] > 0.0 { maxed = true } else { price = pap_price(pap) }
+    }
+    let afford: bool = s[H_COINS] >= price && !maxed
+    s[H_NEAR] = kind
+    s[H_NEARID] = id.to_f32()
+    s[H_NEARPRICE] = price
+    s[H_NEARFLAG] = (if afford { 1.0 } else { 0.0 }) + (if ammo_only { 2.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+    if !press { return }
+    if !afford {
+        emit(mut s, E_DENY, s[H_PX], s[H_PZ], kind, id.to_f32(), price)
+        return
+    }
+    s[H_COINS] -= price
+    if kind < 1.5 {
+        s[H_PERK + id] += 1.0
+        if id == 1 {
+            s[H_MAXHP] = 100.0 + 25.0 * s[H_PERK + 1]
+            s[H_HP] = s[H_MAXHP]
+        }
+        emit(mut s, E_PERK, s[o + 1], s[o + 2], id.to_f32(), s[H_PERK + id], price)
+    } else if kind < 2.5 {
+        if have < 3 {
+            // ammo for a gun you already carry
+            if have == cur {
+                s[H_AMMO] = mag_of(id, s[H_LEVEL])
+                s[H_RES] = cap_of(id, s[H_LEVEL])
+                s[H_RELOAD] = 0.0
+            } else {
+                s[H_SLOTA + have] = mag_of(id, s[H_SLOTP + have])
+                s[H_SLOTR + have] = cap_of(id, s[H_SLOTP + have])
+            }
+            emit(mut s, E_WALL, s[o + 1], s[o + 2], id.to_f32(), price, 1.0)
+        } else {
+            slot_save(mut s)
+            let target: u64 = cur
+            for i in 0..3 {
+                let q: u64 = 2 - i
+                if s[H_SLOTG + q] < 0.0 { target = q }
+            }
+            s[H_SLOTG + target] = id.to_f32()
+            s[H_SLOTP + target] = 0.0
+            s[H_SLOTA + target] = mag_of(id, 0.0)
+            s[H_SLOTR + target] = (cap_of(id, 0.0) * 0.6).floor()
+            slot_load(mut s, target)
+            emit(mut s, E_WALL, s[o + 1], s[o + 2], id.to_f32(), price, 0.0)
+        }
+    } else {
+        let pap: f32 = s[H_LEVEL] + 1.0
+        let g: u64 = s[H_GUN].to_u64()
+        s[H_LEVEL] = pap
+        s[H_SLOTP + cur] = pap
+        s[H_AMMO] = mag_of(g, pap)
+        s[H_RES] = if g_cap(g) > 9000.0 { 9999.0 } else { (cap_of(g, pap) * 0.8).floor() }
+        s[H_RELOAD] = 0.0
+        emit(mut s, E_PAP, s[o + 1], s[o + 2], pap, price, g.to_f32())
+    }
 }
-
 fn update_bullets(mut s: [f32], dt: f32) {
-    let rage: f32 = if s[H_RAGE] > 0.0 { 1.0 } else { 0.0 }
     for i in 0..BN {
         let o: u64 = BB + i * BS
         if s[o] != 0.0 {
@@ -600,7 +938,7 @@ fn update_bullets(mut s: [f32], dt: f32) {
                             } else {
                                 s[zo + 6] -= s[o + 6]
                                 s[zo + 7] = 0.12
-                                let push: f32 = if kind >= 2 { 0.5 } else { 2.2 }
+                                let push: f32 = if kind >= 2 { 0.3 } else { 2.2 }
                                 s[zo + 4] += ux * push
                                 s[zo + 5] += uz * push
                                 emit(mut s, E_HIT, bx, bz, kind.to_f32(), ux, uz)
@@ -614,31 +952,173 @@ fn update_bullets(mut s: [f32], dt: f32) {
             }
         }
     }
-    if rage > 5.0 { return }
 }
-
+/// The boss brain. `o` is its slot. Returns the speed multiplier for this frame and the direction to walk when it overrides the normal chase.
+fn boss_brain(mut s: [f32], o: u64, dt: f32, d: f32) -> (f32, f32, f32, f32) {
+    let kind: f32 = s[H_BKIND]
+    let tier: f32 = s[H_BTIER]
+    let hpf: f32 = s[o + 6] / s[o + 12]
+    let rage: bool = hpf < 0.33
+    let bx: f32 = s[o + 2]
+    let bz: f32 = s[o + 3]
+    let mul: f32 = 1.0
+    let ovr: f32 = 0.0
+    let vx: f32 = 0.0
+    let vz: f32 = 0.0
+    // every boss calls for help at two thirds and one third of its health
+    let phase: f32 = s[H_BPHASE]
+    if hpf < 0.66 && phase < 0.5 {
+        s[H_BPHASE] = 1.0
+        for k in 0..(4 + imin(tier.to_u64(), 6)) {
+            let a: f32 = k.to_f32() * 1.7 + 0.4
+            let sx: f32 = bx + a.sin() * 4.0
+            let sz: f32 = bz + a.cos() * 4.0
+            let (cx, cz) = clamp_xz(s, sx, sz, 0.5)
+            spawn_at(mut s, if k % 3 == 2 { 1 } else { 0 }, cx, cz)
+        }
+        emit(mut s, E_BOSSATK, bx, bz, 5.0, 0.0, 0.0)
+    }
+    if hpf < 0.33 && phase < 1.5 {
+        s[H_BPHASE] = 2.0
+        for k in 0..(5 + imin(tier.to_u64(), 6)) {
+            let a: f32 = k.to_f32() * 1.3 + 1.1
+            let sx: f32 = bx + a.sin() * 4.5
+            let sz: f32 = bz + a.cos() * 4.5
+            let (cx, cz) = clamp_xz(s, sx, sz, 0.5)
+            spawn_at(mut s, if k % 2 == 1 { 1 } else { 0 }, cx, cz)
+        }
+        emit(mut s, E_BOSSATK, bx, bz, 5.0, 0.0, 0.0)
+    }
+    let st: f32 = s[H_BSTATE]
+    s[H_BTIME] -= dt
+    if st < 0.5 {
+        // chase; when the cooldown ends pick an attack
+        mul = if rage { 1.3 } else { 1.0 }
+        s[H_BCD] -= dt * (if rage { 1.4 } else { 1.0 })
+        if s[H_BCD] <= 0.0 {
+            if kind == 1.0 && d > 5.0 {
+                s[H_BSTATE] = 2.0
+                s[H_BTIME] = 0.8
+                emit(mut s, E_BOSSATK, bx, bz, 3.0, 0.8, 0.0)
+            } else if kind == 2.0 && s[H_BPHASE] < 5.0 && rnd(mut s) < 0.5 {
+                s[H_BSTATE] = 5.0
+                s[H_BTIME] = 1.0
+                emit(mut s, E_BOSSATK, bx, bz, 4.0, 1.0, 0.0)
+            } else if d < 8.5 {
+                s[H_BSTATE] = 1.0
+                s[H_BTIME] = 0.9
+                emit(mut s, E_BOSSATK, bx, bz, 1.0, 0.9, 0.0)
+            } else {
+                s[H_BCD] = 0.6
+            }
+        }
+    } else if st < 1.5 {
+        // slam: stand and wind up, then the ground shakes
+        mul = 0.0
+        if s[H_BTIME] <= 0.0 {
+            let px: f32 = s[H_PX]
+            let pz: f32 = s[H_PZ]
+            let dd: f32 = ((px - bx) * (px - bx) + (pz - bz) * (pz - bz)).sqrt().max(0.01)
+            emit(mut s, E_BOSSATK, bx, bz, 2.0, 7.0, 0.0)
+            if dd < 7.0 {
+                hurt_player(mut s, 34.0 + tier * 3.0, bx, bz)
+                s[H_PVX] += (px - bx) / dd * 12.0
+                s[H_PVZ] += (pz - bz) / dd * 12.0
+            }
+            s[H_BSTATE] = 4.0
+            s[H_BTIME] = 0.7
+            s[H_BCD] = (if rage { 2.2 } else { 3.4 }) - tier.min(4.0) * 0.2
+        }
+    } else if st < 2.5 {
+        // charge: wind up, remember where the hero is
+        mul = 0.0
+        if s[H_BTIME] <= 0.0 {
+            let px: f32 = s[H_PX]
+            let pz: f32 = s[H_PZ]
+            let dd: f32 = ((px - bx) * (px - bx) + (pz - bz) * (pz - bz)).sqrt().max(0.01)
+            s[H_BDX] = (px - bx) / dd
+            s[H_BDZ] = (pz - bz) / dd
+            s[H_BSTATE] = 3.0
+            s[H_BTIME] = 1.3
+            emit(mut s, E_BOSSATK, bx, bz, 6.0, s[H_BDX], s[H_BDZ])
+        }
+    } else if st < 3.5 {
+        // charging in a straight line
+        ovr = 1.0
+        mul = 4.4
+        vx = s[H_BDX]
+        vz = s[H_BDZ]
+        if s[H_BTIME] <= 0.0 {
+            s[H_BSTATE] = 4.0
+            s[H_BTIME] = 0.8
+            s[H_BCD] = if rage { 2.0 } else { 3.2 }
+        }
+    } else if st < 4.5 {
+        mul = 0.0
+        if s[H_BTIME] <= 0.0 { s[H_BSTATE] = 0.0 }
+    } else {
+        // summon
+        mul = 0.0
+        if s[H_BTIME] <= 0.0 {
+            for k in 0..(3 + imin(tier.to_u64(), 5)) {
+                let a: f32 = k.to_f32() * 2.1 + s[H_T]
+                let sx: f32 = bx + a.sin() * 4.2
+                let sz: f32 = bz + a.cos() * 4.2
+                let (cx, cz) = clamp_xz(s, sx, sz, 0.5)
+                spawn_at(mut s, if k % 2 == 0 { 0 } else { 1 }, cx, cz)
+            }
+            emit(mut s, E_BOSSATK, bx, bz, 5.0, 0.0, 0.0)
+            s[H_BSTATE] = 4.0
+            s[H_BTIME] = 0.6
+            s[H_BCD] = 3.0
+        }
+    }
+    (mul, ovr, vx, vz)
+}
 fn update_zombies(mut s: [f32], dt: f32) {
     let px: f32 = s[H_PX]
     let pz: f32 = s[H_PZ]
-    let open_door: bool = s[H_ZONES] >= 3.0
+    let tick: u64 = (s[H_T] * 30.0).to_u64()
+    let dmg_scale: f32 = 1.0 + s[H_WAVE].min(30.0) * 0.015
     for i in 0..ZN {
         let o: u64 = ZB + i * ZS
         if s[o] != 0.0 {
             let kind: u64 = s[o + 1].to_u64()
+            let big: bool = kind >= 2
             let r: f32 = z_rad(kind)
             let x: f32 = s[o + 2]
             let z: f32 = s[o + 3]
-            let tx: f32 = px
-            let tz: f32 = pz
-            if open_door && ((x < 20.0 && px > 21.0) || (x > 21.2 && px < 20.0)) { tx = 20.6; tz = 0.0 }
-            let dx: f32 = tx - x
-            let dz: f32 = tz - z
+            let dx: f32 = px - x
+            let dz: f32 = pz - z
             let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
             let sp: f32 = s[o + 9]
+            // which way: straight at the hero when nothing is in the way, otherwise along the flow field
+            if d > 1.6 && (tick + i) % 4 == 0 {
+                s[o + 15] = if line_clear(s, x, z, px, pz, r + 0.1) { 1.0 } else { 0.0 }
+            }
+            let dirx: f32 = dx / d
+            let dirz: f32 = dz / d
+            if d > 1.6 && s[o + 15] < 0.5 {
+                let (fx, fz, found) = field_dir(s, big, x, z)
+                if found > 0.5 {
+                    dirx = fx
+                    dirz = fz
+                }
+            }
+            let speedmul: f32 = 1.0
+            let ovr: f32 = 0.0
+            if kind == 3 {
+                let (m, ov, bvx, bvz) = boss_brain(mut s, o, dt, d)
+                speedmul = m
+                if ov > 0.5 {
+                    dirx = bvx
+                    dirz = bvz
+                }
+            }
             // lurch: the shamblers speed up and slow down so a crowd does not move as one block
-            let lurch: f32 = 0.78 + 0.32 * (s[H_T] * 2.4 + s[o + 8]).sin()
-            let vx: f32 = dx / d * sp * lurch + s[o + 4]
-            let vz: f32 = dz / d * sp * lurch + s[o + 5]
+            let lurch: f32 = if kind == 3 { 1.0 } else { 0.78 + 0.32 * (s[H_T] * 2.4 + s[o + 8]).sin() }
+            let vx: f32 = dirx * sp * lurch * speedmul + s[o + 4]
+            let vz: f32 = dirz * sp * lurch * speedmul + s[o + 5]
             s[o + 4] *= (1.0 - dt * 7.0).max(0.0)
             s[o + 5] *= (1.0 - dt * 7.0).max(0.0)
             // push away from neighbours
@@ -654,8 +1134,10 @@ fn update_zombies(mut s: [f32], dt: f32) {
                         let dd: f32 = ex * ex + ez * ez
                         if dd < rr * rr && dd > 0.0001 {
                             let m: f32 = dd.sqrt()
-                            ax += ex / m * (rr - m) * 4.0
-                            az += ez / m * (rr - m) * 4.0
+                            // the big ones are not shoved by the small ones
+                            let give: f32 = if kind == 3 { 0.15 } else { 4.0 }
+                            ax += ex / m * (rr - m) * give
+                            az += ez / m * (rr - m) * give
                         }
                     }
                 }
@@ -663,6 +1145,13 @@ fn update_zombies(mut s: [f32], dt: f32) {
             let (px1, pz1, hit) = move_clear(s, x, z, x + (vx + ax) * dt, z + (vz + az) * dt, r)
             let nx: f32 = px1
             let nz: f32 = pz1
+            if hit > 0.0 && kind == 3 && s[H_BSTATE] > 2.5 && s[H_BSTATE] < 3.5 {
+                // a charge that hits a prop stops dead and the boss is stunned for a moment
+                s[H_BSTATE] = 4.0
+                s[H_BTIME] = 1.6
+                s[H_BCD] = 2.5
+                emit(mut s, E_BOSSATK, x, z, 2.0, 5.0, 0.0)
+            }
             if hit > 0.0 {
                 // blocked by a prop: slide round it, the way that keeps closing on the target
                 let wx: f32 = (vx + ax) * dt - (px1 - x)
@@ -671,7 +1160,8 @@ fn update_zombies(mut s: [f32], dt: f32) {
                 if wl > 0.00001 {
                     let tx2: f32 = -wz / wl
                     let tz2: f32 = wx / wl
-                    let side: f32 = if tx2 * dx + tz2 * dz >= 0.0 { 1.0 } else { -1.0 }
+                    // slide the way it is steering (the flow field's way round), not the way the hero happens to lie
+                    let side: f32 = if tx2 * dirx + tz2 * dirz >= 0.0 { 1.0 } else { -1.0 }
                     let (qx, qz, _h2) = move_clear(s, px1, pz1, px1 + tx2 * side * sp * dt, pz1 + tz2 * side * sp * dt, r)
                     nx = qx
                     nz = qz
@@ -683,16 +1173,41 @@ fn update_zombies(mut s: [f32], dt: f32) {
             s[o + 11] = vx.atan2(vz)
             s[o + 7] = (s[o + 7] - dt).max(0.0)
             s[o + 10] -= dt
+            // stuck? every half second, has it got anywhere since the anchor? Wiggling in place does not count as moving. Shove it, then put it somewhere it can walk from.
+            if (s[H_T] * 2.0).floor() > ((s[H_T] - dt) * 2.0).floor() {
+                let pk: f32 = s[o + 14]
+                let ix: f32 = (pk / 1024.0).floor()
+                let iz: f32 = pk - ix * 1024.0 - 1.0
+                let ex: f32 = nx - (ix / 10.0 - 29.95)
+                let ez: f32 = nz - (iz / 10.0 - 19.95)
+                if d > r + 1.4 && speedmul > 0.1 && pk > 0.0 && ex * ex + ez * ez < 0.05 {
+                    s[o + 13] += 0.5
+                    if s[o + 13] > 0.9 && s[o + 13] < 1.9 {
+                        s[o + 4] += (rnd(mut s) - 0.5) * 10.0
+                        s[o + 5] += (rnd(mut s) - 0.5) * 10.0
+                    }
+                } else {
+                    s[o + 13] = (s[o + 13] - 1.0).max(0.0)
+                    s[o + 14] = ((nx + 30.0) * 10.0).floor() * 1024.0 + ((nz + 20.0) * 10.0).floor() + 1.0
+                }
+                if s[o + 13] > (if kind == 3 { 7.0 } else { 3.0 }) {
+                    let (rx, rz) = pick_spawn(mut s, big)
+                    s[o + 2] = rx
+                    s[o + 3] = rz
+                    s[o + 13] = 0.0
+                    s[o + 14] = 0.0
+                    s[H_TELE] += 1.0
+                }
+            }
             let cx: f32 = px - nx
             let cz: f32 = pz - nz
             if cx * cx + cz * cz < (r + 0.5) * (r + 0.5) && s[o + 10] <= 0.0 {
                 s[o + 10] = 0.9
-                hurt_player(mut s, z_dmg(kind), nx, nz)
+                hurt_player(mut s, z_dmg(kind) * dmg_scale, nx, nz)
             }
         }
     }
 }
-
 fn update_pickups(mut s: [f32], dt: f32) {
     let px: f32 = s[H_PX]
     let pz: f32 = s[H_PZ]
@@ -717,9 +1232,19 @@ fn update_pickups(mut s: [f32], dt: f32) {
                 if kind == 0 {
                     s[H_COINS] += v
                 } else if kind == 1 {
-                    if s[H_GUN] != 0.0 { s[H_RES] = (s[H_RES] + g_mag(s[H_GUN].to_u64()) * 1.5).min(g_cap(s[H_GUN].to_u64())) }
+                    // ammo for every gun you carry
+                    let cur: u64 = s[H_SLOT].to_u64()
+                    let g: u64 = s[H_GUN].to_u64()
+                    if g != 0 { s[H_RES] = (s[H_RES] + mag_of(g, s[H_LEVEL]) * 1.5).min(cap_of(g, s[H_LEVEL])) }
+                    for q in 0..3 {
+                        let gq: f32 = s[H_SLOTG + q]
+                        if q != cur && gq > 0.5 {
+                            let gi: u64 = gq.to_u64()
+                            s[H_SLOTR + q] = (s[H_SLOTR + q] + mag_of(gi, s[H_SLOTP + q]) * 1.5).min(cap_of(gi, s[H_SLOTP + q]))
+                        }
+                    }
                 } else if kind == 2 {
-                    s[H_HP] = (s[H_HP] + v).min(100.0)
+                    s[H_HP] = (s[H_HP] + v).min(s[H_MAXHP])
                 } else if kind == 3 {
                     s[H_RAGE] = 15.0
                     emit(mut s, E_RAGE, px, pz, 0.0, 0.0, 0.0)
@@ -738,7 +1263,6 @@ fn update_pickups(mut s: [f32], dt: f32) {
         }
     }
 }
-
 fn waves(mut s: [f32], dt: f32) {
     if s[H_BREAK] > 0.0 {
         s[H_BREAK] -= dt
@@ -747,7 +1271,7 @@ fn waves(mut s: [f32], dt: f32) {
     }
     s[H_SPAWNT] -= dt
     if s[H_TOSPAWN] > 0.0 && s[H_SPAWNT] <= 0.0 {
-        let cap: f32 = (22.0 + s[H_WAVE] * 2.0).min(90.0)
+        let cap: f32 = (22.0 + s[H_WAVE] * 2.0).min(78.0)
         if s[H_ALIVE] < cap {
             let kind: u64 = pick_kind(mut s)
             spawn_one(mut s, kind)
@@ -761,7 +1285,6 @@ fn waves(mut s: [f32], dt: f32) {
     }
     s[H_LEFT] = s[H_TOSPAWN] + s[H_ALIVE]
 }
-
 // ---------------------------------------------------------------- the step
 @export("step")
 pub fn step(mut s: [f32], dt: f32) {
@@ -770,6 +1293,9 @@ pub fn step(mut s: [f32], dt: f32) {
     s[H_T] += d
     s[H_HURT] = (s[H_HURT] - d).max(0.0)
     s[H_COMBOT] = (s[H_COMBOT] - d).max(0.0)
+    // a slow heal once nothing has hit you for a while
+    if s[H_REGEN] > 0.0 { s[H_REGEN] -= d } else if s[H_HP] < s[H_MAXHP] { s[H_HP] = (s[H_HP] + 3.0 * d).min(s[H_MAXHP]) }
+    flow_update(mut s, d)
     move_player(mut s, d)
     shop(mut s)
     weapons(mut s, d)
@@ -778,14 +1304,28 @@ pub fn step(mut s: [f32], dt: f32) {
     update_pickups(mut s, d)
     waves(mut s, d)
 }
-
 // ---------------------------------------------------------------- tests
 fn new_state() -> Vec<f32> {
     let v: Vec<f32> = []
     for i in 0..STATE_LEN { v.push(0.0) }
     v
 }
-
+/// The same props world.js lists, so the tests walk the real map.
+fn load_props(mut s: [f32]) {
+    let px: [f32; 28] = [-14.0, -12.6, -13.4, -15.6, -16.4, -9.0, 9.5, 14.0, 17.6, 18.3, 17.0, 26.0, 27.4, 45.0, 45.9, 45.4, -10.0, 10.6, 30.0, 41.0, 31.0, 44.0, 44.0, 44.0, 27.0, 38.0, 27.0, 38.0]
+    let pz: [f32; 28] = [-7.0, -7.6, -6.0, -7.4, -6.4, 2.4, -3.4, 4.0, -8.0, -7.0, 8.2, -8.4, -8.2, -8.0, -7.2, 8.4, -7.2, 7.2, -6.0, 5.4, 6.6, -3.0, -1.2, 0.6, 9.6, 9.6, -9.6, -9.6]
+    let hx: [f32; 28] = [0.55, 0.44, 0.385, 0.43, 0.43, 1.3, 1.3, 1.3, 0.55, 0.44, 0.43, 0.715, 0.55, 0.43, 0.43, 0.43, 0.95, 0.95, 2.2, 2.2, 2.2, 0.9, 0.9, 0.9, 0.25, 0.25, 0.25, 0.25]
+    let hz: [f32; 28] = [0.55, 0.44, 0.385, -1.0, -1.0, 0.4, 0.4, 0.4, 0.55, 0.44, -1.0, 0.715, 0.55, -1.0, -1.0, -1.0, 2.2, 2.2, 1.1, 1.1, 1.1, 0.8, 0.8, 0.8, -1.0, -1.0, -1.0, -1.0]
+    let rt: [f32; 28] = [0.0, 0.5, 0.2, 0.0, 0.0, 0.2, -0.3, 1.3, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.25, -0.55, 0.0, 0.2, -0.15, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0]
+    for i in 0..28 {
+        let o: u64 = CB + i * CS
+        s[o] = px[i]
+        s[o + 1] = pz[i]
+        s[o + 2] = hx[i]
+        s[o + 3] = hz[i]
+        s[o + 4] = rt[i]
+    }
+}
 test "init is deterministic for the same seed" {
     let a = new_state()
     let b = new_state()
@@ -796,20 +1336,19 @@ test "init is deterministic for the same seed" {
     for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
     assert same
 }
-
 test "first wave spawns zombies and they walk to the player" {
     let s = new_state()
     init(mut s, 3)
+    load_props(mut s)
     for i in 0..600 { step(mut s, 0.016) }
     assert s[H_WAVE] == 1.0
     assert s[H_ALIVE] > 0.0
 }
-
 test "shooting kills zombies and drops coins" {
     let s = new_state()
     init(mut s, 5)
+    load_props(mut s)
     for i in 0..400 { step(mut s, 0.016) }
-    // stand still and fire at whichever zombie is nearest, for a while
     let kills0: f32 = s[H_KILLS]
     for i in 0..3000 {
         let best: f32 = 9999.0
@@ -830,7 +1369,6 @@ test "shooting kills zombies and drops coins" {
     assert s[H_SCORE] > 0.0
     assert s[H_COINS] > 0.0
 }
-
 test "gate opens when the player brings enough coins" {
     let s = new_state()
     init(mut s, 1)
@@ -840,18 +1378,6 @@ test "gate opens when the player brings enough coins" {
     assert s[H_ZONES] == 2.0
     assert s[H_COINS] == 100.0
 }
-
-test "gun bench upgrades the pistol to the smg" {
-    let s = new_state()
-    init(mut s, 1)
-    s[H_COINS] = 500.0
-    s[H_PX] = s[H_UPX]
-    s[H_PZ] = s[H_UPZ]
-    step(mut s, 0.016)
-    assert s[H_LEVEL] == 2.0
-    assert s[H_GUN] == 1.0
-}
-
 test "the player cannot walk through a prop, and slides along it" {
     let s = new_state()
     init(mut s, 1)
@@ -863,7 +1389,6 @@ test "the player cannot walk through a prop, and slides along it" {
     s[H_IN_MX] = 1.0
     for i in 0..200 { step(mut s, 0.016) }
     assert s[H_PX] < -9.0 - 1.0 - 0.4
-    // a circle prop
     let t = new_state()
     init(mut t, 1)
     t[CB] = -9.0
@@ -882,4 +1407,149 @@ test "the player cannot walk through a closed gate" {
     s[H_IN_MX] = 1.0
     for i in 0..300 { step(mut s, 0.016) }
     assert s[H_PX] < -1.9
+}
+/// How far the furthest of the living dead is from the hero.
+fn furthest(s: [f32]) -> f32 {
+    let far: f32 = 0.0
+    for j in 0..ZN {
+        let o: u64 = ZB + j * ZS
+        if s[o] != 0.0 {
+            let dx: f32 = s[o + 2] - s[H_PX]
+            let dz: f32 = s[o + 3] - s[H_PZ]
+            let d: f32 = (dx * dx + dz * dz).sqrt()
+            if d > far { far = d }
+        }
+    }
+    far
+}
+fn quiet_arena(mut s: [f32]) {
+    load_props(mut s)
+    s[H_BREAK] = 9999.0
+    s[H_WAVE] = 1.0
+    s[H_ZONES] = 4.0
+    s[H_HP] = 1000000.0
+    s[H_MAXHP] = 1000000.0
+}
+test "the dead walk round the wrecked car and the barrels instead of sticking to them" {
+    let s = new_state()
+    init(mut s, 9)
+    quiet_arena(mut s)
+    // the hero stands south of the car; the dead start in the pocket between the car and the north wall and behind the barrels
+    s[H_PX] = -10.0
+    s[H_PZ] = 0.0
+    spawn_at(mut s, 0, -10.0, -9.7)
+    spawn_at(mut s, 0, -8.2, -9.7)
+    spawn_at(mut s, 0, -12.5, -9.7)
+    spawn_at(mut s, 0, -15.0, -9.6)
+    spawn_at(mut s, 2, -16.4, -9.0)
+    spawn_at(mut s, 0, -17.5, -5.0)
+    spawn_at(mut s, 1, -6.0, -6.0)
+    for i in 0..1500 { step(mut s, 0.016) }
+    assert furthest(s) < 3.5
+    assert s[H_TELE] < 0.5
+}
+test "the dead walk round the presses and the paper rolls" {
+    let s = new_state()
+    init(mut s, 11)
+    quiet_arena(mut s)
+    s[H_PX] = 30.0
+    s[H_PZ] = 1.0
+    spawn_at(mut s, 0, 30.0, -9.7)
+    spawn_at(mut s, 0, 33.5, -9.0)
+    spawn_at(mut s, 0, 27.0, -4.0)
+    spawn_at(mut s, 2, 41.0, 9.5)
+    spawn_at(mut s, 0, 44.0, 3.0)
+    spawn_at(mut s, 0, 43.0, -3.2)
+    spawn_at(mut s, 0, 36.0, 4.0)
+    for i in 0..1900 { step(mut s, 0.016) }
+    assert furthest(s) < 3.5
+    assert s[H_TELE] < 0.5
+}
+test "the dead do not wiggle at the end of a barrier" {
+    let s = new_state()
+    init(mut s, 13)
+    quiet_arena(mut s)
+    // the hero is due south of the Jersey barrier; one of the dead stands right at its east end, where the route round it goes the opposite way to the straight line
+    s[H_PX] = 9.5
+    s[H_PZ] = 1.0
+    spawn_at(mut s, 0, 11.0, -3.8)
+    spawn_at(mut s, 0, 9.4, -5.0)
+    spawn_at(mut s, 0, 8.0, -5.0)
+    spawn_at(mut s, 0, 10.2, -5.5)
+    spawn_at(mut s, 0, 7.2, -4.6)
+    for i in 0..900 { step(mut s, 0.016) }
+    assert furthest(s) < 3.5
+    assert s[H_TELE] < 0.5
+}
+test "slots, wall guns, perks and Pack-a-Punch" {
+    let s = new_state()
+    init(mut s, 2)
+    s[H_COINS] = 20000.0
+    s[H_ZONES] = 4.0
+    // a wall gun, a perk machine and a Pack-a-Punch machine in a row
+    s[IB] = 2.0
+    s[IB + 1] = 0.0
+    s[IB + 2] = 0.0
+    s[IB + 3] = 1.0
+    s[IB + 4] = 500.0
+    s[IB + IS] = 1.0
+    s[IB + IS + 1] = 6.0
+    s[IB + IS + 2] = 0.0
+    s[IB + IS + 3] = 1.0
+    s[IB + 2 * IS] = 3.0
+    s[IB + 2 * IS + 1] = 12.0
+    s[IB + 2 * IS + 2] = 0.0
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    s[H_IN_USE] = 1.0
+    step(mut s, 0.016)
+    assert s[H_SLOTG + 1] == 1.0
+    assert s[H_GUN] == 1.0
+    assert s[H_COINS] == 19500.0
+    // back to the pistol with 1, then to the smg with 2
+    s[H_IN_USE] = 0.0
+    s[H_IN_SWITCH] = 1.0
+    step(mut s, 0.016)
+    assert s[H_GUN] == 0.0
+    s[H_IN_SWITCH] = 2.0
+    step(mut s, 0.016)
+    assert s[H_GUN] == 1.0
+    // juggernog
+    s[H_PX] = 6.0
+    step(mut s, 0.016)
+    s[H_IN_USE] = 1.0
+    step(mut s, 0.016)
+    assert s[H_PERK + 1] == 1.0
+    assert s[H_MAXHP] == 125.0
+    // pack-a-punch the smg
+    s[H_IN_USE] = 0.0
+    s[H_PX] = 12.0
+    step(mut s, 0.016)
+    s[H_IN_USE] = 1.0
+    step(mut s, 0.016)
+    assert s[H_LEVEL] == 1.0
+    assert s[H_AMMO] == 48.0
+}
+test "a boss wave brings a big boss that charges, slams and calls for help" {
+    let s = new_state()
+    init(mut s, 4)
+    load_props(mut s)
+    s[H_WAVE] = 4.0
+    s[H_BREAK] = 0.05
+    s[H_ZONES] = 4.0
+    s[H_HP] = 1000000.0
+    s[H_MAXHP] = 1000000.0
+    for i in 0..60 { step(mut s, 0.016) }
+    assert s[H_WAVE] == 5.0
+    assert s[H_BOSSMAX] > 250.0
+    let sawattack: bool = false
+    let started: f32 = s[H_ALIVE]
+    for i in 0..1800 {
+        step(mut s, 0.016)
+        if s[H_BSTATE] > 0.5 { sawattack = true }
+        // hurt it past a third so the calls for help happen
+        if i == 900 { s[ZB + s[H_BIDX].to_u64() * ZS + 6] = s[H_BOSSMAX] * 0.3 }
+    }
+    assert sawattack
+    assert s[H_BPHASE] > 1.5
 }

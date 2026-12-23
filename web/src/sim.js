@@ -12,7 +12,7 @@ export async function loadBlood(url) {
     // renders a sound effect into wasm memory, returns a copy as Float32Array
     sfx(id, scratch) { const n = e.sfx(id, scratch.ptr, scratch.len); return new Float32Array(e.memory.buffer, scratch.ptr, n).slice(); },
     // interleaved stereo: left, right, left, right
-    music(scratch) { const n = e.music(scratch.ptr, scratch.len); return new Float32Array(e.memory.buffer, scratch.ptr, n * 2).slice(); },
+    music(scratch, track = 0) { const n = e.music(scratch.ptr, scratch.len, track); return new Float32Array(e.memory.buffer, scratch.ptr, n * 2).slice(); },
     scratch(len) { return { ptr: e.blood_alloc(len * 4, 4), len }; },
   };
 }

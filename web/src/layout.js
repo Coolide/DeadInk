@@ -1,10 +1,18 @@
 // Mirrors the constants at the top of blood/sim.blood. Blood owns the numbers; this file only names the slots.
-export const STATE_LEN = 4096;
+export const STATE_LEN = 12544;
 export const H = { T: 0, PX: 1, PZ: 2, PVX: 3, PVZ: 4, HP: 5, FACE: 6, COINS: 7, SCORE: 8, WAVE: 9, TOSPAWN: 10, ALIVE: 11, ZONES: 12, GUN: 13, TGUN: 14, TLEFT: 15, AMMO: 16, RES: 17,
   CD: 18, RELOAD: 19, RAGE: 20, RNG: 21, SPAWNT: 22, STATE: 23, BREAK: 24, HURT: 25, COMBO: 26, COMBOT: 27, KILLS: 28, LEVEL: 29, EVN: 30, RECOIL: 31, BOSSHP: 32, BOSSMAX: 33, LEFT: 34,
-  IN_MX: 40, IN_MZ: 41, IN_AX: 42, IN_AZ: 43, IN_FIRE: 44, PRICE0: 50, GUNUP0: 53, UPX: 55, UPZ: 56, GATE0: 57 };
-export const ZB = 64, ZN = 140, ZS = 12, BB = 1792, BN = 96, BS = 8, PB = 2560, PN = 64, PS = 8, EB = 3072, EN = 120, ES = 6;
-export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, UPGRADE: 10, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15 };
+  MAXHP: 35, SLOT: 36, REGEN: 37,
+  IN_MX: 40, IN_MZ: 41, IN_AX: 42, IN_AZ: 43, IN_FIRE: 44, IN_USE: 45, IN_SWITCH: 46, IN_RELOAD: 47,
+  PRICE0: 50, GATE0: 57, NEAR: 60, NEARID: 61, NEARPRICE: 62, NEARFLAG: 63,
+  SLOTG: 64, SLOTA: 67, SLOTR: 70, SLOTP: 73, PERK: 76,
+  BSTATE: 80, BTIME: 81, BDX: 82, BDZ: 83, BKIND: 84, BPHASE: 85, BCD: 86, BIDX: 87, BTIER: 88, TELE: 92 };
+export const ZB = 128, ZN = 100, ZS = 16, BB = 1728, BN = 96, BS = 8, PB = 2496, PN = 64, PS = 8, EB = 3008, EN = 160, ES = 6;
+export const CB = 3968, CN = 48, CS = 7;   // props the hero and the dead cannot walk through: x, z, half width, half depth (-1 = circle), turn (the sim adds cos and sin)
+export const IB = 4304, IN = 16, IS = 6;   // things you buy with the use key: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch), x, z, id, price
+export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21 };
 export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun'];
+export const GUN_LABEL = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN'];
+export const PERKS = [{ name: 'FIRE RATE', short: 'F', color: '#ffb020' }, { name: 'JUGGERNOG', short: 'J', color: '#e0302e' }, { name: 'STAMINA UP', short: 'S', color: '#3ab45a' }, { name: 'QUICK RELOAD', short: 'R', color: '#3a86f0' }];
+export const BOSSES = ['THE PRESSMAN', 'THE FOREMAN', 'THE BINDER'];
 export const SFX = { pistol: 0, smg: 1, rifle: 2, shotgun: 3, flame: 4, minigun: 5, hit: 6, kill: 7, coin: 8, pickup: 9, gate: 10, wave: 11, boss: 12, hurt: 13, heart: 14, over: 15, upgrade: 16, empty: 17, reload: 18, rage: 19, groan: 20, splat: 21 };
-export const CB = 3800, CN = 40, CS = 5;   // props the hero and the dead cannot walk through: x, z, half width, half depth (-1 = circle), turn

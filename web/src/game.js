@@ -1,10 +1,10 @@
 // Dead Ink: the browser shell. Blood (wasm) owns the simulation and all sound; this file draws what Blood says and feeds it input.
-import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, drawRadar, makeStars, lerp, clamp } from '../kit/ps2.js';
+import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, drawRadar, makeStars, hex, lerp, clamp } from '../kit/ps2.js';
 import { buildWorld, bloodField, coinField, blobShadows, decal } from './world.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
 import { loadBlood } from './sim.js';
 import { Sound } from './audio.js';
-import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, CB, CN, CS } from './layout.js';
+import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS } from './layout.js';
 
 const $ = (id) => document.getElementById(id), root = $('root'), hud = $('hud');
 const rr = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
@@ -24,7 +24,7 @@ const sound = new Sound(blood);
 stage = new Stage($('c'), { W: 800, H: 450, w: 800, h: 450, pixel: true, bw: 640, samples: 0, comb: 0, grain: 0, bleed: 0, levels: 31, look: { ghost: .05, glow: .26, sat: 1.18, exposure: 1.22 } }); sizeStage(); addEventListener('resize', sizeStage);
 const world = buildWorld(stage), scene = stage.scene, LAMPS = world.LAMPS;
 // Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
-const reinit = (seed) => { blood.init(seed); const f = blood.view(); world.colliders.slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); };
+const reinit = (seed) => { blood.init(seed); const f = blood.view(); world.colliders.slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); world.interactables.slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); };
 reinit(1);
 const bloodDecals = bloodField(stage, 130), shadows = blobShadows(stage, 170), air = new Sprites(3600, scene), coinMesh = coinField(scene, 160).mesh;
 const hero = makeHero(scene); let heroGun = '';
@@ -66,14 +66,9 @@ function makePads(x, z, label, sub, size) { const mk = (c) => decal(stage, padTe
 const fmt = (n) => Math.floor(n).toLocaleString('en');
 const f0 = blood.view();
 for (let k = 0; k < 3; k++) gatePads.push(makePads(padX[k], 0, fmt(f0[H.PRICE0 + k]), 'ZONE ' + (k + 2), 5.6));
-let bench = { level: 0, pads: null, gun: null };
-function setBench(level, f) {
-  if (bench.level === level) return; bench.level = level; if (bench.pads) { scene.remove(bench.pads.r); scene.remove(bench.pads.g); bench.pads = null; } if (bench.gun) { scene.remove(bench.gun); bench.gun = null; }
-  if (level >= 3) { bench.pads = null; return; }
-  bench.pads = makePads(f[H.UPX], f[H.UPZ], fmt(f[H.GUNUP0 + level - 1]), GUN_NAMES[level].toUpperCase(), 4.4);
-  const g = group(scene, f[H.UPX], 1.5, f[H.UPZ]), inner = group(g); const gun = makeGun(GUN_NAMES[level], inner); gun.scale.setScalar(2.1); gun.position.z = -.3; g.userData.inner = inner; bench.gun = g;
-}
 
+const hexRGB = (h, k = 1) => hex(h).map((v) => v * k);
+let perkFlash = 0;
 // ---------------------------------------------------------------- particles
 const NP = 2400, P = { x: new Float32Array(NP), y: new Float32Array(NP), z: new Float32Array(NP), vx: new Float32Array(NP), vy: new Float32Array(NP), vz: new Float32Array(NP), life: new Float32Array(NP), max: new Float32Array(NP),
   size: new Float32Array(NP), r: new Float32Array(NP), g: new Float32Array(NP), b: new Float32Array(NP), grav: new Float32Array(NP), land: new Float32Array(NP), kind: new Uint8Array(NP), add: new Uint8Array(NP), i: 0 };
@@ -97,29 +92,42 @@ function chunks(x, z, dx, dz, n) { for (let i = 0; i < n; i++) emit(0, x, rr(.6,
 // ---------------------------------------------------------------- HUD: the /ps2 game HUD (radar, stars, gold title, round buttons) and /low-poly yellow captions
 const BTN_KEYS = (label) => { const wide = label.length > 1, w = wide ? 150 : 92; return `<svg class="btn${wide ? ' wide' : ''}" viewBox="0 0 ${w} 92"><${wide ? `rect x="3" y="6" width="${w - 6}" height="84" rx="40"` : 'circle cx="46" cy="50" r="43"'} fill="#05040c" opacity=".7"/><${wide ? `rect x="4" y="3" width="${w - 8}" height="80" rx="40"` : 'circle cx="46" cy="46" r="42"'} fill="#23233c" stroke="#8d90b4" stroke-width="4"/><path d="M${wide ? 24 : 14} 34a${wide ? 50 : 34} 30 0 0 1 ${wide ? 100 : 64} 0" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="5" stroke-linecap="round"/><text x="${w / 2}" y="${wide ? 62 : 64}" text-anchor="middle" font-family="Archivo Black" font-size="${wide ? 40 : 52}" fill="#f4f1ff">${label}</text></svg>`; };
 const heart = `<svg width="44" height="40" viewBox="0 0 44 40" style="flex:none;filter:drop-shadow(0 3px 0 #05040c)"><path d="M22 37C8 26 2 19 2 11 2 5 6 2 11 2c4 0 8 2 11 7 3-5 7-7 11-7 5 0 9 3 9 9 0 8-6 15-20 26z" fill="#e8303e" stroke="#05040c" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/><path d="M10 9c2-2 5-2 7 1" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/></svg>`;
+const tallyOf = (n) => { // chalk tally marks: groups of five, the fifth a slash
+  let out = '', x = 0, y = 0; const G = Math.floor(n / 5), rest = n % 5, mark = (i, sl) => i < 4 ? `<rect x="${x + i * 14}" y="${y}" width="6" height="44" rx="2" fill="#f2ece0"/>` : '';
+  const groups = Math.min(G + (rest ? 1 : 0), 10);
+  for (let g = 0; g < groups; g++) { const full = g < G, n4 = full ? 4 : rest; x = (g % 5) * 80; y = Math.floor(g / 5) * 56; for (let i = 0; i < n4; i++) out += `<rect x="${x + i * 14}" y="${y}" width="6" height="44" rx="2" fill="#f4ede0" stroke="#05040c" stroke-width="2"/>`; if (full) out += `<path d="M${x - 6} ${y + 36} L${x + 62} ${y + 6}" stroke="#e8382e" stroke-width="7" stroke-linecap="round"/>`; }
+  return `<svg width="410" height="${Math.ceil(groups / 5) * 56}" viewBox="0 0 410 ${Math.ceil(groups / 5) * 56}" style="overflow:visible">${out}</svg>`;
+};
 hud.innerHTML = `
  <div id="gh" style="inset:0"><div id="rage"></div><div id="vig"></div>
  <div id="ps2">
-  <canvas id="radar" width="330" height="330" style="left:40px;bottom:40px;width:236px;height:236px"></canvas>
+  <canvas id="radar" width="330" height="330" style="left:40px;top:34px;width:236px;height:236px"></canvas>
   <div id="tr" style="right:44px;top:22px;width:480px;display:flex;flex-direction:column;align-items:flex-end;gap:7px">
-   <div class="serif" id="waveN" style="font-size:50px">WAVE 1</div>
-   <div class="cap sm" id="waveLeft" style="margin-top:-3px">11 left</div>
-   <div style="display:flex;align-items:baseline;gap:14px;margin-top:6px"><span class="serif" id="gunName" style="font-size:36px">PISTOL</span><span class="num" id="ammo" style="font-size:48px">12</span><span class="num" id="res" style="font-size:24px;opacity:.8"></span></div>
    <div style="display:flex;align-items:center;gap:10px">${heart}<div id="segs">${'<i></i>'.repeat(10)}</div></div>
    <div class="num green" id="coins" style="font-size:54px;margin-top:2px">$000000</div>
    <div class="num" id="scoreRow" style="font-size:26px">SCORE <span id="score">0</span></div>
    <svg id="stars" width="420" height="84" viewBox="0 0 420 84" style="width:330px;height:66px;margin-top:2px"></svg>
    <div class="serif" id="combo" style="font-size:38px;display:none"></div>
   </div>
-  <div id="bossbar" style="left:50%;top:26px;margin-left:-300px;width:600px;display:none"><div class="serif" style="font-size:30px;text-align:center;margin-bottom:6px;color:#ff6a50">THE PRESSMAN</div><div class="bar"><i id="bossfill" style="width:100%;background:linear-gradient(#ff8a4a,#c02a18 60%,#7a0e1a)"></i></div></div>
-  <div id="keys" class="serif" style="left:0;width:1600px;bottom:30px;text-align:center;font-size:28px">${BTN_KEYS('W')}${BTN_KEYS('A')}${BTN_KEYS('S')}${BTN_KEYS('D')} Move &nbsp;&nbsp; ${BTN_KEYS('MOUSE')} Aim &nbsp;&nbsp; ${BTN_KEYS('CLICK')} Fire &nbsp;&nbsp; ${BTN_KEYS('F')} Auto-fire &nbsp;&nbsp; ${BTN_KEYS('M')} Music</div>
+  <div id="wavebox" style="left:36px;bottom:30px;width:520px">
+   <div id="tally" style="position:absolute;left:4px;bottom:150px;opacity:.95"></div>
+   <div id="waveN" class="num" style="position:absolute;left:0;bottom:6px;font-size:190px;line-height:.9;color:#b3141c;-webkit-text-stroke:5px #f4ede0;paint-order:stroke fill;text-shadow:0 7px 0 #05040c,0 12px 26px rgba(120,0,10,.7)">1</div>
+   <div id="waveLeft" class="cap sm" style="position:absolute;left:8px;bottom:0"></div>
+  </div>
+  <div id="gunbox" style="right:40px;bottom:30px;width:470px;text-align:right">
+   <div id="slots" style="display:flex;gap:10px;justify-content:flex-end;margin-bottom:10px"></div>
+   <div style="display:flex;align-items:baseline;justify-content:flex-end;gap:14px"><span class="serif" id="gunName" style="font-size:38px">PISTOL</span><span class="num" id="ammo" style="font-size:78px">12</span><span class="num" id="res" style="font-size:30px;opacity:.85"></span></div>
+  </div>
+  <div id="perks" style="left:300px;bottom:150px;display:flex;gap:12px"></div>
+  <div id="bossbar" style="left:50%;top:26px;margin-left:-330px;width:660px;display:none"><div class="serif" id="bossname" style="font-size:34px;text-align:center;margin-bottom:6px;color:#ff6a50">THE PRESSMAN</div><div class="bar" style="height:36px"><i id="bossfill" style="width:100%;background:linear-gradient(#ff8a4a,#c02a18 60%,#7a0e1a)"></i></div></div>
+  <div id="keys" class="serif" style="left:290px;width:790px;bottom:24px;text-align:center;font-size:24px;line-height:2.3">${BTN_KEYS('W')}${BTN_KEYS('A')}${BTN_KEYS('S')}${BTN_KEYS('D')} Move &nbsp; ${BTN_KEYS('CLICK')} Fire &nbsp; ${BTN_KEYS('E')} Buy<br>${BTN_KEYS('R')} Reload &nbsp; ${BTN_KEYS('1')}${BTN_KEYS('2')}${BTN_KEYS('3')} Guns &nbsp; ${BTN_KEYS('Q')} Next &nbsp; ${BTN_KEYS('M')} Music</div>
   <div id="banner"></div>
  </div>
- <div id="cap" style="inset:0"><div id="zoneCap" class="cap sm" style="left:48px;bottom:290px"></div><div id="msg" class="cap" style="left:0;width:1600px;bottom:104px;text-align:center"></div><div id="pops" style="inset:0;overflow:hidden"></div></div>
+ <div id="cap" style="inset:0"><div id="zoneCap" class="cap sm" style="right:44px;top:292px;text-align:right"></div><div id="msg" class="cap" style="left:0;width:1600px;bottom:236px;text-align:center"></div><div id="pops" style="inset:0;overflow:hidden"></div></div>
  <svg id="aim" viewBox="0 0 1600 900"><line id="aimline" x1="0" y1="0" x2="0" y2="0" stroke="#000" stroke-opacity=".5" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/><line id="aimline2" x1="0" y1="0" x2="0" y2="0" stroke="#fff21a" stroke-opacity=".85" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/></svg>
  <div id="cross"><svg viewBox="-21 -21 42 42"><circle r="14" fill="none" stroke="#000" stroke-width="5" stroke-opacity=".7"/><circle class="r" r="14" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#000" stroke-width="5" stroke-opacity=".7"/><path class="r" d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#fff" stroke-width="2.4"/><rect x="-2" y="-2" width="4" height="4" fill="#fff21a" stroke="#000" stroke-width="1.5"/></svg></div></div>
  <div id="title" class="screen"></div><div id="over" class="screen"></div><div id="pausescr" class="screen"></div>`;
-const el = Object.fromEntries(['waveN', 'waveLeft', 'bossbar', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'segs', 'stars', 'zoneCap', 'gunName', 'ammo', 'res', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'radar', 'gh'].map((k) => [k, $(k)]));
+const el = Object.fromEntries(['waveN', 'waveLeft', 'tally', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'segs', 'stars', 'zoneCap', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'radar', 'gh'].map((k) => [k, $(k)]));
 const put = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
 const ZNAMES = ['the plaza', 'main street', 'pressworks', 'loading dock'], GNAMES = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN'];
 let hi = +localStorage.getItem('deadink.hi') || 0;
@@ -183,7 +191,7 @@ const TITLE_ART = `<div style="inset:0;background:radial-gradient(ellipse at 50%
  <div class="cap sm" style="left:0;width:1600px;bottom:34px;text-align:center">wasd to move &nbsp;·&nbsp; mouse or touchpad to aim &nbsp;·&nbsp; click or space to fire &nbsp;·&nbsp; f auto-fire &nbsp;·&nbsp; m music &nbsp;·&nbsp; esc pause</div>`;
 el.title.innerHTML = TITLE_ART; bigTitle($('ttl'), 'DEAD INK', { width: 980 });
 // ---------------------------------------------------------------- input
-const keys = {}, mouse = { x: 800, y: 450, down: false, moved: false }; let autoFire = false, mode = 'title';
+const pend = { sw: 0, rl: 0 }, keys = {}, mouse = { x: 800, y: 450, down: false, moved: false }; let autoFire = false, mode = 'title';
 const MK = { KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's', KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd', Space: 'fire' };
 addEventListener('keydown', (e) => {
   if (MK[e.code]) { keys[MK[e.code]] = true; e.preventDefault(); }
@@ -191,9 +199,14 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter') { if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') setPause(true); else if (mode === 'pause') setPause(false); }
   if (e.code === 'KeyF' && mode === 'play') { autoFire = !autoFire; msgLock = performance.now() + 1100; say(autoFire ? 'auto-fire on' : 'auto-fire off'); }
+  if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') pend.sw = +e.code.slice(5);
+  if (e.code === 'KeyQ') pend.sw = 4;
+  if (e.code === 'KeyR') pend.rl = 1;
+  if (e.code === 'KeyE') keys.use = true;
   if (e.code === 'KeyM') { const on = sound.toggleMusic(); if (mode === 'play') { msgLock = performance.now() + 1100; say(on ? 'music on' : 'music off'); } }
 });
-addEventListener('keyup', (e) => { if (MK[e.code]) keys[MK[e.code]] = false; });
+addEventListener('keyup', (e) => { if (MK[e.code]) keys[MK[e.code]] = false; if (e.code === 'KeyE') keys.use = false; });
+addEventListener('wheel', (e) => { if (mode === 'play') pend.sw = e.deltaY > 0 ? 4 : 5; }, { passive: true });
 const toRoot = (e) => { const r = root.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * 1600; mouse.y = (e.clientY - r.top) / r.height * 900; mouse.moved = true; el.cross.style.left = mouse.x + 'px'; el.cross.style.top = mouse.y + 'px'; };
 addEventListener('pointermove', toRoot);
 addEventListener('pointerdown', (e) => { toRoot(e); if (e.button === 0) { mouse.down = true; if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); } });
@@ -264,7 +277,12 @@ function handleEvents(f) {
     else if (t === EV.WAVE) { const w = a | 0; banner(w % 10 === 0 ? 'Boss wave ' + w : 'Wave ' + w, fmt(b) + ' of the dead', w % 10 === 0 ? 'red' : 'gold'); sound.play('wave'); }
     else if (t === EV.BOSS) { sound.play('boss'); shake += .8; bossOn = true; }
     else if (t === EV.OVER) { sound.play('over'); gameOverPending = a; }
-    else if (t === EV.UPGRADE) { const lv = a | 0; banner(GNAMES[lv - 1] + ' level ' + lv, 'bought for ' + fmt(b) + ' coins'); sound.play('upgrade'); boomT = .4; boomX = px; boomZ = pz; boomCol = [1.4, 1.3, .5]; for (let k = 0; k < 30; k++) emit(1, px + rr(-.6, .6), rr(.3, 1.5), pz + rr(-.6, .6), rr(-1.5, 1.5), rr(2, 6), rr(-1.5, 1.5), rr(.6, 1.1), rr(.14, .3), 1, .85, .4, 1, 6); }
+    else if (t === EV.PERK) { const id = a | 0, lv = b | 0; banner(PERKS[id].name + ' ' + ['', 'I', 'II', 'III', 'IV'][lv], 'bought for ' + fmt(c) + ' coins'); sound.play('upgrade'); boomT = .5; boomX = px; boomZ = pz; boomCol = hexRGB(PERKS[id].color, 1.6); burst(px, pz, hexRGB(PERKS[id].color, 1)); perkFlash = 1; }
+    else if (t === EV.WALL) { const g = a | 0; banner(GUN_LABEL[g], c ? 'ammo refilled' : 'bought for ' + fmt(b) + ' coins'); sound.play(c ? 'reload' : 'pickup'); boomT = .3; boomX = px; boomZ = pz; boomCol = [1.4, 1.3, .6]; }
+    else if (t === EV.PAP) { const lv = a | 0; banner('PACK-A-PUNCHED', GUN_LABEL[c | 0] + ' ' + ['', 'I', 'II'][lv] + ' · ' + fmt(b) + ' coins'); sound.play('upgrade'); sound.play('rage', { gain: .6 }); shake += .7; boomT = .8; boomX = px; boomZ = pz; boomCol = [1.2, .6, 2]; burst(px, pz, [.7, .4, 1]); burst(px, pz, [1, .8, .3]); }
+    else if (t === EV.SWITCH) { sound.play('reload', { gain: .5, rate: 1.25 }); }
+    else if (t === EV.DENY) { sound.play('empty'); msgLock = performance.now() + 900; say('not enough coins'); }
+    else if (t === EV.BOSSATK) { bossAttack(a | 0, x, z, b, c); }
     else if (t === EV.EMPTY) sound.play('empty'); else if (t === EV.RELOAD) sound.play('reload');
     else if (t === EV.RAGE) { sound.play('rage'); banner('Rage', 'double damage, double speed', 'red'); }
     else if (t === EV.CLEAR) { pop('WAVE CLEAR', px, 3.2, pz, '#9fe8ff', 34); }
@@ -272,6 +290,28 @@ function handleEvents(f) {
   }
 }
 let gameOverPending = -1;
+function burst(x, z, c) { for (let k = 0; k < 34; k++) emit(1, x + rr(-.4, .4), rr(.3, 1.8), z + rr(-.4, .4), rr(-3.4, 3.4), rr(2, 7), rr(-3.4, 3.4), rr(.6, 1.1), rr(.16, .34), c[0], c[1], c[2], 1, 8); }
+// boss attacks: a ring that warns, a shock wave, a line before a charge, a purple glow before it calls for help
+const bossFx = [];
+function bossAttack(code, x, z, b, c) {
+  if (code === 1) { bossFx.push({ k: 'warn', x, z, t: 0, d: b || .9, r: 7 }); sound.play('rage', { gain: .55, rate: .7 }); }
+  else if (code === 2) { bossFx.push({ k: 'shock', x, z, t: 0, d: .55, r: b || 7 }); shake += 1.3; boomT = .45; boomX = x; boomZ = z; boomCol = [1.7, 1, .5]; sound.play('gate', { gain: .8, rate: 1.3 }); sound.play('boss', { gain: .6, rate: 1.5 }); for (let k = 0; k < 40; k++) { const a = rr(0, TAU), v = rr(3, 9); emit(0, x + Math.sin(a), rr(.1, .8), z + Math.cos(a), Math.sin(a) * v, rr(.5, 2), Math.cos(a) * v, rr(.5, 1), rr(.8, 1.5), .55, .5, .5, 0, -1); } }
+  else if (code === 3) { bossFx.push({ k: 'aim', x, z, t: 0, d: b || .8 }); sound.play('rage', { gain: .6, rate: .85 }); }
+  else if (code === 6) { bossFx.push({ k: 'dash', x, z, t: 0, d: 1.3, dx: b, dz: c }); sound.play('boss', { gain: .7, rate: 1.2 }); shake += .5; }
+  else if (code === 4) { bossFx.push({ k: 'summon', x, z, t: 0, d: 1 }); sound.play('wave', { gain: .5, rate: .6 }); }
+  else if (code === 5) { burst(x, z, [.7, .3, 1]); for (let k = 0; k < 6; k++) { const a = k * 1.05; burst(x + Math.sin(a) * 4, z + Math.cos(a) * 4, [.6, .25, .9]); } sound.play('boss', { gain: .5, rate: .9 }); shake += .6; }
+}
+function drawBossFx(f, dt) {
+  for (let i = bossFx.length - 1; i >= 0; i--) {
+    const q = bossFx[i]; q.t += dt; const u = q.t / q.d; if (u >= 1) { bossFx.splice(i, 1); continue; }
+    const bo = f[H.BIDX] | 0, bz = ZB + bo * ZS, bx = f[bz + 2], bzz = f[bz + 3]; const cx = f[bz] ? bx : q.x, cz = f[bz] ? bzz : q.z;
+    if (q.k === 'warn') { for (let k = 0; k < 28; k++) { const a = k / 28 * TAU; air.put(1, cx + Math.sin(a) * q.r * (.4 + .6 * u), .15, cz + Math.cos(a) * q.r * (.4 + .6 * u), .55, 1, .22 + .3 * u, .1, .35 + .5 * u, { add: 1 }); } air.put(1, cx, .2, cz, 4 + 3 * u, 1, .2, .1, .25 * u, { add: 1 }); }
+    else if (q.k === 'shock') { const r = q.r * Math.min(1, u * 1.6); for (let k = 0; k < 40; k++) { const a = k / 40 * TAU; air.put(1, q.x + Math.sin(a) * r, .3, q.z + Math.cos(a) * r, 1.1 * (1 - u * .5), 1, .7, .35, .9 * (1 - u), { add: 1 }); } }
+    else if (q.k === 'aim') { const dx = f[H.PX] - cx, dz = f[H.PZ] - cz, d = Math.hypot(dx, dz) || 1; for (let k = 1; k < 18; k++) air.put(1, cx + dx / d * k * 1.1, .15, cz + dz / d * k * 1.1, .4, 1, .3, .15, .5 * u + .15, { add: 1 }); }
+    else if (q.k === 'dash') { if (Math.random() < .8) emit(0, cx, rr(.3, 1.2), cz, -q.dx * rr(1, 4) + rr(-1, 1), rr(.3, 1.5), -q.dz * rr(1, 4) + rr(-1, 1), rr(.4, .8), rr(.8, 1.6), .55, .5, .5, 0, -1); air.put(1, cx, 1.5, cz, 3, 1, .5, .2, .35, { add: 1 }); }
+    else if (q.k === 'summon') { for (let k = 0; k < 10; k++) air.put(1, cx + Math.sin(k + q.t * 6) * 2 * (1 - u), .4 + k * .5 * u, cz + Math.cos(k + q.t * 6) * 2 * (1 - u), .6, .65, .3, 1, .6, { add: 1 }); air.put(1, cx, 2.5, cz, 3 + 2 * u, .6, .25, 1, .4, { add: 1 }); }
+  }
+}
 
 // ---------------------------------------------------------------- per-frame visuals
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
@@ -292,9 +332,9 @@ function updateZombies(f, dt) {
       const kind = KINDS[f[o + 1] | 0];
       if (!z || z.kind !== kind) { if (z) freeZ(z); z = slotZ[i] = takeZ(kind); bornZ[i] = clockT; yawZ[i] = f[o + 11]; }
       yawZ[i] += angDiff(yawZ[i], f[o + 11]) * Math.min(1, dt * 10);
-      const born = smooth01((clockT - bornZ[i]) / .4), fl = f[o + 7], sc = (.4 + .6 * born) * (1 + fl * 1.1);
+      const born = smooth01((clockT - bornZ[i]) / .4), fl = f[o + 7], isBoss = kind === 'pressman', bs = isBoss ? [1.6, 1.5, 1.75][f[H.BKIND] | 0] * (1 + .04 * Math.min(5, f[H.BTIER] | 0)) : 1, bst = isBoss ? f[H.BSTATE] : 0, wind = bst === 1 || bst === 2 || bst === 5 ? 1 + .07 * Math.sin(clockT * 34) : 1, sc = (.4 + .6 * born) * (1 + fl * 1.1) * bs * wind;
       z.g.position.set(f[o + 2], -(1 - born) * .6, f[o + 3]); z.g.rotation.y = yawZ[i]; z.g.scale.set(sc * (1 - fl * .8), sc, sc * (1 - fl * .8)); poseZombie(z, f[o + 8] / (kind === 'runner' ? 7.4 : 3.6), i);
-      shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : kind === 'pressman' ? 1.7 : .72);
+      shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : kind === 'pressman' ? 1.7 * bs * 1.3 : .72);
     } else if (z) {
       const x = z.g.position.x, zz = z.g.position.z, kind = KINDS.indexOf(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
       // knock direction: the kill event for this body, found by position
@@ -323,16 +363,16 @@ function updatePickups(f, dt) {
   coinMesh.count = nc; coinMesh.instanceMatrix.needsUpdate = true;
 }
 function drawBullets(f) {
+  const pt = f[H.TLEFT] > 0 ? 0 : f[H.LEVEL] | 0, tc = pt === 2 ? [.55, .9, 1] : pt === 1 ? [.8, .5, 1] : [1, .9, .55], tg = pt === 2 ? [.4, .8, 1] : pt === 1 ? [.7, .35, 1] : [1, .75, .35];
   for (let i = 0; i < BN; i++) { const o = BB + i * BS; if (!f[o]) continue; const x = f[o + 1], z = f[o + 2], vx = f[o + 3], vz = f[o + 4];
     if (f[o + 7] >= 50) { const age = 1 - f[o + 5] / .42; air.put(0, x, 1.1, z, .35 + age * 1.3, 1, .5 + .35 * (1 - age), .12, .75 * (1 - age * .8), { add: 1 }); air.put(1, x, 1.1, z, .8, 1, .6, .15, .25, { add: 1 }); }
-    else { air.put(2, x, 1.25, z, .07, 1, .9, .55, .95, { add: 1, vel: [vx * .05, 0, vz * .05] }); air.put(1, x, 1.25, z, .24, 1, .75, .35, .8, { add: 1 }); } }
+    else { air.put(2, x, 1.25, z, .07 + pt * .02, tc[0], tc[1], tc[2], .95, { add: 1, vel: [vx * .05, 0, vz * .05] }); air.put(1, x, 1.25, z, .24 + pt * .08, tg[0], tg[1], tg[2], .8, { add: 1 }); } }
 }
 function updateGates(f, dt) {
   const zones = f[H.ZONES], target = [zones >= 2 ? 1 : 0, zones >= 3 ? 1 : 0, zones >= 4 ? 1 : 0];
   for (const k of [0, 2]) { blockOpen[k] += (target[k] - blockOpen[k]) * Math.min(1, dt * 2.2); const b = blocks[k]; b.position.y = -blockOpen[k] * 2.6; b.visible = blockOpen[k] < .98; if (target[k] && blockOpen[k] < .9 && Math.random() < .5) emit(0, gateX[k] + rr(-.6, .6), rr(.1, 1), rr(-10, 10), rr(-1, 1), rr(.3, 1.2), rr(-1, 1), rr(.6, 1), rr(.8, 1.4), .5, .48, .5, 0, -.5); }
   shutOpen += (target[1] - shutOpen) * Math.min(1, dt * 2.4); world.shut.position.y = shutOpen * 4.1; world.shut.visible = shutOpen < .97;
   for (let k = 0; k < 3; k++) { const open = zones > k + 1, afford = f[H.COINS] >= f[H.PRICE0 + k], pulse = 1 + Math.sin(clockT * 4) * .04; gatePads[k].set(zones !== k + 1, afford); gatePads[k].r.scale.set(pulse, 1, pulse); gatePads[k].g.scale.set(pulse, 1, pulse); }
-  const lv = f[H.LEVEL] | 0; setBench(lv, f); if (bench.pads) { const afford = f[H.COINS] >= f[H.GUNUP0 + lv - 1], pulse = 1 + Math.sin(clockT * 4) * .05; bench.pads.set(false, afford); bench.pads.r.scale.set(pulse, 1, pulse); bench.pads.g.scale.set(pulse, 1, pulse); bench.gun.userData.inner.rotation.y = clockT * 1.4; bench.gun.position.y = 1.5 + Math.sin(clockT * 2.2) * .12; air.put(1, f[H.UPX], 1.5, f[H.UPZ], 2.2, afford ? .4 : 1, afford ? 1 : .7, afford ? .5 : .3, .45, { add: 1 }); }
   if (zones < 4) for (let z = -9; z <= 9; z += 6) if (zones <= 3 && (zones === 1 || zones === 3)) air.put(1, gateX[zones - 1], 3.5, z, 1.1, 1, .15, .15, .5 + .35 * Math.sin(clockT * 5 + z), { add: 1 });
 }
 function updateHero(f, dt) {
@@ -340,25 +380,36 @@ function updateHero(f, dt) {
   const moving = Math.hypot(f[H.PVX], f[H.PVZ]) > .8; (moving ? poseRun : poseShoot)(hero, clockT * 2.4, 0);
   hero.torso.rotation.x += f[H.RECOIL] * .12; hero.g.position.set(f[H.PX], 0, f[H.PZ]); hero.g.rotation.y = f[H.FACE]; hero.g.visible = !(f[H.HURT] > 0 && Math.floor(clockT * 22) % 2 === 0); shadows.add(f[H.PX], f[H.PZ], .85);
 }
-let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1;
-const segEls = [...el.segs.children];
+let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1, lastWaveShown = -1, lastSlots = '', lastPerks = '';
+const segEls = [...el.segs.children], ROMAN = ['', 'I', 'II', 'III', 'IV'];
 function updateHud(f, dt) {
-  const wv = f[H.WAVE] | 0; put(el.waveN, 'WAVE ' + wv); put(el.waveLeft, f[H.BREAK] > 0 ? 'get ready' : (f[H.LEFT] | 0) + ' left');
+  const wv = f[H.WAVE] | 0;
+  if (wv !== lastWaveShown) { lastWaveShown = wv; put(el.waveN, wv); el.tally.innerHTML = tallyOf(wv); el.waveN.classList.remove('wavepulse'); void el.waveN.offsetWidth; el.waveN.classList.add('wavepulse'); }
+  put(el.waveLeft, f[H.BREAK] > 0 ? 'next wave in ' + Math.ceil(f[H.BREAK]) : (f[H.LEFT] | 0) + ' left');
   const heat = clamp(Math.ceil(wv / 2), 1, 5); if (heat !== starsLit) { if (heat > starsLit && starsLit) { const g = STARS[heat - 1].g; g.classList.remove('star-pop'); void g.getBoundingClientRect(); g.classList.add('star-pop'); } starsLit = heat; STARS.forEach((q, i) => { q.s.style.opacity = i < heat ? 1 : 0; }); }
   put(el.coins, '$' + String(Math.floor(f[H.COINS])).padStart(6, '0'));
   if (!popLive.length || shownScore > f[H.SCORE]) shownScore = f[H.SCORE]; put(el.score, fmt(shownScore));
-  const hp = Math.ceil(clamp(f[H.HP], 0, 100) / 10); if (hp !== lastHp) { lastHp = hp; segEls.forEach((q, i) => q.classList.toggle('off', i >= hp)); }
+  const hp = Math.ceil(clamp(f[H.HP] / Math.max(1, f[H.MAXHP]), 0, 1) * 10); if (hp !== lastHp) { lastHp = hp; segEls.forEach((q, i) => q.classList.toggle('off', i >= hp)); }
   const cb = f[H.COMBO], ct = cb > 1 && f[H.COMBOT] > 0 ? 'COMBO x' + cb : ''; if (el.combo._t !== ct) { if (ct && cb > lastCombo) { el.combo.classList.remove('bump'); void el.combo.offsetWidth; el.combo.classList.add('bump'); } el.combo._t = ct; el.combo.textContent = ct; el.combo.style.display = ct ? 'block' : 'none'; } lastCombo = cb;
   const z = clamp(((f[H.PX] > gateX[2] ? 3 : f[H.PX] > gateX[1] + .8 ? 2 : f[H.PX] > gateX[0] ? 1 : 0)), 0, 3); put(el.zoneCap, 'zone ' + (z + 1) + ' of 4 · ' + ZNAMES[z]);
-  const timed = f[H.TLEFT] > 0, g = timed ? f[H.TGUN] | 0 : f[H.GUN] | 0; put(el.gunName, GNAMES[g] + (timed ? '' : ' ' + (f[H.LEVEL] | 0)));
+  // guns: three slots, the one in your hands lit
+  const timed = f[H.TLEFT] > 0, cur = f[H.SLOT] | 0, g = timed ? f[H.TGUN] | 0 : f[H.GUN] | 0, pap = timed ? 0 : f[H.LEVEL] | 0;
+  const sig = [0, 1, 2].map((i) => (f[H.SLOTG + i] | 0) + ':' + (i === cur ? pap : f[H.SLOTP + i] | 0)).join(',') + '|' + cur + '|' + timed; if (sig !== lastSlots) { lastSlots = sig; el.slots.innerHTML = [0, 1, 2].map((i) => { const gi = f[H.SLOTG + i] | 0, has = f[H.SLOTG + i] >= 0, p = i === cur ? pap : f[H.SLOTP + i] | 0; return `<div class="slot ${i === cur && !timed ? 'cur' : ''} ${has ? '' : 'empty'}"><b>${i + 1}</b>${has ? GUN_LABEL[gi] : 'EMPTY'}${p ? `<span class="pap">${'★'.repeat(p)}</span>` : ''}</div>`; }).join(''); }
+  put(el.gunName, GNAMES[g] + (pap ? ' ' + ROMAN[pap] : '') + (pap ? ' PAP' : ''));
   if (g !== lastGunId) { lastGunId = g; ammoMax = 1; }
   if (timed) { put(el.ammo, '∞'); put(el.res, Math.ceil(f[H.TLEFT]) + 's'); }
   else { const rl = f[H.RELOAD] > 0, am = Math.floor(f[H.AMMO]); ammoMax = Math.max(ammoMax, am); put(el.ammo, rl ? '...' : am); put(el.res, '/ ' + (f[H.RES] > 9000 ? '∞' : Math.floor(f[H.RES]))); }
-  const bossHp = f[H.BOSSHP]; el.bossbar.style.display = bossHp > 0 ? 'block' : 'none'; el.bossfill.style.width = clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100) + '%';
-  el.vig.style.opacity = Math.max(hurtFx * 1.4, f[H.HP] < 30 ? .35 + .25 * Math.sin(clockT * 7) : 0); el.rage.style.opacity = f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0;
-  const lv = f[H.LEVEL] | 0; const px = f[H.PX], pz = f[H.PZ], zn = f[H.ZONES] | 0; let msg = '';
-  if (zn < 4) { const gx = gateX[zn - 1], pr = f[H.PRICE0 + zn - 1]; if (Math.abs(px - gx) < 9) msg = f[H.COINS] >= pr ? 'walk into the gate' : 'zone ' + (zn + 1) + ' gate costs ' + fmt(pr) + ' coins'; }
-  if (lv < 3 && Math.hypot(px - f[H.UPX], pz - f[H.UPZ]) < 7 && !msg) msg = GNAMES[lv].toLowerCase() + ' upgrade costs ' + fmt(f[H.GUNUP0 + lv - 1]) + ' coins';
+  // perks you own, with their level
+  const psig = [0, 1, 2, 3].map((i) => f[H.PERK + i] | 0).join(''); if (psig !== lastPerks) { const grew = lastPerks && psig !== lastPerks; lastPerks = psig; el.perks.innerHTML = [0, 1, 2, 3].map((i) => (f[H.PERK + i] | 0) ? `<div class="perk ${grew ? 'new' : ''}" style="background:linear-gradient(${PERKS[i].color},${PERKS[i].color}99)">${PERKS[i].short}<i>${ROMAN[f[H.PERK + i] | 0]}</i></div>` : '').join(''); }
+  const bossHp = f[H.BOSSHP]; el.bossbar.style.display = bossHp > 0 ? 'block' : 'none'; el.bossfill.style.width = clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100) + '%'; put(el.bossname, BOSSES[f[H.BKIND] | 0] + ((f[H.BTIER] | 0) > 3 ? ' · TIER ' + (f[H.BTIER] | 0) : ''));
+  el.vig.style.opacity = Math.max(hurtFx * 1.4, f[H.HP] < f[H.MAXHP] * .3 ? .35 + .25 * Math.sin(clockT * 7) : 0); el.rage.style.opacity = f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0;
+  // what the use key would do here, then the gates
+  const px = f[H.PX], zn = f[H.ZONES] | 0, near = f[H.NEAR] | 0; let msg = '';
+  if (near) {
+    const id = f[H.NEARID] | 0, price = f[H.NEARPRICE], fl = f[H.NEARFLAG] | 0, afford = fl & 1, ammo = fl & 2, maxed = fl & 4;
+    const name = near === 1 ? PERKS[id].name + ' ' + ROMAN[Math.min(4, (f[H.PERK + id] | 0) + 1)] : near === 2 ? GUN_LABEL[id] + (ammo ? ' AMMO' : '') : 'PACK-A-PUNCH ' + GUN_LABEL[f[H.GUN] | 0];
+    msg = maxed ? name.toLowerCase().replace(/ i+v?$| iv$/, '') + ' is maxed out' : `press e · ${name.toLowerCase()} · ${fmt(price)} coins${afford ? '' : '  (not enough)'}`;
+  } else if (zn < 4) { const gx = gateX[zn - 1], pr = f[H.PRICE0 + zn - 1]; if (Math.abs(px - gx) < 9) msg = f[H.COINS] >= pr ? 'walk into the gate' : 'zone ' + (zn + 1) + ' gate costs ' + fmt(pr) + ' coins'; }
   if (performance.now() > msgLock) say(msg);
 }
 // radar: the /ps2 round map, the arena as the road, red blips for the dead, cyan for pickups, yellow dots along the shut gates
@@ -368,7 +419,7 @@ function updateRadar(f) {
   for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) bl.push({ x: f[o + 2], z: f[o + 3], c: f[o + 1] === 3 ? '#ff9a2a' : '#ff3a4a', r: f[o + 1] === 3 ? 16 : f[o + 1] === 2 ? 11 : 8 }); }
   for (let i = 0; i < PN; i++) { const o = PB + i * PS; if (f[o] && f[o + 1] > 0) bl.push({ x: f[o + 2], z: f[o + 3], c: '#9fe8ff', r: 7 }); }
   const zn = f[H.ZONES] | 0; for (let k = Math.max(0, zn - 1); k < 3; k++) for (let z = -9; z <= 9; z += 3) bl.push({ x: gateX[k], z, c: '#ffd23a', r: 5 });
-  if ((f[H.LEVEL] | 0) < 3) bl.push({ x: f[H.UPX], z: f[H.UPZ], c: '#ffd23a', r: 10 });
+  for (const q of world.shop) bl.push({ x: q.mx, z: q.mz, c: q.kind === 3 ? '#b07aff' : q.kind === 1 ? '#ffd23a' : '#ffffff', r: 9 });
   drawRadar(el.radar, { me: { x: f[H.PX], z: f[H.PZ], yaw: Math.PI }, metres: 26, roads: [[-19.3, 0, 48.4, 0, 20.4]], blips: bl });
 }
 // ---------------------------------------------------------------- the frame
@@ -388,7 +439,8 @@ function frame(ts) {
   if (mode === 'play' || attract) {
     let mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), mz = (keys.s ? 1 : 0) - (keys.w ? 1 : 0); f[H.IN_MX] = attract ? 0 : mx; f[H.IN_MZ] = attract ? 0 : mz;
     ray.setFromCamera(new THREE.Vector2(mouse.x / 800 - 1, 1 - mouse.y / 450), stage.cam); const hit = ray.ray.intersectPlane(aimPlane, _hit);
-    if (attract) { const nz = nearestZombie(f); if (nz) { f[H.IN_AX] = nz[0]; f[H.IN_AZ] = nz[1]; } f[H.IN_FIRE] = nz ? 1 : 0; f[H.HP] = 100; }
+    if (!attract) { f[H.IN_USE] = keys.use ? 1 : 0; if (pend.sw) { f[H.IN_SWITCH] = pend.sw; pend.sw = 0; } if (pend.rl) { f[H.IN_RELOAD] = 1; pend.rl = 0; } }
+    if (attract) { const nz = nearestZombie(f); if (nz) { f[H.IN_AX] = nz[0]; f[H.IN_AZ] = nz[1]; } f[H.IN_FIRE] = nz ? 1 : 0; f[H.HP] = f[H.MAXHP]; }
     else { if (hit && mouse.moved) { f[H.IN_AX] = hit.x; f[H.IN_AZ] = hit.z; } else { f[H.IN_AX] = f[H.PX] + 5; f[H.IN_AZ] = f[H.PZ]; } f[H.IN_FIRE] = (mouse.down || keys.fire || autoFire) ? 1 : 0; }
   }
   // simulate (fixed 60 Hz). A short freeze on kills gives them weight.
@@ -404,12 +456,12 @@ function frame(ts) {
   if (coinChainT > 0) { coinChainT -= dt; if (coinChainT <= 0) coinChain = 0; } coinPopT -= dt; if (coinAcc > 0 && coinPopT <= 0) { pop('+' + fmt(coinAcc), f[H.PX], 2.7, f[H.PZ] + .4, '#ffd23a', 24); coinAcc = 0; coinPopT = .3; }
   if (f[H.HP] < 30 && f[H.STATE] === 1 && mode === 'play' && clockT - lastHeart > .95) { lastHeart = clockT; sound.play('heart', { jitter: .01 }); }
   if (f[H.RAGE] > 0 !== rageOn) rageOn = f[H.RAGE] > 0;
-  if (mode === 'play') { hint += dt; if (hint > 14) el.keys.style.display = 'none'; sound.music(true, 1 + Math.min(f[H.WAVE] - 1, 16) * .006); }
+  if (mode === 'play') { hint += dt; if (hint > 14) el.keys.style.display = 'none'; sound.music(true, 1 + Math.min(f[H.WAVE] - 1, 16) * .004, f[H.BOSSHP] > 0, dt); }
   // visuals
   shadows.reset(); updateHero(f, dt); updateZombies(f, dt); updateCorpses(dt); updatePickups(f, dt); updateGates(f, dt); updateParticles(dt); updateHud(f, dt); updateRadar(f);
   // camera: follow, lead toward the aim a little
   const aimLead = mode === 'play' ? 1.6 : 0, lx = f[H.IN_AX] - f[H.PX], lz = f[H.IN_AZ] - f[H.PZ], ll = Math.hypot(lx, lz) || 1, k = Math.min(1, dt * 4.5);
-  const tx = clamp(f[H.PX] + lx / ll * aimLead + 3.2, -13, 44), tz = clamp(f[H.PZ] + lz / ll * aimLead * .6, -3.2, 3.2); camX += (tx - camX) * k; camZ += (tz - camZ) * k;
+  const tx = clamp(f[H.PX] + lx / ll * aimLead + 3.2, -13, 44), tz = clamp(f[H.PZ] + lz / ll * aimLead * .6, -5.2, 5.2); camX += (tx - camX) * k; camZ += (tz - camZ) * k;
   const sh = shake * shake * .25, jx = (Math.random() - .5) * sh, jz = (Math.random() - .5) * sh; fovK += ((f[H.BOSSHP] > 0 ? 3 : 0) - fovK) * dt;
   CAM.pos.set(camX + jx, 20.5 + fovK * .5, camZ + 13.4 + jz); CAM.look.set(camX + jx, 0, camZ - .8 + jz); CAM.fov = 42 + fovK; focus = { x: camX, z: camZ };
   const fx = Math.sin(f[H.FACE]), fz = Math.cos(f[H.FACE]), tipX = f[H.PX] + fx * 1.55, tipZ = f[H.PZ] + fz * 1.55, m = muzzleT / .07;
@@ -421,6 +473,19 @@ function frame(ts) {
     if (muzzleT > 0 && f[H.STATE] === 1) { const a = muzzleT / .07, s = gun === 3 ? 2.2 : gun === 4 ? 1.8 : gun === 2 ? 1.4 : 1.1; air.put(1, tipX, 1.38, tipZ, s * a + .3, 1, .72, .3, 1, { add: 1 }); air.put(1, tipX, 1.38, tipZ, s * .45 * a + .1, 1, .97, .82, 1, { add: 1 }); air.put(2, tipX + fx * .5, 1.38, tipZ + fz * .5, .12 * s, 1, .85, .45, a, { add: 1, vel: [fx * .5, 0, fz * .5] }); }
     for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o] && f[o + 1] !== 2 && f[o + 1] !== 3) { const y = 1.85, yw = yawZ[i]; for (const s of [-1, 1]) air.put(1, f[o + 2] + Math.cos(yw) * s * .13 + Math.sin(yw) * .22, y, f[o + 3] - Math.sin(yw) * s * .13 + Math.cos(yw) * .22, .2, 1, .12, .1, .8, { add: 1 }); } }   // red eyes
     air.put(1, f[H.PX], .05, f[H.PZ], 1.4, .6, .9, 1, .0, { add: 1 });
+    // a health bar over every zombie that has been hurt, and always over the big ones
+    for (let i = 0; i < ZN; i++) {
+      const o = ZB + i * ZS; if (!f[o]) continue; const hp = f[o + 6], mx = f[o + 12], k = f[o + 1] | 0; if (mx <= 0 || (hp >= mx - .001 && k < 2) || k === 3) continue;
+      const fr = clamp(hp / mx, 0, 1), w = k === 2 ? 1.7 : 1.0, h = k === 2 ? .16 : .11, y = [2.5, 2.25, 3.3][k], x = f[o + 2], zz = f[o + 3] + .05;
+      air.put(3, x, y, zz, w * 2 + .16, 0, 0, 0, .85, { sy: h * 2 + .09 });
+      air.put(3, x, y, zz + .02, w * 2, .16, .05, .06, 1, { sy: h * 2 });
+      if (fr > .01) air.put(3, x - w / 2 * (1 - fr), y, zz + .04, w * 2 * fr, 1, .2 + .62 * fr * fr, .16 + .2 * fr, 1, { sy: h * 2 });
+    }
+    // the boss has its own wide bar; it floats over it
+    if (f[H.BOSSHP] > 0) { const bo = ZB + (f[H.BIDX] | 0) * ZS; if (f[bo]) { const fr = clamp(f[bo + 6] / Math.max(1, f[bo + 12]), 0, 1), bx = f[bo + 2], bz = f[bo + 3] + .05, y = 6.4, w = 4.6, enr = fr < .33; air.put(3, bx, y, bz, w * 2 + .24, 0, 0, 0, .9, { sy: .64 }); air.put(3, bx, y, bz + .02, w * 2, .2, .03, .05, 1, { sy: .5 }); if (fr > .01) air.put(3, bx - w / 2 * (1 - fr), y, bz + .04, w * 2 * fr, 1, enr ? .15 : .35, .1, 1, { sy: .5 }); } }
+    // the shops glow so you can find them
+    for (const q of world.shop) { const c = hexRGB(q.color, 1), p = .75 + .25 * Math.sin(clockT * 3 + q.x); air.put(1, q.mx, q.y, q.mz, (q.kind === 3 ? 3.4 : 2.4) * p, c[0], c[1], c[2], .5, { add: 1 }); air.put(1, q.x, .08, q.z, 1.3, c[0], c[1], c[2], .3 * p, { add: 1 }); }
+    drawBossFx(f, dt);
   };
   // render
   const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;

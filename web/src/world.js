@@ -1,6 +1,7 @@
 // The Dead Ink arena: a wet night plaza (zone 1), a printworks yard (zone 2) behind a shutter gate. All in the ps2 kit.
 import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, group, mood, nightSky,
   streetLamp, neon, building, wallTex, shopTex, wetMat, car, BAKED_PLAIN, HIDE } from '../kit/ps2.js';
+import { makeGun } from './actors.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -126,7 +127,39 @@ export function buildWorld(stage) {
   for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { const m = new Build().ink('#ffffff').at(0, .55, 0, Math.PI / 2, 0, 0).tube(.9, .9, 1.6, 16).mesh(mat({ map: rollT }), props, { crease: 40 }); m.position.set(x, 0, z); m.rotation.y = .5; col(x, z, .9, .8, .5); }
   for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
 
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, assets: { crateT, asphalt, concrete }, ZONE };
+  // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.
+  const interactables = [], shop = [];
+  const label = (txt, col, sub) => tex(256, 128, (g) => { rect(g, 0, 0, 256, 128, '#0c0a14'); shade(g, 8, 8, 240, 112, css(col, 1.05), css(col, .5)); words(g, txt, 128, sub ? 56 : 68, txt.length > 9 ? 30 : 38, '#fff8e0', { max: 220 }); if (sub) words(g, sub, 128, 100, 20, '#fff4d0', { max: 200 }); }, { cap: 192 });
+  const dark = (h, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+  function machine(name, color, x, z, rot, id, o = {}) {
+    const k = o.big || 1, g = group(props, x, 0, z); g.rotation.y = rot;
+    new Build().ink(dark(color, .5)).box(1.6 * k, 2.7 * k, 1.0 * k, 0, 1.35 * k, 0).ink('#1a1622').box(1.75 * k, .22, 1.15 * k, 0, .11, 0).ink(color).box(1.75 * k, .34 * k, 1.15 * k, 0, 2.87 * k, 0).ink('#ffffff').box(.5 * k, .5 * k, .12, -.45 * k, .62 * k, .54 * k)
+      .mesh(mat({ env: .3, glow: .25 }), g, { crease: 40 });
+    new Build().ink('#ffffff').quad([-.72 * k, .95 * k, .52 * k], [.72 * k, .95 * k, .52 * k], [.72 * k, 2.55 * k, .52 * k], [-.72 * k, 2.55 * k, .52 * k]).mesh(mat({ map: label(name, color, o.sub), glow: .9 }), g);
+    new Build().ink('#ffffff').quad([.72 * k, .95 * k, -.52 * k], [-.72 * k, .95 * k, -.52 * k], [-.72 * k, 2.55 * k, -.52 * k], [.72 * k, 2.55 * k, -.52 * k]).mesh(mat({ map: label(name, color, o.sub), glow: .9 }), g);   // the same sign on the back, so the camera sees it whichever wall the machine stands on
+    col(x, z, .85 * k, .55 * k, rot); const fx = -Math.sin(rot) * -1, fz = Math.cos(rot);   // the way the front faces
+    const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
+    interactables.push([o.kind || 1, px, pz, id, o.price || 0, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color, y: 1.9 * k, kind: o.kind || 1 });
+    return g;
+  }
+  machine('FIRE RATE', '#ffb020', 13, 10.45, Math.PI, 0, { sub: 'DOUBLE FIRE' });
+  machine('JUGGERNOG', '#e0302e', -17.2, 10.45, Math.PI, 1, { sub: 'MORE HEALTH' });
+  machine('STAMINA UP', '#3ab45a', 0.5, -10.4, 0, 2, { sub: 'RUN FASTER' });
+  machine('QUICK RELOAD', '#3a86f0', 33, -10.4, 0, 3, { sub: 'FAST HANDS' });
+  machine('PACK-A-PUNCH', '#8a4aff', 47.7, 0, -Math.PI / 2, 0, { kind: 3, big: 1.35, sub: 'UPGRADE YOUR GUN' });
+  function wallGun(gunName, id, price, x, z, rot) {
+    const g = group(props, x, 0, z); g.rotation.y = rot;
+    const bd = group(g, 0, 2.2, .62); bd.rotation.x = -.72;   // a display board that leans out of the wall so the overhead camera sees its face
+    new Build().ink('#17121f').box(3.6, 1.9, .14, 0, 0, 0).ink('#ffd23a').box(3.7, .1, .18, 0, .98, 0).box(3.7, .1, .18, 0, -.98, 0).box(.1, 2.0, .18, -1.85, 0, 0).box(.1, 2.0, .18, 1.85, 0, 0).mesh(mat({ glow: .55 }), bd);
+    new Build().ink('#3a3448').box(.14, 1.6, .14, -1.4, -1.3, -.3).box(.14, 1.6, .14, 1.4, -1.3, -.3).mesh(mat({}), g);
+    const gm = makeGun(gunName, bd); gm.scale.setScalar(2.6); gm.position.set(0, 0, .2); gm.rotation.y = Math.PI / 2;
+    const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
+    interactables.push([2, px, pz, id, price, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color: '#ffe8a0', y: 2.2, kind: 2 }); return g;
+  }
+  wallGun('smg', 1, 500, -6, -10.88, 0);
+  wallGun('shotgun', 3, 900, 6.5, -10.88, 0);
+  wallGun('rifle', 2, 1500, 22.5, -10.88, 0);
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, assets: { crateT, asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced

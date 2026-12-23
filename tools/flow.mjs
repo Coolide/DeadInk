@@ -1,4 +1,5 @@
-// Drives a whole run by poking the Blood state: gate purchase, gun bench, boss wave, death, retry. Screenshots go to shots/.
+// Drives a whole run by poking the Blood state: gates, perk machines, wall guns, Pack-a-Punch, slots, boss wave 5, pause, death, retry.
+// Screenshots go to shots/f*.png. Usage: node tools/flow.mjs
 import { chromium } from 'playwright';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,25 +12,44 @@ const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
 const shot = (n) => page.screenshot({ path: join(root, 'shots', n) });
 const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for (const [k, v] of Object.entries(o)) f[+k] = v; }, o);
-const get = () => page.evaluate(() => { const f = window.DEADINK.state(); return { mode: window.DEADINK.mode, wave: f[9], alive: f[11], hp: f[5], zones: f[12], level: f[29], gun: f[13], coins: f[7], score: f[8], px: f[1], boss: f[32] }; });
+const get = () => page.evaluate(() => { const f = window.DEADINK.state(); const r = (a, n) => Array.from(f.slice(a, a + n)).map((v) => +v.toFixed(2)); return { mode: window.DEADINK.mode, wave: f[9], alive: f[11], hp: +f[5].toFixed(0), maxhp: f[35], coins: f[7], gun: f[13], slot: f[36], slotG: r(64, 3), slotA: r(67, 3), slotP: r(73, 3), pap: f[29], perks: r(76, 4), zones: f[12], near: r(60, 4), boss: [f[32], f[33], f[84], f[88]], tele: f[92], px: +f[1].toFixed(1), pz: +f[2].toFixed(1) }; });
+const tap = async (code, ms = 140) => { await page.keyboard.down(code); await page.waitForTimeout(ms); await page.keyboard.up(code); await page.waitForTimeout(120); };
+const goto = async (x, z, coins, settle = 350) => { await set({ 1: x, 2: z, 7: coins, 5: 100, 40: 0, 41: 0 }); await page.waitForTimeout(settle); };
+const killAll = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 16] = 0; f[11] = 0; f[10] = 0; });
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 await page.mouse.move(1100, 450);
-// 1. gate: 600 coins next to the first roadblock
-await set({ 7: 600, 1: -3.2, 2: 0 }); await page.waitForTimeout(400); console.log('gate1', JSON.stringify(await get()));
-await page.waitForTimeout(500); await shot('f1-gate.png');
-// 2. gun bench
-await set({ 7: 460, 1: -13, 2: 4.4 }); await page.waitForTimeout(500); console.log('bench', JSON.stringify(await get())); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up(); await shot('f2-smg.png');
-// 3. rifle + the shutter gate and yard
-await set({ 7: 1300, 1: -13, 2: 4.4 }); await page.waitForTimeout(400); await set({ 7: 1250, 1: 19.0, 2: 0 }); await page.waitForTimeout(1800); console.log('gate2', JSON.stringify(await get()));
-await set({ 1: 24, 2: 0 }); await page.waitForTimeout(600); await shot('f3-yard.png');
-// 4. boss wave: jump to wave 9, kill everything, let wave 10 start
-await set({ 9: 9, 10: 0, 24: 0.1, 5: 100 }); await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 140; i++) f[64 + i * 12] = 0; f[11] = 0; });
-await page.mouse.down(); await page.waitForTimeout(3500); await shot('f4-boss.png'); console.log('boss', JSON.stringify(await get()));
-// 4b. pause
-await page.keyboard.press('Escape'); await page.waitForTimeout(400); await shot('f6-pause.png'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-// 5. die
-await set({ 5: 1 }); await page.waitForTimeout(6000); console.log('death', JSON.stringify(await get())); await shot('f5-over.png');
-await page.mouse.up(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); console.log('retry', JSON.stringify(await get()));
+// 1. first gate
+await set({ 7: 600, 1: -3.2, 2: 0 }); await page.waitForTimeout(500); console.log('gate1', JSON.stringify(await get())); await shot('f1-gate.png');
+// 1b. gates 2 and 3 by walking in with coins (the hero is clamped to the unlocked zones, so this comes first)
+await goto(19.0, 0, 1300); await page.waitForTimeout(1500); console.log('gate2', JSON.stringify({ zones: (await get()).zones }));
+await goto(34.4, 0, 2300); await page.waitForTimeout(1500); console.log('gate3', JSON.stringify({ zones: (await get()).zones }));
+// 2. perk machine: walk to FIRE RATE, buy four levels, check price steps
+await killAll(); await goto(13, 8.6, 9000, 1800); console.log('near FIRE RATE', JSON.stringify((await get()).near)); await shot('f2-machine.png');
+for (let i = 0; i < 5; i++) { const c0 = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' E ->', 'perk0=' + g.perks[0], 'cost=' + (c0 - g.coins)); }
+await shot('f2b-perk-maxed.png');
+// 3. Juggernog raises max hp
+await goto(-17.2, 8.6, 9000); await tap('KeyE'); await tap('KeyE'); const jg = await get(); console.log('juggernog', jg.perks, 'maxhp', jg.maxhp);
+await goto(0.5, -8.6, 9000); await tap('KeyE'); await goto(33, -8.6, 9000); await tap('KeyE'); console.log('perks', JSON.stringify((await get()).perks));
+// 4. wall guns: SMG, shotgun, rifle, then buy the SMG again (half price ammo)
+await goto(-6, -9.2, 3000, 1800); console.log('near SMG', JSON.stringify((await get()).near)); await shot('f3-wall-smg.png'); await tap('KeyE'); console.log('after smg', JSON.stringify(await get()));
+await goto(6.5, -9.2, 3000, 1500); await shot('f3b-wall-shotgun.png'); await tap('KeyE'); await goto(22.5, -9.2, 3000); await tap('KeyE'); const wg = await get(); console.log('after rifle', JSON.stringify({ slotG: wg.slotG, slotA: wg.slotA, coins: wg.coins }));
+await goto(-6, -9.2, 3000); const c0 = (await get()).coins; await tap('KeyE'); console.log('smg again cost', c0 - (await get()).coins);
+// 5. slot switch with 1, 2, 3, Q
+for (const k of ['Digit1', 'Digit2', 'Digit3', 'KeyQ']) { await tap(k); const g = await get(); console.log('switch', k, 'slot', g.slot, 'gun', g.gun); }
+await shot('f4-slots.png');
+// 6. Pack-a-Punch twice
+await goto(46, 0, 9000, 1800); console.log('near PAP', JSON.stringify((await get()).near)); await shot('f5-pap.png');
+for (let i = 0; i < 3; i++) { const c = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' PAP ->', 'level=' + g.pap, 'cost=' + (c - g.coins), 'ammo', g.slotA[g.slot]); }
+// 8. boss wave 5: kill everything, jump to wave 4, let wave 5 start
+await goto(-8, 0, 500); await killAll(); await set({ 9: 4, 24: 0.05 }); await page.mouse.down(); await page.waitForTimeout(4200); await shot('f6-boss.png'); console.log('boss', JSON.stringify(await get()));
+await page.evaluate(() => { const f = window.DEADINK.state(); const o = 128 + (f[87] | 0) * 16; f[o + 2] = f[1] + 9; f[o + 3] = f[2] + 2; });
+for (let i = 0; i < 6; i++) { await set({ 5: 200 }); await page.waitForTimeout(1500); if (i === 2) await shot('f6b-boss.png'); }
+console.log('boss later', JSON.stringify(await get())); await page.mouse.up();
+// 9. pause
+await page.keyboard.press('Escape'); await page.waitForTimeout(400); await shot('f7-pause.png'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+// 10. die and retry
+await set({ 5: 1 }); await page.evaluate(() => { const f = window.DEADINK.state(); f[11] = 5; }); await page.waitForTimeout(7000); console.log('death', JSON.stringify(await get())); await shot('f8-over.png');
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500); console.log('retry', JSON.stringify(await get()));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
 await browser.close(); server.close();
