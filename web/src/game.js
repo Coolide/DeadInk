@@ -1,30 +1,31 @@
 // Dead Ink: the browser shell. Blood (wasm) owns the simulation and all sound; this file draws what Blood says and feeds it input.
-import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, mood, lampsNear, flashLight, lampGlow, lerp, clamp } from '../kit/ps2.js';
+import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, drawRadar, makeStars, lerp, clamp } from '../kit/ps2.js';
 import { buildWorld, bloodField, coinField, blobShadows, decal } from './world.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
 import { loadBlood } from './sim.js';
 import { Sound } from './audio.js';
-import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES } from './layout.js';
+import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, CB, CN, CS } from './layout.js';
 
 const $ = (id) => document.getElementById(id), root = $('root'), hud = $('hud');
 const rr = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
-// The 3D view renders at the real pixel size of the screen (capped), with 4x multisampling. `?q=1` pins the quality, `?q=0.75` renders smaller.
-const QP = new URLSearchParams(location.search), LOCKQ = QP.has('q') ? clamp(+QP.get('q') || 1, .4, 1) : 0; let qual = LOCKQ || 1, stage = null, uiScale = 1;
-const MAXW = +QP.get('maxw') || 2048;
+// The 3D view is a small, sharp render (700 to 900 px wide) scaled up by a whole number with nearest-neighbour filtering: chunky low-poly pixels.
+// `?px=3` picks the pixel size yourself (device pixels per game pixel). If the frame rate drops, the pixels get one step bigger.
+const QP = new URLSearchParams(location.search), PX = +QP.get('px') || 0; let coarse = 0, stage = null, uiScale = 1;
 function sizeStage() {
   const k = Math.min(innerWidth / 1600, innerHeight / 900); root.style.transform = `scale(${k})`; uiScale = k;
-  if (!stage) return; const dpr = Math.min(devicePixelRatio || 1, 2), W = clamp(Math.round(1600 * k * dpr), 800, MAXW), H = Math.round(W * 9 / 16), w = Math.round(W * qual), h = Math.round(w * 9 / 16);
-  stage.resize(W, H, w, h); window.__res = [W, H, w, h];
+  if (!stage) return; const dpr = Math.min(devicePixelRatio || 1, 3), dev = 1600 * k * dpr, s = PX || Math.max(2, Math.floor(dev / 680)) + coarse, w = Math.round(dev / s / 2) * 2, h = Math.round(w * 9 / 16);
+  stage.resize(w, h, w, h); window.__res = [w, h, s];
 }
 root.style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`;
-await Promise.all([document.fonts.load('400 40px "Archivo Black"'), document.fonts.load('500 40px Newsreader'), document.fonts.load('400 16px Poppins'), document.fonts.load('500 16px Poppins')]);
-
+await Promise.all([document.fonts.load('400 40px "Archivo Black"'), document.fonts.load('500 40px Newsreader'), document.fonts.load('700 26px Inter')]);
 // ---------------------------------------------------------------- Blood + stage + world
-const blood = await loadBlood('./wasm/deadink.wasm'); blood.init(1);
+const blood = await loadBlood('./wasm/deadink.wasm');
 const sound = new Sound(blood);
-stage = new Stage($('c'), { W: 1600, H: 900, w: 1600, h: 900, bw: 640, samples: 4, comb: 0, grain: .012, look: { ghost: .08, glow: .30 } }); sizeStage(); addEventListener('resize', sizeStage);
-mood({ fogRange: [30, 100] });
+stage = new Stage($('c'), { W: 800, H: 450, w: 800, h: 450, pixel: true, bw: 640, samples: 0, comb: 0, grain: 0, bleed: 0, levels: 31, look: { ghost: .05, glow: .26, sat: 1.18, exposure: 1.22 } }); sizeStage(); addEventListener('resize', sizeStage);
 const world = buildWorld(stage), scene = stage.scene, LAMPS = world.LAMPS;
+// Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
+const reinit = (seed) => { blood.init(seed); const f = blood.view(); world.colliders.slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); };
+reinit(1);
 const bloodDecals = bloodField(stage, 130), shadows = blobShadows(stage, 170), air = new Sprites(3600, scene), coinMesh = coinField(scene, 160).mesh;
 const hero = makeHero(scene); let heroGun = '';
 const aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
@@ -58,10 +59,10 @@ const blocks = [roadblock(-2.0), null, roadblock(36.0)], blockOpen = [0, 0, 0]; 
 function padTex(label, col, sub) {
   return tex(256, 256, (g) => { g.clearRect(0, 0, 256, 256); const q = g.createRadialGradient(128, 128, 20, 128, 128, 126); q.addColorStop(0, css(col, 1, .0)); q.addColorStop(.62, css(col, 1, .18)); q.addColorStop(.86, css(col, 1, .85)); q.addColorStop(1, css(col, 1, 0)); g.fillStyle = q; g.fillRect(0, 0, 256, 256);
     g.strokeStyle = css(col, 1.1, .95); g.lineWidth = 6; g.beginPath(); g.arc(128, 128, 96, 0, 6.3); g.stroke(); g.lineWidth = 3; g.setLineDash([10, 9]); g.beginPath(); g.arc(128, 128, 78, 0, 6.3); g.stroke(); g.setLineDash([]);
-    words(g, label, 128, 122, 74, '#fff6dc', { glow: css(col), max: 130 }); if (sub) words(g, sub, 128, 176, 22, css(col, 1.25), { max: 120 }); });
+    words(g, label, 128, 122, 74, '#fff6dc', { glow: css(col), max: 130 }); if (sub) words(g, sub, 128, 176, 22, css(col, 1.25), { max: 120 }); }, { cap: 192 });
 }
 const gateX = [-2.0, 20.6, 36.0], padX = [-4.6, 17.7, 33.6], gatePads = [];
-function makePads(x, z, label, sub, size) { const mk = (c) => decal(stage, padTex(label, c, sub), x, z, size, size, 0, { glow: 1, opacity: 1 }); const r = mk('#98a0c8'), gr = mk('#ffd800'); const show = (m, on) => { m.position.y = on ? .03 : -60; }; return { r, g: gr, set(open, afford) { show(r, !open && !afford); show(gr, !open && afford); } }; }
+function makePads(x, z, label, sub, size) { const mk = (c) => decal(stage, padTex(label, c, sub), x, z, size, size, 0, { glow: .5, opacity: 1 }); const r = mk('#98a0c8'), gr = mk('#ffd800'); const show = (m, on) => { m.position.y = on ? .03 : -60; }; return { r, g: gr, set(open, afford) { show(r, !open && !afford); show(gr, !open && afford); } }; }
 const fmt = (n) => Math.floor(n).toLocaleString('en');
 const f0 = blood.view();
 for (let k = 0; k < 3; k++) gatePads.push(makePads(padX[k], 0, fmt(f0[H.PRICE0 + k]), 'ZONE ' + (k + 2), 5.6));
@@ -93,65 +94,94 @@ function spray(x, z, dx, dz, n, spd, y = 1.1) { for (let i = 0; i < n; i++) { co
 function mist(x, z, n, size = .7) { for (let i = 0; i < n; i++) emit(0, x + rr(-.3, .3), rr(.5, 1.5), z + rr(-.3, .3), rr(-1.2, 1.2), rr(.4, 1.6), rr(-1.2, 1.2), rr(.35, .6), size * rr(.6, 1.1), .5, .03, .06, 0, -1.5); }
 function chunks(x, z, dx, dz, n) { for (let i = 0; i < n; i++) emit(0, x, rr(.6, 1.4), z, dx * rr(1, 7) + rr(-3, 3), rr(2, 8), dz * rr(1, 7) + rr(-3, 3), rr(.7, 1.1), rr(.16, .3), .42, .02, .05, 0, 20, rr(.8, 1.7)); }
 
-// ---------------------------------------------------------------- HUD: Vox paper cards while you play, Dan Koe hairlines in the menus
+// ---------------------------------------------------------------- HUD: the /ps2 game HUD (radar, stars, gold title, round buttons) and /low-poly yellow captions
+const BTN_KEYS = (label) => { const wide = label.length > 1, w = wide ? 150 : 92; return `<svg class="btn${wide ? ' wide' : ''}" viewBox="0 0 ${w} 92"><${wide ? `rect x="3" y="6" width="${w - 6}" height="84" rx="40"` : 'circle cx="46" cy="50" r="43"'} fill="#05040c" opacity=".7"/><${wide ? `rect x="4" y="3" width="${w - 8}" height="80" rx="40"` : 'circle cx="46" cy="46" r="42"'} fill="#23233c" stroke="#8d90b4" stroke-width="4"/><path d="M${wide ? 24 : 14} 34a${wide ? 50 : 34} 30 0 0 1 ${wide ? 100 : 64} 0" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="5" stroke-linecap="round"/><text x="${w / 2}" y="${wide ? 62 : 64}" text-anchor="middle" font-family="Archivo Black" font-size="${wide ? 40 : 52}" fill="#f4f1ff">${label}</text></svg>`; };
+const heart = `<svg width="44" height="40" viewBox="0 0 44 40" style="flex:none;filter:drop-shadow(0 3px 0 #05040c)"><path d="M22 37C8 26 2 19 2 11 2 5 6 2 11 2c4 0 8 2 11 7 3-5 7-7 11-7 5 0 9 3 9 9 0 8-6 15-20 26z" fill="#e8303e" stroke="#05040c" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/><path d="M10 9c2-2 5-2 7 1" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/></svg>`;
 hud.innerHTML = `
  <div id="gh" style="inset:0"><div id="rage"></div><div id="vig"></div>
- <svg id="aim" viewBox="0 0 1600 900"><line id="aimline" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-opacity=".38" stroke-width="1.5" stroke-dasharray="2 9" stroke-linecap="round"/></svg>
- <canvas id="radar" width="440" height="440" style="left:34px;top:34px;width:220px;height:220px"></canvas>
- <div class="paper" id="wavecard" style="left:50%;top:22px;margin-left:-125px;width:250px;padding:10px 0 12px;text-align:center;transform:rotate(-1.2deg)"><div class="sf" style="font-size:46px"><span>Wave </span><span class="hl" id="waveNum">1</span></div><div class="lab" id="waveLeft" style="margin-top:9px;font-size:14px"></div></div>
- <div id="bossbar" style="left:50%;top:132px;margin-left:-270px;width:540px;display:none"><div class="dk m" style="text-align:center;font-size:17px;margin-bottom:7px;letter-spacing:.02em">the pressman</div><div class="track"><i id="bossfill" class="yarn" style="width:100%"></i></div></div>
- <div class="paper" style="right:34px;top:30px;width:290px;padding:12px 18px 14px;transform:rotate(.9deg)">
-   <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lab">score</span><span class="lab" id="hi">best 0</span></div>
-   <div class="sf" id="score" style="font-size:60px;margin-top:4px">0</div>
-   <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="dot y" style="width:16px;height:16px;border:2px solid var(--ink)"></span><span class="sf" id="coins" style="font-size:30px">0</span><span class="lab" style="margin-left:auto">coins</span></div></div>
- <div id="combo" class="strip" style="right:46px;top:238px;transform:rotate(-2.2deg);display:none"></div>
- <div style="left:44px;bottom:44px;width:380px"><div style="display:flex;align-items:baseline;gap:12px;margin-bottom:14px"><span class="dk dim" id="zoneN" style="font-size:14px">zone 1 / 4</span><span class="sf" id="zoneName" style="font-size:36px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.8)">The Plaza</span></div>
-   <div class="dk m" style="font-size:13px;margin-bottom:7px;opacity:.78">health</div><div class="track"><i id="hp" class="yarn" style="width:100%"></i></div></div>
- <div class="paper" style="right:34px;bottom:34px;width:310px;padding:12px 18px 16px;transform:rotate(-.8deg)">
-   <div style="display:flex;justify-content:space-between;align-items:center"><span class="sf" id="gunName" style="font-size:38px">Pistol</span><span class="strip" id="lvl" style="font-size:15px;padding:6px 10px 5px;box-shadow:none">lv 1</span></div>
-   <div style="margin-top:6px;display:flex;align-items:baseline;height:76px"><span class="sf" id="ammo" style="font-size:70px">12</span><span class="lab" id="res" style="margin-left:10px;font-size:17px"></span></div>
-   <div style="height:3px;background:rgba(14,14,14,.18);margin-top:10px"><i id="ammobar" style="display:block;height:100%;width:100%;background:var(--ink)"></i></div></div>
- <div id="keys" class="dk" style="left:50%;bottom:36px;transform:translateX(-50%);text-align:center;font-size:15px"><span class="kc">w</span><span class="kc">a</span><span class="kc">s</span><span class="kc">d</span> move &nbsp;·&nbsp; mouse aim &nbsp;·&nbsp; click or <span class="kc">space</span> fire &nbsp;·&nbsp; <span class="kc">f</span> auto-fire &nbsp;·&nbsp; <span class="kc">m</span> music</div>
- <div id="msg" class="strip"></div>
- <div id="banner" class="paper"></div>
- <div id="cross"></div></div>
+ <div id="ps2">
+  <canvas id="radar" width="330" height="330" style="left:40px;bottom:40px;width:236px;height:236px"></canvas>
+  <div id="tr" style="right:44px;top:22px;width:480px;display:flex;flex-direction:column;align-items:flex-end;gap:7px">
+   <div class="serif" id="waveN" style="font-size:50px">WAVE 1</div>
+   <div class="cap sm" id="waveLeft" style="margin-top:-3px">11 left</div>
+   <div style="display:flex;align-items:baseline;gap:14px;margin-top:6px"><span class="serif" id="gunName" style="font-size:36px">PISTOL</span><span class="num" id="ammo" style="font-size:48px">12</span><span class="num" id="res" style="font-size:24px;opacity:.8"></span></div>
+   <div style="display:flex;align-items:center;gap:10px">${heart}<div id="segs">${'<i></i>'.repeat(10)}</div></div>
+   <div class="num green" id="coins" style="font-size:54px;margin-top:2px">$000000</div>
+   <div class="num" id="scoreRow" style="font-size:26px">SCORE <span id="score">0</span></div>
+   <svg id="stars" width="420" height="84" viewBox="0 0 420 84" style="width:330px;height:66px;margin-top:2px"></svg>
+   <div class="serif" id="combo" style="font-size:38px;display:none"></div>
+  </div>
+  <div id="bossbar" style="left:50%;top:26px;margin-left:-300px;width:600px;display:none"><div class="serif" style="font-size:30px;text-align:center;margin-bottom:6px;color:#ff6a50">THE PRESSMAN</div><div class="bar"><i id="bossfill" style="width:100%;background:linear-gradient(#ff8a4a,#c02a18 60%,#7a0e1a)"></i></div></div>
+  <div id="keys" class="serif" style="left:0;width:1600px;bottom:30px;text-align:center;font-size:28px">${BTN_KEYS('W')}${BTN_KEYS('A')}${BTN_KEYS('S')}${BTN_KEYS('D')} Move &nbsp;&nbsp; ${BTN_KEYS('MOUSE')} Aim &nbsp;&nbsp; ${BTN_KEYS('CLICK')} Fire &nbsp;&nbsp; ${BTN_KEYS('F')} Auto-fire &nbsp;&nbsp; ${BTN_KEYS('M')} Music</div>
+  <div id="banner"></div>
+ </div>
+ <div id="cap" style="inset:0"><div id="zoneCap" class="cap sm" style="left:48px;bottom:290px"></div><div id="msg" class="cap" style="left:0;width:1600px;bottom:104px;text-align:center"></div><div id="pops" style="inset:0;overflow:hidden"></div></div>
+ <svg id="aim" viewBox="0 0 1600 900"><line id="aimline" x1="0" y1="0" x2="0" y2="0" stroke="#000" stroke-opacity=".5" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/><line id="aimline2" x1="0" y1="0" x2="0" y2="0" stroke="#fff21a" stroke-opacity=".85" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/></svg>
+ <div id="cross"><svg viewBox="-21 -21 42 42"><circle r="14" fill="none" stroke="#000" stroke-width="5" stroke-opacity=".7"/><circle class="r" r="14" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#000" stroke-width="5" stroke-opacity=".7"/><path class="r" d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#fff" stroke-width="2.4"/><rect x="-2" y="-2" width="4" height="4" fill="#fff21a" stroke="#000" stroke-width="1.5"/></svg></div></div>
  <div id="title" class="screen"></div><div id="over" class="screen"></div><div id="pausescr" class="screen"></div>`;
-const el = Object.fromEntries(['waveNum', 'waveLeft', 'bossbar', 'bossfill', 'score', 'hi', 'coins', 'combo', 'hp', 'zoneN', 'zoneName', 'gunName', 'lvl', 'ammo', 'ammobar', 'res', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'title', 'over', 'pausescr', 'vig', 'rage', 'radar', 'gh'].map((k) => [k, $(k)]));
+const el = Object.fromEntries(['waveN', 'waveLeft', 'bossbar', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'segs', 'stars', 'zoneCap', 'gunName', 'ammo', 'res', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'radar', 'gh'].map((k) => [k, $(k)]));
 const put = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
-const ZNAMES = ['The Plaza', 'Main Street', 'Pressworks', 'Loading Dock'], GNAMES = ['Pistol', 'SMG', 'Rifle', 'Shotgun', 'Flamethrower', 'Minigun'];
-let hi = +localStorage.getItem('deadink.hi') || 0; put(el.hi, 'best ' + fmt(hi));
-const hl = (s) => `<span class="hl">${s}</span>`;
-function banner(title, sub = '', tone = 'y') { if (mode === 'title') return; const b = el.banner; b.className = 'paper' + (tone === 'red' ? ' red' : ''); b.innerHTML = `<div class="sf">${title}</div>` + (sub ? `<div class="sub">${sub}</div>` : ''); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+const ZNAMES = ['the plaza', 'main street', 'pressworks', 'loading dock'], GNAMES = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN'];
+let hi = +localStorage.getItem('deadink.hi') || 0;
+const STARS = makeStars(el.stars, 5); let starsLit = 0; STARS.forEach((s) => { s.s.style.opacity = 0; s.g.classList.add('sp'); });
+// the big gold title with a dark edge; `c` is the four gradient stops
+let titleN = 0;
+function bigTitle(el, text, o = {}) {
+  const id = 'tg' + titleN++, c = o.c || ['#fff6c0', '#ffd23a', '#f09a18', '#ffcf4a'], edge = o.edge || '#3a1606', W = o.width || 760;
+  el.innerHTML = `<svg width="1600" height="200" viewBox="0 0 1600 200" style="overflow:visible;display:block"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".45" stop-color="${c[1]}"/><stop offset=".55" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[3]}"/></linearGradient></defs><g class="tw"><text x="0" y="7" text-anchor="middle" font-family="Archivo Black" font-size="100" fill="#12081e" stroke="#12081e" stroke-width="24" stroke-linejoin="round"></text><text x="0" y="0" text-anchor="middle" font-family="Archivo Black" font-size="100" fill="url(#${id})" stroke="${edge}" stroke-width="5" paint-order="stroke"></text></g></svg>`;
+  const T = el.querySelectorAll('text'); T.forEach((x) => { x.textContent = text; }); const fitT = () => { const L = T[1].getComputedTextLength() || 900; el.querySelector('.tw').setAttribute('transform', `translate(800,140) scale(${Math.min(1.25, W / L).toFixed(4)},1.45)`); }; fitT(); return el;
+}
+const RED = { c: ['#ffd8c8', '#ff6a50', '#c01a1a', '#ff7a5a'], edge: '#2a0606' };
+let bannerTone = '';
+function banner(text, sub = '', tone = 'gold') { if (mode === 'title') return; const b = el.banner; bigTitle(b, text.toUpperCase(), { ...(tone === 'red' ? RED : {}), width: 620 }); if (sub) b.insertAdjacentHTML('beforeend', `<div class="sub">${sub}</div>`); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 let msgLock = 0;
-function say(t) { if (el.msg._t !== t) { el.msg._t = t; el.msg.textContent = t; el.msg.style.display = t ? 'inline-block' : 'none'; } }
+function say(t) { if (el.msg._t !== t) { el.msg._t = t; el.msg.textContent = t; } }
 const proj = new V3();
 function project(x, y, z) { proj.set(x, y, z).project(stage.cam); return [(proj.x * .5 + .5) * 1600, (-proj.y * .5 + .5) * 900]; }
-let popN = 0;
-function pop(text, x, y, z, col = '#ffd23a', size = 30) { if (popN > 26 || mode === 'title') return; const [px, py] = project(x, y, z); const d = document.createElement('div'), yellow = col === '#ffd23a' || col === '#ff9a3a'; d.className = 'pop' + (yellow ? '' : ' w'); d.style.cssText = `left:${px}px;top:${py}px;font-size:${Math.round(size * .78)}px`; d.textContent = text; popN++; hud.appendChild(d); d.addEventListener('animationend', () => { d.remove(); popN--; }); }
+
+// ---- score pops: a low-poly caption springs out of the kill, drifts with the knock-back, holds for a beat, then flies to the score,
+// which ticks up and bumps when it lands. Coin and pickup captions are the same thing without the flight.
+const popLive = [], popPool = []; let shownScore = 0, scoreXY = [1500, 120], scoreXYT = 0;
+const easeOut = (k) => 1 - (1 - k) * (1 - k), easeBack = (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2);
+function popEl() { let d = popPool.pop(); if (!d) { d = document.createElement('div'); d.className = 'pop cap'; el.pops.appendChild(d); } d.style.display = 'block'; return d; }
+function scorePop(pts, x, y, z, combo, kind, dx, dz) {
+  if (mode === 'title') return; if (popLive.length >= 40) landPop(popLive.shift());
+  const [sx, sy] = project(x, y, z), boss = kind === 3, big = kind >= 2, e = popEl(), size = boss ? 80 : big ? 54 : 30 + Math.min(combo, 8) * 2.4;
+  e.style.fontSize = size + 'px'; e.style.color = boss ? '#ffd23a' : combo >= 5 ? '#ff8a3a' : combo >= 3 ? '#ffc21a' : '#fff21a';
+  e.innerHTML = '+' + fmt(pts) + (combo > 1 ? `<span class="x">x${combo}</span>` : '');
+  popLive.push({ e, pts, t: 0, x0: sx, y0: sy - 8, vx: clamp(dx, -1, 1) * 34 + rr(-16, 16), rot: rr(-.12, .12), hold: boss ? .9 : .2, life: boss ? 1.9 : 1.15, fly: true, wob: rr(0, 6) });
+}
+function floatText(text, x, y, z, color = '#fff21a', size = 26) {
+  if (mode === 'title' || popLive.length >= 40) return; const [sx, sy] = project(x, y, z), e = popEl(); e.style.fontSize = size + 'px'; e.style.color = color; e.textContent = text;
+  popLive.push({ e, pts: 0, t: 0, x0: sx, y0: sy, vx: rr(-14, 14), rot: rr(-.06, .06), hold: .25, life: .95, fly: false, wob: 0 });
+}
+function landPop(p) { p.e.style.display = 'none'; p.e.style.transform = 'translate3d(-999px,0,0)'; popPool.push(p.e); if (p.fly) { shownScore += p.pts; scoreBump(); } }
+function scoreBump() { const r = el.scoreRow; r.classList.remove('bump'); void r.offsetWidth; r.classList.add('bump'); }
+function updatePops(dt) {
+  if (clockT - scoreXYT > .5) { scoreXYT = clockT; const a = el.scoreRow.getBoundingClientRect(), b = root.getBoundingClientRect(); scoreXY = [(a.left + a.width * .72 - b.left) / uiScale, (a.top + a.height * .5 - b.top) / uiScale]; }
+  for (let i = popLive.length - 1; i >= 0; i--) {
+    const p = popLive[i]; p.t += dt; const t = p.t; let x, y, s, o = 1, r = p.rot;
+    const rise = (u) => easeOut(Math.min(1, u)), tIn = .14, tSet = tIn + .22, tFly = tSet + p.hold;
+    const base = (u) => [p.x0 + p.vx * rise(u / .5) + Math.sin(t * 9 + p.wob) * 2 * (1 - rise(u / .5)), p.y0 - (p.fly ? 70 : 64) * rise(u / .5)];
+    if (t < tIn) { s = Math.max(.2, easeBack(t / tIn) * 1.3); [x, y] = base(t); r = p.rot * (1 - t / tIn) * 2; }
+    else if (t < tFly) { const k = Math.min(1, (t - tIn) / .22); s = 1.3 - .3 * easeOut(k); [x, y] = base(t); r = p.rot * (1 - rise((t - tIn) / .3)); }
+    else if (p.fly) { const k = Math.min(1, (t - tFly) / (p.life - tFly)), [bx, by] = base(tFly), f = k * k * (3 - 2 * k) * (.5 + .5 * k); x = bx + (scoreXY[0] - bx) * f; y = by + (scoreXY[1] - by) * f - Math.sin(k * Math.PI) * 40; s = 1 - .45 * k; o = k > .85 ? 1 - (k - .85) / .15 : 1; r = 0; }
+    else { const k = Math.min(1, (t - tFly) / (p.life - tFly)); [x, y] = base(tFly); y -= 24 * k; s = 1; o = 1 - k; r = 0; }
+    p.e.style.opacity = o; p.e.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) rotate(${r.toFixed(3)}rad) scale(${s.toFixed(3)})`;
+    if (t >= p.life) { popLive.splice(i, 1); landPop(p); }
+  }
+}
+function clearPops() { for (const p of popLive) { p.e.style.display = 'none'; popPool.push(p.e); } popLive.length = 0; shownScore = 0; }
 let crossT = 0; const crossFx = (k) => { el.cross.className = k; crossT = k === 'kill' ? .18 : .09; };
 
-// Dan Koe title: one dot grows into a hairline tree that splits in two at every step, the tips light up, and one red thread follows a single route.
-const TREE = (() => {
-  let sd = 5; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, br = [], DEPTH = 9, RX = 800, RY = 484;
-  (function grow(x, y, a, len, d, parent) { const x1 = x + Math.sin(a) * len, y1 = y - Math.cos(a) * len, id = br.length; br.push({ x, y, x1, y1, d, parent }); if (d < DEPTH - 1) for (const s of [-1, 1]) grow(x1, y1, a + s * (.27 + rnd() * .2), len * (.79 + rnd() * .05), d + 1, id); })(RX, RY, 0, 84, 0, -1);
-  const tips = br.filter((b) => b.d === DEPTH - 1), path = []; for (let id = br.indexOf(tips[Math.floor(tips.length * .64)]); id >= 0; id = br[id].parent) path.unshift(id);
-  return { br, tips, path, DEPTH, RX, RY };
-})();
-function drawTree(t) {
-  const c = $('tree'); if (!c) return; const g = c.getContext('2d'), { br, tips, path, DEPTH, RX, RY } = TREE, lt = t * 2.1; g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 1600, 900); g.lineCap = 'round';
-  g.strokeStyle = 'rgba(245,245,245,.92)'; g.lineWidth = 1; g.beginPath(); for (const b of br) { const u = clamp(lt - b.d, 0, 1); if (u > 0) { g.moveTo(b.x, b.y); g.lineTo(b.x + (b.x1 - b.x) * u, b.y + (b.y1 - b.y) * u); } } g.stroke();
-  g.strokeStyle = '#e0261c'; g.lineWidth = 2; g.beginPath(); for (const id of path) { const b = br[id], u = clamp(lt - b.d - 1.4, 0, 1); if (u > 0) { g.moveTo(b.x, b.y); g.lineTo(b.x + (b.x1 - b.x) * u, b.y + (b.y1 - b.y) * u); } } g.stroke();
-  const lit = clamp(lt - DEPTH, 0, 1); g.fillStyle = '#fff'; if (lit > 0) for (let i = 0; i < tips.length; i++) { const b = tips[i]; g.globalAlpha = lit * (.55 + .45 * Math.sin(t * 2.2 + i * 1.7)); g.beginPath(); g.arc(b.x1, b.y1, 2.1, 0, TAU); g.fill(); } g.globalAlpha = 1;
-  const q = (t - DEPTH / 2.1 - .6) / 4.2; if (q > 0) { const p = q % 1; g.strokeStyle = `rgba(255,255,255,${(1 - p) * .55})`; g.lineWidth = 1; g.beginPath(); g.arc(RX, RY, 14 + p * 330, 0, TAU); g.stroke(); }
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(RX, RY, 4.5, 0, TAU); g.fill();
-}
-el.title.innerHTML = `<div style="inset:0;background:rgba(0,0,0,.91)"></div>
- <canvas id="tree" width="3200" height="1800" style="left:0;top:0;width:1600px;height:900px"></canvas>
- <div class="paper" style="left:50%;top:528px;margin-left:-330px;width:660px;padding:18px 0 26px;text-align:center;transform:rotate(-1.6deg)"><div class="sf" style="font-size:118px;letter-spacing:-.03em">Dead ${hl('Ink')}</div></div>
- <div class="dk" style="left:0;width:1600px;top:722px;text-align:center;font-size:20px;opacity:.68">night shift at the printworks.</div>
- <div class="dk m blink" style="left:0;width:1600px;top:772px;text-align:center;font-size:26px"><span class="dot y" style="vertical-align:1px;margin-right:12px"></span>click to start</div>
- <div class="dk" style="left:0;width:1600px;bottom:34px;text-align:center;font-size:15px;opacity:.92"><span class="kc">w</span><span class="kc">a</span><span class="kc">s</span><span class="kc">d</span> move &nbsp;·&nbsp; mouse or touchpad aim &nbsp;·&nbsp; click or <span class="kc">space</span> fire &nbsp;·&nbsp; <span class="kc">f</span> auto-fire &nbsp;·&nbsp; <span class="kc">m</span> music &nbsp;·&nbsp; <span class="kc">esc</span> pause</div>
- <div class="dk" id="titlehi" style="right:44px;top:36px;font-size:16px;opacity:.7"></div>`;
+const pop = floatText;
+// ---- title: the gold title over the live attract mode
+const TITLE_ART = `<div style="inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(6,4,18,.15),rgba(6,4,18,.62) 70%,rgba(6,4,18,.85))"></div><div id="ttl" style="left:0;top:178px;width:1600px;height:200px"></div>
+ <div class="serif" style="left:0;width:1600px;top:386px;text-align:center;font-size:46px">night shift at the printworks</div>
+ <div class="serif blink" style="left:0;width:1600px;top:600px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to start</div>
+ <div class="cap w sm" id="titlehi" style="right:44px;top:30px"></div>
+ <div class="cap sm" style="left:0;width:1600px;bottom:34px;text-align:center">wasd to move &nbsp;·&nbsp; mouse or touchpad to aim &nbsp;·&nbsp; click or space to fire &nbsp;·&nbsp; f auto-fire &nbsp;·&nbsp; m music &nbsp;·&nbsp; esc pause</div>`;
+el.title.innerHTML = TITLE_ART; bigTitle($('ttl'), 'DEAD INK', { width: 980 });
 // ---------------------------------------------------------------- input
 const keys = {}, mouse = { x: 800, y: 450, down: false, moved: false }; let autoFire = false, mode = 'title';
 const MK = { KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's', KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd', Space: 'fire' };
@@ -173,8 +203,9 @@ addEventListener('blur', () => { mouse.down = false; for (const k in keys) keys[
 const showGame = (on) => { el.gh.style.display = on ? 'block' : 'none'; };
 showGame(false);
 function setPause(p) { if (p && mode !== 'play') return; mode = p ? 'pause' : 'play'; el.pausescr.classList.toggle('on', p); el.cross.style.display = p ? 'none' : 'block'; root.style.cursor = p ? 'default' : 'none'; sound.pause(p); lastTs = performance.now(); }
-el.pausescr.innerHTML = `<div style="inset:0;background:rgba(0,0,0,.78)"></div><div class="dk" style="left:0;width:1600px;top:350px;text-align:center;font-size:68px;letter-spacing:-.02em">paused.</div><div class="dk m" style="left:0;width:1600px;top:462px;text-align:center;font-size:22px"><span class="dot y" style="vertical-align:1px;margin-right:12px"></span>click or press <span class="kc">esc</span> to continue</div>
- <div class="dk" style="left:0;width:1600px;top:536px;text-align:center;font-size:15px;opacity:.7"><span class="kc">w</span><span class="kc">a</span><span class="kc">s</span><span class="kc">d</span> move &nbsp;·&nbsp; mouse aim &nbsp;·&nbsp; click fire &nbsp;·&nbsp; <span class="kc">f</span> auto-fire &nbsp;·&nbsp; <span class="kc">m</span> music</div>`;
+el.pausescr.innerHTML = `<div style="inset:0;background:rgba(6,4,18,.7)"></div><div id="pt" style="left:0;top:300px;width:1600px;height:200px"></div>
+ <div class="serif" style="left:0;width:1600px;top:520px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to continue</div>
+ <div class="cap sm" style="left:0;width:1600px;top:610px;text-align:center">wasd move &nbsp;·&nbsp; mouse aim &nbsp;·&nbsp; click fire &nbsp;·&nbsp; f auto-fire &nbsp;·&nbsp; m music</div>`; bigTitle($('pt'), 'PAUSED', { width: 560 });
 el.pausescr.style.position = 'absolute';
 
 // ---------------------------------------------------------------- game flow
@@ -189,18 +220,16 @@ function resetWorld() {
 let starting = false;
 async function startGame() {
   if ((mode !== 'title' && mode !== 'over') || starting) return; starting = true;
-  try { await sound.start(); } catch (e) { console.warn('audio unavailable', e); } starting = false; if (mode !== 'title' && mode !== 'over') return; resetWorld(); blood.init((Math.random() * 1e9) | 0); mode = 'play'; acc = 0; lastTs = performance.now();
-  showGame(true); el.title.classList.remove('on'); el.over.classList.remove('on'); el.cross.style.display = 'block'; root.style.cursor = 'none'; sound.music(true, 1);
+  try { await sound.start(); } catch (e) { console.warn('audio unavailable', e); } starting = false; if (mode !== 'title' && mode !== 'over') return; resetWorld(); reinit((Math.random() * 1e9) | 0); mode = 'play'; acc = 0; lastTs = performance.now();
+  clearPops(); starsLit = 0; showGame(true); el.title.classList.remove('on'); el.over.classList.remove('on'); el.cross.style.display = 'block'; root.style.cursor = 'none'; sound.music(true, 1);
 }
 function gameOver(score) {
   mode = 'over'; overAt = clockT; overReady = false; sound.music(false); el.cross.style.display = 'none'; root.style.cursor = 'default';
-  const f = blood.view(), newHi = score > hi; if (newHi) { hi = score; localStorage.setItem('deadink.hi', hi); put(el.hi, 'best ' + fmt(hi)); }
-  el.over.innerHTML = `<div style="inset:0;background:rgba(0,0,0,.88)"></div>
-   <div class="dk" style="left:0;width:1600px;top:222px;text-align:center;font-size:24px;opacity:.75">you died.</div>
-   <div class="paper" style="left:50%;top:282px;margin-left:-400px;width:800px;padding:26px 0 30px;text-align:center;transform:rotate(-1.2deg)"><div class="sf" style="font-size:84px;white-space:nowrap">You reached ${hl('Wave ' + f[H.WAVE])}</div></div>
-   <div class="dk" style="left:0;width:1600px;top:520px;text-align:center;font-size:26px">${fmt(score)} points &nbsp;·&nbsp; ${fmt(f[H.KILLS])} kills</div>
-   ${newHi ? '<div style="left:50%;top:572px;margin-left:-86px;transform:rotate(-2deg)" class="strip">new best</div>' : `<div class="dk dim" style="left:0;width:1600px;top:572px;text-align:center;font-size:17px">best ${fmt(hi)}</div>`}
-   <div class="dk m blink" id="retry" style="left:0;width:1600px;top:690px;text-align:center;font-size:26px;visibility:hidden"><span class="dot y" style="vertical-align:1px;margin-right:12px"></span>click to try again</div>`;
+  const f = blood.view(), newHi = score > hi; if (newHi) { hi = score; localStorage.setItem('deadink.hi', hi); }
+  el.over.innerHTML = `<div style="inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(40,0,8,.55),rgba(14,0,6,.92))"></div><div id="ot" style="left:0;top:170px;width:1600px;height:200px"></div>
+   <div class="serif" style="left:0;width:1600px;top:380px;text-align:center;font-size:52px">${fmt(score)} points</div>
+   <div class="cap w" style="left:0;width:1600px;top:462px;text-align:center">wave ${f[H.WAVE]} &nbsp;·&nbsp; ${fmt(f[H.KILLS])} kills &nbsp;·&nbsp; ${newHi ? 'new best score' : 'best ' + fmt(hi)}</div>
+   <div class="serif blink" id="retry" style="left:0;width:1600px;top:620px;text-align:center;font-size:40px;visibility:hidden">${BTN_KEYS('CLICK')} to try again</div>`; bigTitle($('ot'), "YOU'RE DEAD", { ...RED, width: 900 });
   el.over.style.position = 'absolute'; el.over.classList.add('on');
 }
 function nearestZombie(f) { let best = 1e9, bx = 0, bz = 0; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { const d = (f[o + 2] - f[H.PX]) ** 2 + (f[o + 3] - f[H.PZ]) ** 2; if (d < best) { best = d; bx = f[o + 2]; bz = f[o + 3]; } } } return best < 1e9 ? [bx, bz] : null; }
@@ -220,23 +249,24 @@ function handleEvents(f) {
       const kind = a | 0; spray(x, z, b, c, kind >= 2 ? 3 : 5, 6, 1.1); mist(x, z, 1, .45); sound.play('hit', { pan: pan(x), gain: kind === 3 ? 1.2 : 1 }); crossFx('hit');
       if (Math.random() < .5) bloodDecals.add(x + b * rr(.6, 2), z + c * rr(.6, 2), rr(.5, 1.1), rr(0, TAU), rr(.6, 1));
     } else if (t === EV.KILL) {
-      const kind = a | 0, big = kind >= 2; spray(x, z, b, c, big ? 46 : 30, big ? 10 : 8.5); chunks(x, z, b, c, big ? 14 : 7); mist(x, z, big ? 9 : 5, big ? 1.1 : .8);
+      const kind = (a % 10) | 0, combo = Math.max(1, (a / 10) | 0), big = kind >= 2; spray(x, z, b, c, big ? 46 : 30, big ? 10 : 8.5); chunks(x, z, b, c, big ? 14 : 7); mist(x, z, big ? 9 : 5, big ? 1.1 : .8);
       bloodDecals.add(x, z, rr(1.7, 2.5) * (big ? 1.6 : 1), rr(0, TAU), 1); for (let k = 0; k < (big ? 6 : 3); k++) bloodDecals.add(x + b * rr(.5, 3) + rr(-.8, .8), z + c * rr(.5, 3) + rr(-.8, .8), rr(.9, 1.9), rr(0, TAU), rr(.65, 1));
       killFlash = .16; killX = x; killZ = z; freeze = Math.max(freeze, kind === 3 ? .22 : big ? .07 : .028); shake += kind === 3 ? 1.1 : big ? .35 : .09;
       sound.play('kill', { pan: pan(x), gain: big ? 1.25 : 1, rate: big ? .8 : 1 }); crossFx('kill'); sound.play('splat', { pan: pan(x) });
-      const pts = [100, 150, 600, 5000][kind] * Math.max(1, f[H.COMBO]); pop('+' + fmt(pts), x, 2.4, z, f[H.COMBO] > 3 ? '#ff9a3a' : '#ffd23a', 26 + Math.min(14, f[H.COMBO] * 2 + (big ? 8 : 0)));
+      scorePop([100, 150, 600, 5000][kind] * combo, x, 2.2, z, combo, kind, b, c);
+      for (let k = 0; k < (big ? 16 : 6); k++) emit(1, x + rr(-.3, .3), rr(1.2, 2), z + rr(-.3, .3), rr(-2.6, 2.6) + b * 2, rr(3.5, 7.5), rr(-2.6, 2.6) + c * 2, rr(.45, .85), rr(.14, .26), 1, .85, .28, 1, 11);
     } else if (t === EV.PICKUP) {
       const kind = a | 0;
       if (kind === 0) { coinAcc += b; coinChain++; coinChainT = .45; sound.play('coin', { rate: 1 + Math.min(coinChain, 9) * .05, jitter: .01 }); }
       else { sound.play('pickup'); pop(['', 'AMMO', 'HEALTH +' + b, 'RAGE!', 'SHOTGUN!', 'FLAMETHROWER!', 'MINIGUN!'][kind], px, 3, pz, kind === 2 ? '#7aff9a' : '#ffffff', 32); boomT = .14; boomX = px; boomZ = pz; boomCol = kind === 2 ? [.4, 1.4, .6] : [1.2, 1.2, 1.4]; }
     } else if (t === EV.HURT && mode !== 'title') { hurtFx = .5; shake += .4; sound.play('hurt'); spray(px, pz, b === 0 ? 0 : (px - b) * .3, (pz - c) * .3, 8, 5, 1.2); bloodDecals.add(px + rr(-.5, .5), pz + rr(-.5, .5), rr(.8, 1.4), rr(0, TAU), .9); }
-    else if (t === EV.GATE) { banner('Zone ' + hl(a | 0) + ' open', ['', '', 'the street is open', 'the dead are in the yard now', 'the loading dock'][a | 0] || ''); sound.play('gate'); shake += 1; boomT = .5; boomX = x; boomZ = 0; boomCol = [1.6, 1.2, .5]; for (let k = 0; k < 40; k++) emit(0, x + rr(-1, 1), rr(.2, 2.5), rr(-9, 9), rr(-2, 2), rr(.5, 3), rr(-2, 2), rr(.8, 1.6), rr(.9, 1.7), .55, .5, .5, 0, -.5); pop('-' + fmt(b), px, 3, pz, '#ff7a6a', 28); }
-    else if (t === EV.WAVE) { const w = a | 0; banner(w % 10 === 0 ? 'Boss wave ' + hl(w) : 'Wave ' + hl(w), fmt(b) + ' of the dead', w % 10 === 0 ? 'red' : 'y'); sound.play('wave'); }
+    else if (t === EV.GATE) { banner('Zone ' + (a | 0) + ' open', ['', '', 'the street is open', 'the dead are in the yard now', 'the loading dock'][a | 0] || ''); sound.play('gate'); shake += 1; boomT = .5; boomX = x; boomZ = 0; boomCol = [1.6, 1.2, .5]; for (let k = 0; k < 40; k++) emit(0, x + rr(-1, 1), rr(.2, 2.5), rr(-9, 9), rr(-2, 2), rr(.5, 3), rr(-2, 2), rr(.8, 1.6), rr(.9, 1.7), .55, .5, .5, 0, -.5); pop('-' + fmt(b), px, 3, pz, '#ff7a6a', 28); }
+    else if (t === EV.WAVE) { const w = a | 0; banner(w % 10 === 0 ? 'Boss wave ' + w : 'Wave ' + w, fmt(b) + ' of the dead', w % 10 === 0 ? 'red' : 'gold'); sound.play('wave'); }
     else if (t === EV.BOSS) { sound.play('boss'); shake += .8; bossOn = true; }
     else if (t === EV.OVER) { sound.play('over'); gameOverPending = a; }
-    else if (t === EV.UPGRADE) { const lv = a | 0; banner(GNAMES[lv - 1] + ' ' + hl('level ' + lv), 'bought for ' + fmt(b) + ' coins'); sound.play('upgrade'); boomT = .4; boomX = px; boomZ = pz; boomCol = [1.4, 1.3, .5]; for (let k = 0; k < 30; k++) emit(1, px + rr(-.6, .6), rr(.3, 1.5), pz + rr(-.6, .6), rr(-1.5, 1.5), rr(2, 6), rr(-1.5, 1.5), rr(.6, 1.1), rr(.14, .3), 1, .85, .4, 1, 6); }
+    else if (t === EV.UPGRADE) { const lv = a | 0; banner(GNAMES[lv - 1] + ' level ' + lv, 'bought for ' + fmt(b) + ' coins'); sound.play('upgrade'); boomT = .4; boomX = px; boomZ = pz; boomCol = [1.4, 1.3, .5]; for (let k = 0; k < 30; k++) emit(1, px + rr(-.6, .6), rr(.3, 1.5), pz + rr(-.6, .6), rr(-1.5, 1.5), rr(2, 6), rr(-1.5, 1.5), rr(.6, 1.1), rr(.14, .3), 1, .85, .4, 1, 6); }
     else if (t === EV.EMPTY) sound.play('empty'); else if (t === EV.RELOAD) sound.play('reload');
-    else if (t === EV.RAGE) { sound.play('rage'); banner(hl('Rage'), 'double damage, double speed', 'red'); }
+    else if (t === EV.RAGE) { sound.play('rage'); banner('Rage', 'double damage, double speed', 'red'); }
     else if (t === EV.CLEAR) { pop('WAVE CLEAR', px, 3.2, pz, '#9fe8ff', 34); }
     else if (t === EV.SPAWN) { mist(x, z, 2, .9); if (clockT - lastGroan > .7 && Math.random() < .3) { lastGroan = clockT; sound.play('groan', { pan: pan(x), gain: .8, rate: a === 2 || a === 3 ? .7 : 1 }); } }
   }
@@ -310,36 +340,36 @@ function updateHero(f, dt) {
   const moving = Math.hypot(f[H.PVX], f[H.PVZ]) > .8; (moving ? poseRun : poseShoot)(hero, clockT * 2.4, 0);
   hero.torso.rotation.x += f[H.RECOIL] * .12; hero.g.position.set(f[H.PX], 0, f[H.PZ]); hero.g.rotation.y = f[H.FACE]; hero.g.visible = !(f[H.HURT] > 0 && Math.floor(clockT * 22) % 2 === 0); shadows.add(f[H.PX], f[H.PZ], .85);
 }
-let lastWave = 0, swipeK = 1, ammoMax = 1, lastGunId = -1;
+let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1;
+const segEls = [...el.segs.children];
 function updateHud(f, dt) {
-  const wv = f[H.WAVE] | 0; if (wv !== lastWave) { lastWave = wv; el.waveNum.textContent = wv; swipeK ^= 1; el.waveNum.classList.toggle('k2', !!swipeK); }
-  put(el.waveLeft, f[H.BREAK] > 0 ? 'get ready' : (f[H.LEFT] | 0) + ' left');
-  const sc = fmt(f[H.SCORE]); put(el.score, sc); el.score.style.fontSize = sc.length > 9 ? '38px' : sc.length > 7 ? '46px' : '60px'; put(el.coins, fmt(f[H.COINS]));
-  const cb = f[H.COMBO], ct = cb > 1 && f[H.COMBOT] > 0 ? 'x' + cb + ' combo' : ''; if (el.combo._t !== ct) { el.combo._t = ct; el.combo.textContent = ct; el.combo.style.display = ct ? 'inline-block' : 'none'; }
-  el.hp.style.width = clamp(f[H.HP], 0, 100) + '%'; const z = clamp(((f[H.PX] > gateX[2] ? 3 : f[H.PX] > gateX[1] + .8 ? 2 : f[H.PX] > gateX[0] ? 1 : 0)), 0, 3); put(el.zoneN, 'zone ' + (z + 1) + ' / 4'); put(el.zoneName, ZNAMES[z]);
-  const timed = f[H.TLEFT] > 0, g = timed ? f[H.TGUN] | 0 : f[H.GUN] | 0; put(el.gunName, GNAMES[g]); put(el.lvl, timed ? Math.ceil(f[H.TLEFT]) + 's' : 'lv ' + (f[H.LEVEL] | 0));
+  const wv = f[H.WAVE] | 0; put(el.waveN, 'WAVE ' + wv); put(el.waveLeft, f[H.BREAK] > 0 ? 'get ready' : (f[H.LEFT] | 0) + ' left');
+  const heat = clamp(Math.ceil(wv / 2), 1, 5); if (heat !== starsLit) { if (heat > starsLit && starsLit) { const g = STARS[heat - 1].g; g.classList.remove('star-pop'); void g.getBoundingClientRect(); g.classList.add('star-pop'); } starsLit = heat; STARS.forEach((q, i) => { q.s.style.opacity = i < heat ? 1 : 0; }); }
+  put(el.coins, '$' + String(Math.floor(f[H.COINS])).padStart(6, '0'));
+  if (!popLive.length || shownScore > f[H.SCORE]) shownScore = f[H.SCORE]; put(el.score, fmt(shownScore));
+  const hp = Math.ceil(clamp(f[H.HP], 0, 100) / 10); if (hp !== lastHp) { lastHp = hp; segEls.forEach((q, i) => q.classList.toggle('off', i >= hp)); }
+  const cb = f[H.COMBO], ct = cb > 1 && f[H.COMBOT] > 0 ? 'COMBO x' + cb : ''; if (el.combo._t !== ct) { if (ct && cb > lastCombo) { el.combo.classList.remove('bump'); void el.combo.offsetWidth; el.combo.classList.add('bump'); } el.combo._t = ct; el.combo.textContent = ct; el.combo.style.display = ct ? 'block' : 'none'; } lastCombo = cb;
+  const z = clamp(((f[H.PX] > gateX[2] ? 3 : f[H.PX] > gateX[1] + .8 ? 2 : f[H.PX] > gateX[0] ? 1 : 0)), 0, 3); put(el.zoneCap, 'zone ' + (z + 1) + ' of 4 · ' + ZNAMES[z]);
+  const timed = f[H.TLEFT] > 0, g = timed ? f[H.TGUN] | 0 : f[H.GUN] | 0; put(el.gunName, GNAMES[g] + (timed ? '' : ' ' + (f[H.LEVEL] | 0)));
   if (g !== lastGunId) { lastGunId = g; ammoMax = 1; }
-  if (timed) { put(el.ammo, '∞'); put(el.res, ''); el.ammobar.style.width = clamp(f[H.TLEFT] / 30 * 100, 0, 100) + '%'; el.ammo.style.fontSize = '70px'; }
-  else { const rl = f[H.RELOAD] > 0, am = Math.floor(f[H.AMMO]); ammoMax = Math.max(ammoMax, am); put(el.ammo, rl ? 'reload' : am); el.ammo.style.fontSize = rl ? '44px' : '70px'; put(el.res, '/ ' + (f[H.RES] > 9000 ? '∞' : Math.floor(f[H.RES]))); el.ammobar.style.width = (rl ? 0 : clamp(am / ammoMax * 100, 0, 100)) + '%'; }
+  if (timed) { put(el.ammo, '∞'); put(el.res, Math.ceil(f[H.TLEFT]) + 's'); }
+  else { const rl = f[H.RELOAD] > 0, am = Math.floor(f[H.AMMO]); ammoMax = Math.max(ammoMax, am); put(el.ammo, rl ? '...' : am); put(el.res, '/ ' + (f[H.RES] > 9000 ? '∞' : Math.floor(f[H.RES]))); }
   const bossHp = f[H.BOSSHP]; el.bossbar.style.display = bossHp > 0 ? 'block' : 'none'; el.bossfill.style.width = clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100) + '%';
   el.vig.style.opacity = Math.max(hurtFx * 1.4, f[H.HP] < 30 ? .35 + .25 * Math.sin(clockT * 7) : 0); el.rage.style.opacity = f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0;
   const lv = f[H.LEVEL] | 0; const px = f[H.PX], pz = f[H.PZ], zn = f[H.ZONES] | 0; let msg = '';
-  if (zn < 4) { const gx = gateX[zn - 1], pr = f[H.PRICE0 + zn - 1]; if (Math.abs(px - gx) < 9) msg = f[H.COINS] >= pr ? 'walk to the gate' : 'zone ' + (zn + 1) + ' gate needs ' + fmt(pr) + ' coins'; }
-  if (lv < 3 && Math.hypot(px - f[H.UPX], pz - f[H.UPZ]) < 7 && !msg) msg = GNAMES[lv] + ' upgrade ' + fmt(f[H.GUNUP0 + lv - 1]) + ' coins';
+  if (zn < 4) { const gx = gateX[zn - 1], pr = f[H.PRICE0 + zn - 1]; if (Math.abs(px - gx) < 9) msg = f[H.COINS] >= pr ? 'walk into the gate' : 'zone ' + (zn + 1) + ' gate costs ' + fmt(pr) + ' coins'; }
+  if (lv < 3 && Math.hypot(px - f[H.UPX], pz - f[H.UPZ]) < 7 && !msg) msg = GNAMES[lv].toLowerCase() + ' upgrade costs ' + fmt(f[H.GUNUP0 + lv - 1]) + ' coins';
   if (performance.now() > msgLock) say(msg);
 }
-// radar: hairline circle, solid white dots for the dead, yellow for gates and pickups
-let radarT = 0; const rg = el.radar.getContext('2d');
+// radar: the /ps2 round map, the arena as the road, red blips for the dead, cyan for pickups, yellow dots along the shut gates
+let radarT = 0; const gateDots = [];
 function updateRadar(f) {
-  if (++radarT % 2) return; const S = 440, R = 207, k = R / 25, px = f[H.PX], pz = f[H.PZ], at = (x, z) => [(x - px) * k, (z - pz) * k]; const g = rg;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.save(); g.translate(S / 2, S / 2); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); g.clip();
-  const [x0, z0] = at(-19.3, -10.2), [x1, z1] = at(48.4, 10.2); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.strokeRect(x0, z0, x1 - x0, z1 - z0);
-  const zn = f[H.ZONES] | 0; g.strokeStyle = '#ffd800'; g.lineWidth = 3; for (let i = Math.max(0, zn - 1); i < 3; i++) { const [gx, a] = at(gateX[i], -10.2), [, b] = at(gateX[i], 10.2); g.beginPath(); g.moveTo(gx, a); g.lineTo(gx, b); g.stroke(); }
-  g.fillStyle = '#ffd800'; for (let i = 0; i < PN; i++) { const o = PB + i * PS; if (f[o] && f[o + 1] > 0) { const [x, z] = at(f[o + 2], f[o + 3]); g.beginPath(); g.arc(x, z, 6, 0, TAU); g.fill(); } }
-  if ((f[H.LEVEL] | 0) < 3) { const [x, z] = at(f[H.UPX], f[H.UPZ]); g.save(); g.translate(x, z); g.rotate(Math.PI / 4); g.strokeStyle = '#ffd800'; g.lineWidth = 2.5; g.strokeRect(-6, -6, 12, 12); g.restore(); }
-  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const [x, z] = at(f[o + 2], f[o + 3]), t = f[o + 1] | 0; g.beginPath(); g.arc(x, z, t === 3 ? 11 : t === 2 ? 8.5 : 6, 0, TAU); g.fill(); if (t === 3) { g.lineWidth = 2.5; g.beginPath(); g.arc(x, z, 20, 0, TAU); g.stroke(); } }
-  g.restore(); g.save(); g.translate(S / 2, S / 2); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2.4; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
-  g.rotate(-f[H.FACE] + Math.PI); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 5); g.lineTo(-8, 9); g.closePath(); g.fill(); g.restore();
+  if (++radarT % 2) return; const bl = [];
+  for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) bl.push({ x: f[o + 2], z: f[o + 3], c: f[o + 1] === 3 ? '#ff9a2a' : '#ff3a4a', r: f[o + 1] === 3 ? 16 : f[o + 1] === 2 ? 11 : 8 }); }
+  for (let i = 0; i < PN; i++) { const o = PB + i * PS; if (f[o] && f[o + 1] > 0) bl.push({ x: f[o + 2], z: f[o + 3], c: '#9fe8ff', r: 7 }); }
+  const zn = f[H.ZONES] | 0; for (let k = Math.max(0, zn - 1); k < 3; k++) for (let z = -9; z <= 9; z += 3) bl.push({ x: gateX[k], z, c: '#ffd23a', r: 5 });
+  if ((f[H.LEVEL] | 0) < 3) bl.push({ x: f[H.UPX], z: f[H.UPZ], c: '#ffd23a', r: 10 });
+  drawRadar(el.radar, { me: { x: f[H.PX], z: f[H.PZ], yaw: Math.PI }, metres: 26, roads: [[-19.3, 0, 48.4, 0, 20.4]], blips: bl });
 }
 // ---------------------------------------------------------------- the frame
 const CAM = { pos: new V3(), look: new V3(), fov: 42 }; let focus = { x: 0, z: 0 }, fl = [];
@@ -396,13 +426,15 @@ function frame(ts) {
   const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
-  if (showAim) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3), L = el.aimline; L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); }
+  if (showAim) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
   if (crossT > 0 && (crossT -= dt) <= 0) el.cross.className = '';
-  if (attract) { drawTree(clockT); const th = $('titlehi'); if (th._h !== hi) { th._h = hi; th.textContent = hi ? 'best ' + fmt(hi) : ''; } }
-  // adaptive quality: if the machine cannot hold about 40 fps, render a little smaller (never below 55%). `?q=` pins it.
-  if (!LOCKQ && mode === 'play' && raw < 120) { perfN++; perfT += raw; if (perfN >= 150) { const avg = perfT / perfN; perfN = 0; perfT = 0; if (avg > 25 && qual > .56 && clockT - lastQ > 3) { qual = Math.max(.55, qual * .8); lastQ = clockT; sizeStage(); } } }
+  updatePops(dt);
+  if (attract) { const th = $('titlehi'); if (th._h !== hi) { th._h = hi; th.textContent = hi ? 'best ' + fmt(hi) : ''; } }
+  // adaptive: if the machine cannot hold about 40 fps, the game pixels get one step bigger (twice at most). `?px=` pins them.
+  if (!PX && mode === 'play' && raw < 120) { perfN++; perfT += raw; if (perfN >= 150) { const avg = perfT / perfN; perfN = 0; perfT = 0; if (avg > 25 && coarse < 2 && clockT - lastQ > 3) { coarse++; lastQ = clockT; sizeStage(); } } }
 }
 // attract mode: the title screen sits on a live game
-mode = 'title'; el.title.classList.add('on'); $('boot').remove(); blood.init(7); window.__ms = 0;
-window.DEADINK = { blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
+mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
+window.DEADINK = { pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 requestAnimationFrame(frame);
+setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen

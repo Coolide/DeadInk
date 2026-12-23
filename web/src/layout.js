@@ -7,3 +7,4 @@ export const ZB = 64, ZN = 140, ZS = 12, BB = 1792, BN = 96, BS = 8, PB = 2560, 
 export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, UPGRADE: 10, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15 };
 export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun'];
 export const SFX = { pistol: 0, smg: 1, rifle: 2, shotgun: 3, flame: 4, minigun: 5, hit: 6, kill: 7, coin: 8, pickup: 9, gate: 10, wave: 11, boss: 12, hurt: 13, heart: 14, over: 15, upgrade: 16, empty: 17, reload: 18, rage: 19, groan: 20, splat: 21 };
+export const CB = 3800, CN = 40, CS = 5;   // props the hero and the dead cannot walk through: x, z, half width, half depth (-1 = circle), turn

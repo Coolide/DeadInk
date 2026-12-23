@@ -29,10 +29,14 @@ const hex = (h) => { const n = typeof h === 'string' ? parseInt(h.slice(1), 16) 
 const css = (h, k = 1, a = 1) => { const c = hex(h).map((v) => clamp(v * k) * 255 | 0); return `rgba(${c},${a})`; };
 
 // ------------------------------------------------------------ painted textures (canvas, filtered soft, like a texture on a memory card budget)
+// DEADINK: /low-poly look. Textures are painted big, then squeezed to at most `cap` pixels and drawn with nearest-neighbour filtering (chunky texels).
+// `soft: true` keeps a texture smooth (glows, soft shadows).
 function tex(w, h, draw, o = {}) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); draw(g, w, h);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter;
-  t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = o.mip !== false; t.anisotropy = o.aniso || 8; return t;
+  let cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); draw(g, w, h);
+  const soft = o.soft === true, cap = o.cap || 96;
+  if (!soft && Math.max(w, h) > cap) { const k = cap / Math.max(w, h), c2 = document.createElement('canvas'); c2.width = Math.max(4, Math.round(w * k)); c2.height = Math.max(4, Math.round(h * k)); const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = true; g2.imageSmoothingQuality = 'high'; g2.drawImage(cv, 0, 0, c2.width, c2.height); cv = c2; }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = soft ? THREE.LinearFilter : THREE.NearestFilter;
+  t.minFilter = o.mip === false ? (soft ? THREE.LinearFilter : THREE.NearestFilter) : (soft ? THREE.LinearMipmapLinearFilter : THREE.NearestMipmapNearestFilter); t.generateMipmaps = o.mip !== false; t.anisotropy = soft ? (o.aniso || 8) : 1; return t;
 }
 const rect = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const speckle = (g, x, y, w, h, n, dark = .25, light = .12, s = 2) => { for (let i = 0; i < n; i++) { const d = rnd() < .6; g.fillStyle = d ? `rgba(0,0,10,${rnd() * dark})` : `rgba(255,245,230,${rnd() * light})`; g.fillRect(x + rnd() * w, y + rnd() * h, 1 + rnd() * s, 1 + rnd() * s); } };
@@ -49,13 +53,15 @@ const G = {
   uLP: { value: [...Array(NL)].map(() => new THREE.Vector4(0, -99, 0, 1)) }, uLC: { value: [...Array(NL)].map(() => new V3()) },   // street lamps near the subject
   uDP: { value: [...Array(ND)].map(() => new THREE.Vector4(0, -99, 0, 1)) }, uDC: { value: [...Array(ND)].map(() => new V3()) },   // flashing lights, hit everything
   uFogC: { value: new V3(.155, .10, .30) }, uFogR: { value: new THREE.Vector2(16, 74) }, uEnv: { value: null },
+  uSnap: { value: new THREE.Vector2(1e5, 1e5) },   // DEADINK: half the render size; vertices snap to whole pixels (the PS1 wobble)
 };
 const WHITE = tex(4, 4, (g) => rect(g, 0, 0, 4, 4, '#fff'));
 G.uEnv.value = tex(128, 128, (g) => {                          // the chrome reflection map: night sky, a hot horizon, a few street lamps
   shade(g, 0, 0, 128, 60, '#0a0c30', '#4a3c86'); shade(g, 0, 56, 128, 14, '#ff9a4a', '#5a2a50'); shade(g, 0, 70, 128, 58, '#140c22', '#05040c');
   for (const x of [10, 31, 55, 78, 99, 119]) { blot(g, x, 40, 13, 0xffc27a, .9); rect(g, x - 1.5, 26, 3, 26, '#fff2d0'); } blot(g, 44, 62, 18, 0xff3c9a, .8); blot(g, 106, 62, 16, 0x38d8e8, .7);
 });
-const LIGHT = `uniform vec3 uAmbT,uAmbB,uKeyD,uKeyC,uFill,uEye; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}]; uniform vec4 uDP[${ND}]; uniform vec3 uDC[${ND}];
+const SNAP = `uniform vec2 uSnap; vec4 snapPos(vec4 p){ if (p.w > 0.) p.xy = floor(p.xy / p.w * uSnap + .5) / uSnap * p.w; return p; }\n`;
+const LIGHT = SNAP + `uniform vec3 uAmbT,uAmbB,uKeyD,uKeyC,uFill,uEye; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}]; uniform vec4 uDP[${ND}]; uniform vec3 uDC[${ND}];
 vec3 pt(vec4 P, vec3 C, vec3 w, vec3 n){ vec3 d = P.xyz - w; float r = length(d) + .001, a = max(0., 1. - r / P.w); return C * a * a * (.28 + .72 * max(0., dot(n, d / r))); }
 vec3 flash(vec3 w, vec3 n){ vec3 L = vec3(0.); for (int i = 0; i < ${ND}; i++) L += pt(uDP[i], uDC[i], w, n); return L; }\n`;
 const CAP = [.30, .30, .52], CAB = [.17, .12, .26];
@@ -87,7 +93,7 @@ function mat(o = {}) {
         #ifdef USE_INSTANCING_COLOR
         vC *= instanceColor;
         #endif
-        vL = L / (1. + .22 * L * L); vUv = uv + uUvO; vec4 v = viewMatrix * w; vV = v.xyz; vN = mat3(viewMatrix) * n; vD = -v.z; gl_Position = projectionMatrix * v; }`,
+        vL = L / (1. + .22 * L * L); vUv = uv + uUvO; vec4 v = viewMatrix * w; vV = v.xyz; vN = mat3(viewMatrix) * n; vD = -v.z; gl_Position = snapPos(projectionMatrix * v); }`,
     fragmentShader: `uniform sampler2D map, uEnv; uniform float uGlow, uEnvK, uEnvO, uOp, uNoFog; uniform vec3 uFogC; uniform vec2 uFogR; varying vec2 vUv; varying vec3 vL, vC, vN, vV; varying float vD;
       ${o.glowMap ? 'uniform sampler2D uGlowM;' : ''}
       void main(){ vec4 t = texture2D(map, vUv);
@@ -164,7 +170,7 @@ const ATLAS = tex(256, 256, (g) => {
   const q = g.createRadialGradient(192, 64, 0, 192, 64, 62); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.14, 'rgba(255,255,255,.62)'); q.addColorStop(.4, 'rgba(255,255,255,.17)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(128, 0, 128, 128);   // 1 glow
   const s = g.createLinearGradient(0, 130, 0, 254); s.addColorStop(0, 'rgba(255,255,255,0)'); s.addColorStop(.75, 'rgba(255,255,255,.9)'); s.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = s; g.fillRect(54, 130, 20, 124);   // 2 streak
   g.fillStyle = '#fff'; g.fillRect(176, 176, 32, 32);                                                                                                               // 3 speck
-}, { mip: false });
+}, { mip: false, soft: true });
 class Sprites {
   constructor(max, parent) { this.n = max; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const A = (k, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
@@ -196,22 +202,23 @@ class Stage {
     this.w = o.w || 432; this.h = o.h || Math.round(this.w * 16 / 9);  /* DEADINK: o.h for landscape */ const R = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(o.W || 1080, o.H || 1920, false);  /* DEADINK: output size */ R.outputColorSpace = THREE.LinearSRGBColorSpace; R.autoClear = true;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, (o.W || 1080) / (o.H || 1920), .1, 400)  /* DEADINK: aspect */; this.vcam = new THREE.PerspectiveCamera(); this.dry = [];       // dry: things the wet ground must not mirror
     const T = (w, h, s = 0, d = true) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: d, samples: s });
-    this.samples = o.samples ?? 0; this.bw = o.bw || this.w; this._T = T;  /* DEADINK: bw = the width the glow blur step is measured in, so it looks the same at any render size */
+    this.pixel = !!o.pixel; this.samples = o.samples ?? 0; this.bw = o.bw || this.w; this._T = T;  /* DEADINK: bw = the width the glow blur step is measured in, so it looks the same at any render size */
     this.A = T(this.w, this.h, this.samples); this.B = T(this.w, this.h, this.samples); this.M = T(this.w >> 1, this.h >> 1); this.b1 = T(this.w >> 2, this.h >> 2, 0, false); this.b2 = T(this.w >> 2, this.h >> 2, 0, false);
     this.mirror = { tM: { value: this.M.texture }, uTM: { value: new THREE.Matrix4() } };
     this.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.q.frustumCulled = false; this.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); const vs = 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }', S = (u, f) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: 'varying vec2 vU; ' + f, depthTest: false, depthWrite: false });
     this.blur = S({ t: { value: null }, d: { value: new THREE.Vector2() }, k: { value: 0 } }, `uniform sampler2D t; uniform vec2 d; uniform float k; void main(){ vec3 c = vec3(0.); float W = 0.; for (int i = -6; i <= 6; i++) { float f = float(i), w = exp(-f * f / 14.); vec3 s = min(texture2D(t, vU + d * f).rgb, vec3(1.3)); if (k > 0.) s = max(s - k, 0.) / (1. - k); c += s * w; W += w; } gl_FragColor = vec4(c / W, 1.); }`);
     this.look = { ghost: .26, glow: .30, sat: 1.10, exposure: 1.14, ...o.look };
-    this.post = S({ tA: { value: this.A.texture }, tB: { value: this.B.texture }, tG: { value: this.b2.texture }, uPx: { value: new THREE.Vector2(1 / this.w, 1 / this.h) }, uK: { value: new THREE.Vector4() }, uF: { value: 0 }, uC: { value: o.comb ?? 1 }, uN: { value: o.grain ?? .022 } }, `uniform sampler2D tA, tB, tG; uniform vec2 uPx; uniform vec4 uK; uniform float uF, uC, uN;  /* DEADINK: uC interlace comb strength, uN grain */
+    this.post = S({ tA: { value: this.A.texture }, tB: { value: this.B.texture }, tG: { value: this.b2.texture }, uPx: { value: new THREE.Vector2(1 / this.w, 1 / this.h) }, uK: { value: new THREE.Vector4() }, uF: { value: 0 }, uC: { value: o.comb ?? 1 }, uN: { value: o.grain ?? .022 }, uB: { value: o.bleed ?? 1 }, uQ: { value: o.levels ?? 0 } }, `uniform sampler2D tA, tB, tG; uniform vec2 uPx; uniform vec4 uK; uniform float uF, uC, uN, uB, uQ;  /* DEADINK: uC interlace comb strength, uN grain */
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      void main(){ float row = mod(floor(vU.y / uPx.y) + uF, 2.); vec2 o = vec2(uPx.x * .42, 0.);                                                   // composite cable: colour bleeds sideways a little
+      void main(){ float row = mod(floor(vU.y / uPx.y) + uF, 2.); vec2 o = vec2(uPx.x * .42 * uB, 0.);                                                   // composite cable: colour bleeds sideways a little
         vec3 a = texture2D(tA, vU).rgb; a = vec3(mix(a.r, texture2D(tA, vU + o).r, .7), a.g, mix(a.b, texture2D(tA, vU - o).b, .7));
         vec3 b = texture2D(tB, vU - vec2(uPx.x * .3, 0.)).rgb, c = mix(a, b, uK.x * mix(1., .72 + .56 * row, uC));                                              // the odd field is a little older: ghost + interlace comb
         c = c * uK.w + texture2D(tG, vU).rgb * uK.y; c = c / (1. + max(c - .75, 0.) * .5); c = clamp(c, 0., 1.); float l = dot(c, vec3(.3, .59, .11)); c = clamp(mix(vec3(l), c, uK.z), 0., 1.); c = c * (1. + .10 * (1. - c)); c = mix(c, c * c * (3. - 2. * c), .42);
-        vec2 q = vU - .5; c *= 1. - .62 * dot(q, q); c = c * .975 + vec3(.012, .008, .030); c += (h(floor(vU / uPx) + uF * 17.) - .5) * uN; gl_FragColor = vec4(clamp(c, 0., 1.), 1.); }`);
+        vec2 q = vU - .5; c *= 1. - .62 * dot(q, q); c = c * .975 + vec3(.012, .008, .030); c += (h(floor(vU / uPx) + uF * 17.) - .5) * uN; c = clamp(c, 0., 1.); if (uQ > 0.) { const float BY[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); ivec2 qq = ivec2(mod(gl_FragCoord.xy, 4.)); float th = (BY[qq.x + qq.y * 4] + .5) / 16. - .5; c = clamp(floor(c * uQ + th + .5) / uQ, 0., 1.); } gl_FragColor = vec4(c, 1.); }`);   // DEADINK: 15-bit ordered dither
   }
   // DEADINK: change the canvas size (W x H device pixels) and the internal render size (w x h) while running
   resize(W, H, w, h) {
+    if (this.pixel) { W = w; H = h; } G.uSnap.value.set(w / 2, h / 2);
     this.r.setSize(W, H, false); this.w = w; this.h = h; const T = this._T; for (const k of ['A', 'B', 'M', 'b1', 'b2']) this[k].dispose();
     this.A = T(w, h, this.samples); this.B = T(w, h, this.samples); this.M = T(w >> 1, h >> 1); this.b1 = T(w >> 2, h >> 2, 0, false); this.b2 = T(w >> 2, h >> 2, 0, false);
     this.mirror.tM.value = this.M.texture; const u = this.post.uniforms; u.tG.value = this.b2.texture; u.tA.value = this.A.texture; u.tB.value = this.B.texture; u.uPx.value.set(1 / w, 1 / h);
@@ -239,7 +246,7 @@ class Stage {
 // wet ground for a Stage: give it a painted texture (in metres) and it mirrors whatever stands on it, smeared down the screen, strongest in the puddles
 function wetMat(stage, map, o = {}) {
   return new THREE.ShaderMaterial({ vertexColors: true, uniforms: { ...G, ...stage.mirror, map: { value: map }, uM: { value: o.metres || 8 }, uWet: { value: o.wet ?? .75 } },
-    vertexShader: LIGHT + `attribute vec3 bake; uniform mat4 uTM; varying vec4 vR; varying vec3 vL, vW, vC; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vC = color; vL = bake + flash(w.xyz, vec3(0., 1., 0.)); vL = vL / (1. + .22 * vL * vL); vR = uTM * w; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
+    vertexShader: LIGHT + `attribute vec3 bake; uniform mat4 uTM; varying vec4 vR; varying vec3 vL, vW, vC; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vC = color; vL = bake + flash(w.xyz, vec3(0., 1., 0.)); vL = vL / (1. + .22 * vL * vL); vR = uTM * w; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = snapPos(projectionMatrix * v); }`,
     fragmentShader: `uniform sampler2D map, tM; uniform float uM, uWet; uniform vec3 uFogC, uEye; uniform vec2 uFogR; varying vec4 vR; varying vec3 vL, vW, vC; varying float vD;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       void main(){ vec3 c = texture2D(map, vW.xz / uM).rgb * vC * vL; float pud = smoothstep(.50, .74, n(vW.xz * .42) * .7 + n(vW.xz * 1.3 + 9.) * .3), gr = 1. - abs(normalize(uEye - vW).y), k = uWet * (.20 + .80 * gr * gr) * mix(.55, 1.1, pud);

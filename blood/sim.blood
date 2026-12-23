@@ -62,6 +62,10 @@ const PS: u64 = 8
 const EB: u64 = 3072
 const EN: u64 = 120
 const ES: u64 = 6
+// props the player and the dead cannot walk through: x, z, half width, half depth, turn about y (half depth < 0 means a circle of radius half width)
+const CB: u64 = 3800
+const CN: u64 = 40
+const CS: u64 = 5
 pub const STATE_LEN: u64 = 4096
 
 // event codes
@@ -189,6 +193,75 @@ fn clamp_xz(s: [f32], x: f32, z: f32, r: f32) -> (f32, f32) {
     (nx, nz)
 }
 
+/// Pushes a circle of radius r out of every prop. Returns the new position and 1.0 if anything pushed it.
+fn push_props(s: [f32], x: f32, z: f32, r: f32) -> (f32, f32, f32) {
+    let nx: f32 = x
+    let nz: f32 = z
+    let hit: f32 = 0.0
+    for i in 0..CN {
+        let o: u64 = CB + i * CS
+        let hx: f32 = s[o + 2]
+        let hz: f32 = s[o + 3]
+        if hx > 0.0 {
+            let dx: f32 = nx - s[o]
+            let dz: f32 = nz - s[o + 1]
+            if hz < 0.0 {
+                let rr: f32 = hx + r
+                let d2: f32 = dx * dx + dz * dz
+                if d2 < rr * rr {
+                    let d: f32 = d2.sqrt().max(0.0001)
+                    nx = s[o] + dx / d * rr
+                    nz = s[o + 1] + dz / d * rr
+                    hit = 1.0
+                }
+            } else {
+                let c: f32 = s[o + 4].cos()
+                let sn: f32 = s[o + 4].sin()
+                let lx: f32 = dx * c - dz * sn
+                let lz: f32 = dx * sn + dz * c
+                let ex: f32 = hx + r
+                let ez: f32 = hz + r
+                if lx.abs() < ex && lz.abs() < ez {
+                    let ox: f32 = lx
+                    let oz: f32 = lz
+                    if ex - lx.abs() < ez - lz.abs() {
+                        ox = if lx >= 0.0 { ex } else { -ex }
+                    } else {
+                        oz = if lz >= 0.0 { ez } else { -ez }
+                    }
+                    nx = s[o] + ox * c + oz * sn
+                    nz = s[o + 1] - ox * sn + oz * c
+                    hit = 1.0
+                }
+            }
+        }
+    }
+    (nx, nz, hit)
+}
+/// The walls and gates first, then the props (pushed a few times so two close props both get a say), then the walls again.
+/// If a gap between props is too tight for the circle, the move is refused: you stay where you were.
+fn move_clear(s: [f32], ox: f32, oz: f32, x: f32, z: f32, r: f32) -> (f32, f32, f32) {
+    let (ax, az) = clamp_xz(s, x, z, r)
+    let px: f32 = ax
+    let pz: f32 = az
+    let hit: f32 = 0.0
+    for it in 0..4 {
+        let (qx, qz, h) = push_props(s, px, pz, r)
+        if h > 0.0 {
+            hit = 1.0
+            let (wx, wz) = clamp_xz(s, qx, qz, r)
+            px = wx
+            pz = wz
+        }
+    }
+    let (_ux, _uz, still) = push_props(s, px, pz, r)
+    if still > 0.0 {
+        px = ox
+        pz = oz
+        hit = 1.0
+    }
+    (px, pz, hit)
+}
 // ---------------------------------------------------------------- init
 @export("init")
 pub fn init(mut s: [f32], seed: u32) {
@@ -408,7 +481,7 @@ fn kill_zombie(mut s: [f32], o: u64, dx: f32, dz: f32) {
     s[H_COMBOT] = 2.2
     let pts: f32 = z_pts(kind) * s[H_COMBO]
     s[H_SCORE] += pts
-    emit(mut s, E_KILL, x, z, kind.to_f32(), dx, dz)
+    emit(mut s, E_KILL, x, z, kind.to_f32() + s[H_COMBO] * 10.0, dx, dz)   // kind in the units, the combo in the tens
     pickup_add(mut s, 0.0, x + (rnd(mut s) - 0.5) * 0.8, z + (rnd(mut s) - 0.5) * 0.8, z_coin(kind))
     let r: f32 = rnd(mut s)
     if kind == 3 {
@@ -452,7 +525,7 @@ fn move_player(mut s: [f32], dt: f32) {
     let k: f32 = (dt * 14.0).min(1.0)
     s[H_PVX] += (tx - s[H_PVX]) * k
     s[H_PVZ] += (tz - s[H_PVZ]) * k
-    let (nx, nz) = clamp_xz(s, s[H_PX] + s[H_PVX] * dt, s[H_PZ] + s[H_PVZ] * dt, 0.45)
+    let (nx, nz, _hit) = move_clear(s, s[H_PX], s[H_PZ], s[H_PX] + s[H_PVX] * dt, s[H_PZ] + s[H_PVZ] * dt, 0.45)
     s[H_PX] = nx
     s[H_PZ] = nz
     let ax: f32 = s[H_IN_AX] - nx
@@ -587,7 +660,23 @@ fn update_zombies(mut s: [f32], dt: f32) {
                     }
                 }
             }
-            let (nx, nz) = clamp_xz(s, x + (vx + ax) * dt, z + (vz + az) * dt, r)
+            let (px1, pz1, hit) = move_clear(s, x, z, x + (vx + ax) * dt, z + (vz + az) * dt, r)
+            let nx: f32 = px1
+            let nz: f32 = pz1
+            if hit > 0.0 {
+                // blocked by a prop: slide round it, the way that keeps closing on the target
+                let wx: f32 = (vx + ax) * dt - (px1 - x)
+                let wz: f32 = (vz + az) * dt - (pz1 - z)
+                let wl: f32 = (wx * wx + wz * wz).sqrt()
+                if wl > 0.00001 {
+                    let tx2: f32 = -wz / wl
+                    let tz2: f32 = wx / wl
+                    let side: f32 = if tx2 * dx + tz2 * dz >= 0.0 { 1.0 } else { -1.0 }
+                    let (qx, qz, _h2) = move_clear(s, px1, pz1, px1 + tx2 * side * sp * dt, pz1 + tz2 * side * sp * dt, r)
+                    nx = qx
+                    nz = qz
+                }
+            }
             s[o + 2] = nx
             s[o + 3] = nz
             s[o + 8] += dt * sp * 2.2
@@ -763,6 +852,29 @@ test "gun bench upgrades the pistol to the smg" {
     assert s[H_GUN] == 1.0
 }
 
+test "the player cannot walk through a prop, and slides along it" {
+    let s = new_state()
+    init(mut s, 1)
+    s[CB] = -9.0
+    s[CB + 1] = 0.0
+    s[CB + 2] = 1.0
+    s[CB + 3] = 1.0
+    s[H_PX] = -12.0
+    s[H_IN_MX] = 1.0
+    for i in 0..200 { step(mut s, 0.016) }
+    assert s[H_PX] < -9.0 - 1.0 - 0.4
+    // a circle prop
+    let t = new_state()
+    init(mut t, 1)
+    t[CB] = -9.0
+    t[CB + 1] = 0.0
+    t[CB + 2] = 0.5
+    t[CB + 3] = -1.0
+    t[H_PX] = -12.0
+    t[H_IN_MX] = 1.0
+    for i in 0..200 { step(mut t, 0.016) }
+    assert t[H_PX] < -9.0 - 0.5 - 0.4
+}
 test "the player cannot walk through a closed gate" {
     let s = new_state()
     init(mut s, 1)

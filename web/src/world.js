@@ -58,7 +58,8 @@ export function coinField(scene, max = 60) {
 // ---------------------------------------------------------------- the world
 export function buildWorld(stage) {
   const scene = stage.scene, LAMPS = [], city = group(scene);
-  mood({}); nightSky(scene);
+  // a warm dusk, lit from the camera side so every face you look at has light on it; thin fog so the whole arena reads
+  mood({ sky: [.62, .56, .70], ground: [.40, .33, .40], key: [.78, .58, .40], keyDir: [-.40, .78, .50], fog: [.30, .21, .30], fogRange: [46, 130], fill: [.42, .38, .38] }); nightSky(scene);
   const SH = {
     ink: shopTex('INK & CO', 'glass', '#5a3a4a', '#ffb070', '#ff7a6a'), diner: shopTex('DINER', 'glass', '#7a3848', '#ffb45a', '#ff6a8a'), shut: shopTex('', 'shutter', '#584a68', '#000000'),
     tv: shopTex('VIDEO', 'glass', '#3a3f70', '#b58cff', '#ffe24a'), hw: shopTex('HARDWARE', 'glass', '#6a5040', '#ffcf80', '#ffd9a0'), wash: shopTex('LAUNDRY', 'glass', '#4a5878', '#9fe0ff', '#7fe8ff'),
@@ -86,8 +87,8 @@ export function buildWorld(stage) {
   stage.dry.push(new Build().ink('#262238').quad([-140, -.04, 90], [160, -.04, 90], [160, -.04, -90], [-140, -.04, -90]).mesh(mat({}), scene));   // dry: the wet ground must not mirror it
 
   // ---- ground
-  const asphalt = tex(512, 512, (g) => { rect(g, 0, 0, 512, 512, '#5c5a72'); speckle(g, 0, 0, 512, 512, 14000, .30, .20, 2); for (let k = 0; k < 9; k++) { g.fillStyle = `rgba(20,16,34,${.1 + rnd() * .22})`; g.fillRect(rnd() * 480, rnd() * 480, 30 + rnd() * 110, 20 + rnd() * 80); } g.strokeStyle = 'rgba(14,10,24,.65)'; for (let k = 0; k < 15; k++) { g.lineWidth = 1 + rnd() * 2; g.beginPath(); let x = rnd() * 512, y = rnd() * 512; g.moveTo(x, y); for (let q = 0; q < 7; q++) g.lineTo(x += rr(-32, 32), y += rr(-32, 32)); g.stroke(); } }, { aniso: 8 });
-  const concrete = tex(512, 512, (g) => { rect(g, 0, 0, 512, 512, '#6e6c80'); speckle(g, 0, 0, 512, 512, 9000, .24, .22, 2); for (let k = 0; k < 8; k++) { rect(g, k * 64, 0, 3, 512, 'rgba(20,14,34,.55)'); rect(g, 0, k * 64, 512, 3, 'rgba(20,14,34,.55)'); } for (let k = 0; k < 14; k++) blot(g, rnd() * 512, rnd() * 512, 14 + rnd() * 30, 0x1a1428, .35); grime(g, 0, 0, 512, 512, 100, .2); }, { aniso: 8 });
+  const asphalt = tex(512, 512, (g) => { rect(g, 0, 0, 512, 512, '#8a8499'); speckle(g, 0, 0, 512, 512, 14000, .26, .20, 2); for (let k = 0; k < 9; k++) { g.fillStyle = `rgba(30,24,44,${.08 + rnd() * .16})`; g.fillRect(rnd() * 480, rnd() * 480, 30 + rnd() * 110, 20 + rnd() * 80); } g.strokeStyle = 'rgba(14,10,24,.65)'; for (let k = 0; k < 15; k++) { g.lineWidth = 1 + rnd() * 2; g.beginPath(); let x = rnd() * 512, y = rnd() * 512; g.moveTo(x, y); for (let q = 0; q < 7; q++) g.lineTo(x += rr(-32, 32), y += rr(-32, 32)); g.stroke(); } }, { aniso: 8 });
+  const concrete = tex(512, 512, (g) => { rect(g, 0, 0, 512, 512, '#9a98a8'); speckle(g, 0, 0, 512, 512, 9000, .22, .22, 2); for (let k = 0; k < 8; k++) { rect(g, k * 64, 0, 3, 512, 'rgba(20,14,34,.55)'); rect(g, 0, k * 64, 512, 3, 'rgba(20,14,34,.55)'); } for (let k = 0; k < 14; k++) blot(g, rnd() * 512, rnd() * 512, 14 + rnd() * 30, 0x1a1428, .35); grime(g, 0, 0, 512, 512, 100, .2); }, { aniso: 8 });
   const flat = (b, x0, z0, x1, z1, y, s = 1.4) => b.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], Math.ceil((x1 - x0) / s), Math.ceil((z1 - z0) / s));
   const g1 = flat(new Build(), -30, -12, 20.2, 12.4, 0).mesh(wetMat(stage, asphalt, { metres: 8, wet: .82 }), scene, { lamps: LAMPS, amb: .95 }); stage.dry.push(g1);
   const g2 = flat(new Build(), 21, -12, 50, 12.4, 0).mesh(wetMat(stage, concrete, { metres: 8, wet: .55 }), scene, { lamps: LAMPS, amb: .95 }); stage.dry.push(g2);
@@ -107,23 +108,25 @@ export function buildWorld(stage) {
   scene.add(shut);
 
   // ---- props: barrels, crates, barriers, wrecks
-  const props = group(scene);
+  const props = group(scene), colliders = [];   // [x, z, half width, half depth (-1 = circle), turn]: the sim keeps the hero and the dead out of these
+  const col = (x, z, hx, hz, rot = 0) => colliders.push([x, z, hx, hz, rot]);
   const crateT = tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, '#8a6a44'); for (let k = 0; k < 4; k++) rect(g, 0, k * 16 + 2, 64, 3, 'rgba(40,20,10,.5)'); rect(g, 0, 0, 5, 64, '#5a4028'); rect(g, 59, 0, 5, 64, '#5a4028'); rect(g, 0, 0, 64, 5, '#5a4028'); rect(g, 0, 59, 64, 5, '#5a4028'); speckle(g, 0, 0, 64, 64, 200, .3, .1, 2); });
-  const crate = (x, z, s = 1, r = 0) => { const b = new Build().ink('#ffffff').box(1.1 * s, 1.1 * s, 1.1 * s, 0, .55 * s, 0); const m = b.mesh(mat({ map: crateT }), props); m.position.set(x, 0, z); m.rotation.y = r; return m; };
-  const barrel = (x, z, c = '#2e4a8a') => { const m = new Build().ink(c).tube(.42, .42, 1.05, 12).ink('#1a1a24').at(0, .96, 0).tube(.43, .43, .1, 12).mesh(mat({ env: .35 }), props, { crease: 40 }); m.position.set(x, 0, z); return m; };
-  const barrier = (x, z, r = 0) => { const m = new Build().ink('#8a8498').box(2.6, .9, .8, 0, .45, 0).ink('#c8c0d4').box(2.6, .1, .84, 0, .92, 0).mesh(mat({}), props); m.position.set(x, 0, z); m.rotation.y = r; return m; };
+  const crate = (x, z, s = 1, r = 0) => { const b = new Build().ink('#ffffff').box(1.1 * s, 1.1 * s, 1.1 * s, 0, .55 * s, 0); const m = b.mesh(mat({ map: crateT }), props); m.position.set(x, 0, z); m.rotation.y = r; col(x, z, .55 * s, .55 * s, r); return m; };
+  const barrel = (x, z, c = '#2e4a8a') => { const m = new Build().ink(c).tube(.42, .42, 1.05, 12).ink('#1a1a24').at(0, .96, 0).tube(.43, .43, .1, 12).mesh(mat({ env: .35 }), props, { crease: 40 }); m.position.set(x, 0, z); col(x, z, .43, -1); return m; };
+  const barrier = (x, z, r = 0) => { const m = new Build().ink('#8a8498').box(2.6, .9, .8, 0, .45, 0).ink('#c8c0d4').box(2.6, .1, .84, 0, .92, 0).mesh(mat({}), props); m.position.set(x, 0, z); m.rotation.y = r; col(x, z, 1.3, .4, r); return m; };
   crate(-14, -7); crate(-12.6, -7.6, .8, .5); crate(-13.4, -6, .7, .2); barrel(-15.6, -7.4); barrel(-16.4, -6.4, '#8a3a2e');
   barrier(-9, 2.4, .2); barrier(9.5, -3.4, -.3); barrier(14, 4, 1.3); crate(17.6, -8); crate(18.3, -7, .8, .3); barrel(17, 8.2, '#3a7a4a');
   crate(26, -8.4, 1.3); crate(27.4, -8.2, 1); barrel(45, -8, '#8a3a2e'); barrel(45.9, -7.2); barrel(45.4, 8.4, '#2e4a8a');
-  const wreck = car({ paint: '#6a8a5a', plate: 'DEAD 01', dirt: true, shine: .4 }, scene); wreck.g.position.set(-10, 0, -7.2); wreck.g.rotation.y = 1.25; wreck.lean(.03, -.06, 0);
-  const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(10.6, 0, 7.2); cop.g.rotation.y = -.55; cop.lean(-.02, .05, 0);
+  const wreck = car({ paint: '#6a8a5a', plate: 'DEAD 01', dirt: true, shine: .4 }, scene); wreck.g.position.set(-10, 0, -7.2); wreck.g.rotation.y = 1.25; wreck.lean(.03, -.06, 0); col(-10, -7.2, .95, 2.2, 1.25);
+  const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(10.6, 0, 7.2); cop.g.rotation.y = -.55; cop.lean(-.02, .05, 0); col(10.6, 7.2, .95, 2.2, -.55);
   // presses and paper rolls in the yard
-  const press = (x, z, r = 0) => { const g = group(props, x, 0, z); g.rotation.y = r; new Build().ink('#3a4a6a').box(4.4, 1.6, 2.2, 0, .8, 0).ink('#8a2a2e').box(4.6, .35, 2.4, 0, 1.78, 0).ink('#c8c0d4').tube(.5, .5, 2.1, 12).mesh(mat({ env: .25 }), g, { crease: 40 }); return g; };
+  const press = (x, z, r = 0) => { const g = group(props, x, 0, z); g.rotation.y = r; new Build().ink('#3a4a6a').box(4.4, 1.6, 2.2, 0, .8, 0).ink('#8a2a2e').box(4.6, .35, 2.4, 0, 1.78, 0).ink('#c8c0d4').tube(.5, .5, 2.1, 12).mesh(mat({ env: .25 }), g, { crease: 40 }); col(x, z, 2.2, 1.1, r); return g; };
   press(30, -6, 0); press(41, 5.4, .2); press(31, 6.6, -.15);
   const rollT = tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, '#d8d0c0'); for (let k = 0; k < 6; k++) rect(g, 0, k * 10 + 2, 64, 1, 'rgba(60,40,30,.35)'); speckle(g, 0, 0, 64, 64, 90, .2, .1, 2); });
-  for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { const m = new Build().ink('#ffffff').at(0, .55, 0, Math.PI / 2, 0, 0).tube(.9, .9, 1.6, 16).mesh(mat({ map: rollT }), props, { crease: 40 }); m.position.set(x, 0, z); m.rotation.y = .5; }
+  for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { const m = new Build().ink('#ffffff').at(0, .55, 0, Math.PI / 2, 0, 0).tube(.9, .9, 1.6, 16).mesh(mat({ map: rollT }), props, { crease: 40 }); m.position.set(x, 0, z); m.rotation.y = .5; col(x, z, .9, .8, .5); }
+  for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
 
-  return { scene, LAMPS, SH, shut, props, wreck, cop, assets: { crateT, asphalt, concrete }, ZONE };
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, assets: { crateT, asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced
