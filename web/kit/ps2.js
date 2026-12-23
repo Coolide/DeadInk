@@ -216,6 +216,12 @@ class Stage {
     this.mirror.uTM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
     for (const o of this.dry) o.visible = false; this.r.setRenderTarget(this.M); this.r.render(this.scene, v); for (const o of this.dry) o.visible = true; this.r.setRenderTarget(to); this.r.render(this.scene, c);
   }
+  // DEADINK: realtime render. The previous frame is kept (ping-pong) instead of being drawn a second time, so ghosting costs nothing.
+  live(t, pose, o = {}) {
+    const g = o.ghost ?? this.look.ghost; const sw = this.A; this.A = this.B; this.B = sw; pose(t); this.shot(this.A);
+    const b = this.blur.uniforms; b.t.value = this.A.texture; b.k.value = .62; b.d.value.set(2.2 / this.w, 0); this.pass(this.blur, this.b1); b.t.value = this.b1.texture; b.k.value = 0; b.d.value.set(0, 2.2 / this.h); this.pass(this.blur, this.b2);
+    const u = this.post.uniforms; u.tA.value = this.A.texture; u.tB.value = this.B.texture; u.uK.value.set(g, this.look.glow, this.look.sat, this.look.exposure); u.uF.value = Math.round(t * 30) % 2; this.pass(this.post, null);
+  }
   // pose(t) must place everything from t alone. The frame before is drawn again every time, so frames can render in any order
   render(t, pose, o = {}) {
     const g = o.ghost ?? this.look.ghost; pose(Math.max(0, t - (o.back ?? 1 / 45))); this.shot(this.B); pose(t); this.shot(this.A);

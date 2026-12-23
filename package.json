@@ -4,7 +4,12 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "mockups": "node tools/shoot.mjs"
+    "start": "node tools/serve.mjs",
+    "build:wasm": "cd blood && blood build --emit cdylib --target wasm32-unknown-unknown -o ../web/wasm/deadink.wasm",
+    "test:blood": "cd blood && blood test",
+    "smoke": "node tools/play.mjs 8",
+    "flow": "node tools/flow.mjs",
+    "mockups": "node tools/shoot3d.mjs"
   },
   "devDependencies": {
     "acorn": "^8.19.2",

@@ -1,0 +1,7 @@
+Package {
+    name: "deadink"
+    version: "0.1.0"
+    entry: "deadink.init"
+    ffi: Ffi { symbols: ["init", "step", "sfx", "music"] }
+    deps: [Dep { name: "audio", source: .Blood, caps: [.Fs] }]
+}

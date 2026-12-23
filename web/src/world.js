@@ -38,11 +38,11 @@ export function bloodField(stage, perSplat = 60) {
   }
   let n = 0;
   return {
-    meshes: out,
+    meshes: out, clear() { n = 0; for (const im of out) im.count = 0; },
     add(x, z, size, rot, dark = 1) {
-      const im = out[n % 4], i = Math.floor(n / 4); n++; if (i >= perSplat) return;
+      const k = n++ % (4 * perSplat), im = out[k % 4], i = Math.floor(k / 4);   // DEADINK: ring buffer, oldest splat is reused
       im.setMatrixAt(i, _m4.compose(_v.set(x, .028 + (n % 7) * .0007, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(size, 1, size)));
-      im.setColorAt(i, new THREE.Color(dark, dark * .85, dark * .85)); im.count = i + 1; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+      im.setColorAt(i, new THREE.Color(dark, dark * .85, dark * .85)); im.count = Math.max(im.count, i + 1); im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
     },
   };
 }
@@ -74,7 +74,7 @@ export function buildWorld(stage) {
   neon(city, LAMPS, 'BAR', -18, 6.2, -10.85, 2.4, 1.2, 0x39e6ff, { face: 'z', range: 13, power: 1.3 });
   neon(city, LAMPS, 'OPEN 24H', 10, 5.8, -10.85, 3.6, 1.1, 0xffa23a, { face: 'z', range: 13, power: 1.3 });
   neon(city, LAMPS, 'PRESSWORKS', 34, 7.4, -10.85, 7.2, 1.5, 0x7a5cff, { face: 'z', range: 16, power: 1.5 });
-  neon(city, LAMPS, 'ZONE 2', 20.2, 5.6, 0, 3.4, 1.3, 0xffd23a, { face: 'x', range: 12, power: 1.4 });
+  neon(city, LAMPS, 'ZONE 3', 20.2, 5.6, 0, 3.4, 1.3, 0xffd23a, { face: 'x', range: 12, power: 1.4 });
 
   // ---- buildings: north row, west end, thin dividing wall with the gate, east end, low wall to the south
   let i = 0; for (let x = -34; x < 56; x += 14, i++) building(city, LAMPS, x + 7, -17.5, 14, 13, 11 + [4, 12, 7, 2, 9][i % 5], WL[i % 4], { s: shopSets[i % 4] }, { faces: 's', uo: i * .25 });
@@ -130,5 +130,5 @@ export function buildWorld(stage) {
 export function blobShadows(stage, max = 80) {
   const t = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 2, 32, 32, 30); q.addColorStop(0, 'rgba(4,2,12,.85)'); q.addColorStop(.6, 'rgba(4,2,12,.45)'); q.addColorStop(1, 'rgba(4,2,12,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }, { mip: false });
   const im = new THREE.InstancedMesh(decalGeo(1, 1), mat({ map: t, alpha: 'blend', opacity: 1 }), max); im.frustumCulled = false; im.count = 0; im.renderOrder = 3; stage.scene.add(im); stage.dry.push(im);
-  let n = 0; return { add(x, z, r = .8) { if (n >= max) return; im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.identity(), _s.set(r * 2, 1, r * 2))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
+  let n = 0; return { reset() { n = 0; im.count = 0; }, add(x, z, r = .8) { if (n >= max) return; im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.identity(), _s.set(r * 2, 1, r * 2))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
 }
