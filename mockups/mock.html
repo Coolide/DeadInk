@@ -1,0 +1,217 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DEAD INK mockups</title>
+<style>
+@font-face{font-family:'Newsreader';src:url(../assets/fonts/Newsreader-500-normal.woff2);font-weight:500}
+@font-face{font-family:'Pixelify';src:url(../assets/fonts/PixelifySans-700-normal.woff2);font-weight:700}
+@font-face{font-family:'Archivo';src:url(../assets/fonts/archivo-black-400-normal.woff2)}
+@font-face{font-family:'InterTight';src:url(../assets/fonts/inter-tight-latin-800-normal.woff2);font-weight:800}
+:root{--y:#f7e409;--r:#e0261c;--ink:#141414;--paper:#f3eee1}
+html,body{margin:0;background:#222}
+#stage{position:relative;overflow:hidden;background:
+  radial-gradient(ellipse at 26% 14%,rgba(255,247,226,.6),transparent 58%),
+  radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(0,0,0,.30) 100%),#b4ac9d}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply;opacity:.5;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .27  0 0 0 0 .22  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.abs{position:absolute}
+/* white scissor edge + contact + far shadow, on a wrapper (clip-path lives on the child) */
+.cut{position:absolute;filter:drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 2px 1px rgba(0,0,0,.5)) drop-shadow(0 14px 14px rgba(0,0,0,.32))}
+.paper{width:100%;height:100%;background:var(--paper);position:relative;overflow:hidden}
+.grid{background-color:#f1ece0;background-image:
+  linear-gradient(rgba(70,110,120,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(70,110,120,.16) 1px,transparent 1px);background-size:38px 38px}
+.crease::after{content:"";position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,transparent 49.4%,rgba(0,0,0,.13) 49.9%,rgba(255,255,255,.55) 50.4%,transparent 51%),
+  linear-gradient(0deg,transparent 49.4%,rgba(0,0,0,.10) 49.9%,rgba(255,255,255,.5) 50.4%,transparent 51%)}
+.strip{font-family:'Archivo';text-transform:uppercase;letter-spacing:.02em;line-height:1;padding:.32em .6em .3em;white-space:nowrap}
+.strip.k{background:var(--ink);color:#fff}
+.strip.y{background:var(--y);color:var(--ink)}
+.strip.w{background:#fff;color:var(--ink)}
+.serif{font-family:'Newsreader',serif;font-weight:500;color:var(--ink);letter-spacing:-.02em;line-height:.95}
+.pix{font-family:'Pixelify',monospace;font-weight:700;color:var(--ink)}
+.hl{position:relative;display:inline-block;z-index:0}
+.hl::before{content:"";position:absolute;left:-.06em;right:-.08em;top:.30em;bottom:.04em;background:var(--y);z-index:-1;transform:rotate(-1.4deg) skewX(-5deg);
+  clip-path:polygon(1% 12%,8% 0,30% 6%,55% 0,80% 7%,100% 0,98% 55%,100% 100%,70% 94%,40% 100%,15% 93%,0 100%,2% 50%)}
+.pin{position:absolute;width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#9a9a9a 22%,#2b2b2b 70%);box-shadow:3px 5px 4px rgba(0,0,0,.45);transform:translate(-50%,-50%)}
+svg{overflow:visible}
+.tag{position:absolute;left:14px;bottom:10px;font:800 12px 'InterTight';color:rgba(20,20,20,.55);letter-spacing:.08em;text-transform:uppercase;z-index:99}
+.mono{font-family:ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+const Y='#f7e409', R='#e0261c', INK='#141414';
+const rng=(s)=>()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+const $=(h)=>h; let uid=0;
+
+/* ---------- shared SVG defs: halftone patterns + character symbols ---------- */
+const DEFS=`<svg width="0" height="0" style="position:absolute"><defs>
+<pattern id="ht1" width="5.2" height="5.2" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="6" height="6" fill="#f6f2e8"/><circle cx="2.6" cy="2.6" r="1.35" fill="#151515"/></pattern>
+<pattern id="ht2" width="5.2" height="5.2" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="6" height="6" fill="#f6f2e8"/><circle cx="2.6" cy="2.6" r="2.45" fill="#151515"/></pattern>
+<pattern id="ht3" width="5.2" height="5.2" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="6" height="6" fill="#e9d300"/><circle cx="2.6" cy="2.6" r="1.5" fill="#6d6200"/></pattern>
+<clipPath id="shade"><rect x="-120" y="-10" width="240" height="130"/></clipPath>
+<g id="s-shambler"><path d="M2,-19 L27,-15 Q36,-13 36,-7 Q36,-2 29,-4 L4,-8Z"/><path d="M2,19 L27,15 Q36,13 36,7 Q36,2 29,4 L4,8Z"/><ellipse cx="-1" cy="0" rx="12" ry="23"/><circle cx="5" cy="0" r="11.5"/></g>
+<g id="s-runner"><path d="M3,-14 L-22,-27 Q-28,-23 -24,-18 L2,-7Z"/><path d="M3,14 L-22,27 Q-28,23 -24,18 L2,7Z"/><ellipse cx="0" cy="0" rx="9" ry="18"/><circle cx="10" cy="0" r="10"/></g>
+<g id="s-brute"><path d="M4,-30 L36,-26 Q44,-23 43,-14 L36,-12 L8,-14Z"/><path d="M4,30 L36,26 Q44,23 43,14 L36,12 L8,14Z"/><ellipse cx="-2" cy="0" rx="17" ry="33"/><circle cx="8" cy="0" r="12"/></g>
+<g id="s-bat"><path d="M2,-3 L-8,-36 L10,-24 L18,-34 L16,-3Z"/><path d="M2,3 L-8,36 L10,24 L18,34 L16,3Z"/><ellipse cx="6" cy="0" rx="13" ry="7"/></g>
+<g id="s-hero"><path d="M6,-17 L26,-8 L28,-3 L8,-8Z"/><path d="M6,17 L26,8 L28,3 L8,8Z"/><rect x="14" y="-4.5" width="34" height="9" rx="3"/><ellipse cx="0" cy="0" rx="10.5" ry="21"/><circle cx="3" cy="0" r="10"/></g>
+</defs></svg>`;
+
+/* a halftone cut-out character: white scissor edge, halftone body, heavier dots on the shaded side, ink line, soft shadow */
+function eyes(kind){const cfg={shambler:[10,5],runner:[15,5],brute:[16,6.5],bat:[12,3]}[kind];if(!cfg)return'';const [ex,ey]=cfg,r=kind==='brute'?4.2:3.6;
+ return [-1,1].map(sg=>`<circle cx="${ex}" cy="${sg*ey}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="1.3"/><circle cx="${ex+1.2}" cy="${sg*ey}" r="${r*.45}" fill="${INK}"/>`).join('')}
+function ch(kind,x,y,deg,s=1,o={}){
+  const id='s-'+kind, hero=kind==='hero';
+  const base=hero?'url(#ht3)':'url(#ht1)', dark=hero?'#c9b800':'url(#ht2)';
+  return `<g transform="translate(${x},${y})" style="filter:drop-shadow(0 2px 1px rgba(0,0,0,.45)) drop-shadow(0 7px 6px rgba(0,0,0,.28))">
+   <g transform="rotate(${deg}) scale(${s})">
+    <use href="#${id}" fill="#fff" stroke="#fff" stroke-width="9" stroke-linejoin="round"/>
+    <use href="#${id}" fill="${hero?Y:base}" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+    ${hero?`<g clip-path="url(#shade)"><use href="#${id}" fill="url(#ht3)" opacity=".85"/></g><use href="#${id}" fill="none" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>`:`<g clip-path="url(#shade)"><use href="#${id}" fill="${dark}" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/></g>`}
+    ${eyes(kind)}${hero?`<path d="M3,-9.5 A9.5,9.5 0 0 0 3,9.5 Z" fill="${INK}"/>`:''}
+   </g></g>`;
+}
+/* red yarn: thick red cord, twist highlights, soft shadow */
+function yarn(d,w=6,op=1){return `<g style="filter:drop-shadow(0 3px 2px rgba(0,0,0,.4))" opacity="${op}"><path d="${d}" fill="none" stroke="${R}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="rgba(255,255,255,.38)" stroke-width="${w*.55}" stroke-dasharray="1.5 ${w*.9}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="rgba(90,0,0,.30)" stroke-width="${w*.3}" stroke-dasharray="${w*.9} ${w*1.5}" stroke-linecap="butt" transform="translate(.7,.9)"/></g>`}
+function squig(x,y,seed,n=15,sc=1){const r=rng(seed);let a=r()*6.28,px=x,py=y,d=`M${x},${y}`;
+  for(let i=0;i<n;i++){a+=(r()-.5)*2.6;const l=(9+r()*16)*sc;const nx=px+Math.cos(a)*l,ny=py+Math.sin(a)*l;d+=` Q${px+Math.cos(a-.6)*l*.7},${py+Math.sin(a-.6)*l*.7} ${nx},${ny}`;px=nx;py=ny}
+  return yarn(d,5.5*sc)}
+function pop(txt,x,y,sz=22,rot=0){return `<text x="${x}" y="${y}" transform="rotate(${rot} ${x} ${y})" font-family="Pixelify" font-weight="700" font-size="${sz}" fill="${Y}" stroke="${INK}" stroke-width="${sz*.2}" paint-order="stroke" stroke-linejoin="round" style="filter:drop-shadow(0 3px 2px rgba(0,0,0,.4))">${txt}</text>`}
+function bullet(x,y,deg){return `<g transform="translate(${x},${y}) rotate(${deg})" style="filter:drop-shadow(0 4px 3px rgba(0,0,0,.45))"><rect x="-9" y="-3.2" width="18" height="6.4" rx="3" fill="${Y}" stroke="${INK}" stroke-width="1.6"/><path d="M-12,-1 H-26 M-12,1.5 H-20" stroke="${INK}" stroke-opacity=".35" stroke-width="1.4" stroke-linecap="round"/></g>`}
+function flash(x,y,deg,s=1){const pts=[];for(let i=0;i<14;i++){const a=i/14*6.283,r=(i%2?9:20)*s;pts.push(`${Math.cos(a)*r},${Math.sin(a)*r}`)}return `<g transform="translate(${x},${y}) rotate(${deg})" style="filter:drop-shadow(0 3px 2px rgba(0,0,0,.4))"><polygon points="${pts.join(' ')}" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><polygon points="${pts.join(' ')}" fill="${Y}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/></g>`}
+function pickup(x,y,type,s=1){
+  const g={
+   dbl:`<g fill="${INK}" transform="rotate(32)"><path d="M-10,11 V-6 Q-10,-14 -6,-14 Q-2,-14 -2,-6 V11Z"/><path d="M2,11 V-6 Q2,-14 6,-14 Q10,-14 10,-6 V11Z"/></g>`,
+   nuke:`<polygon points="0,-13 4,-4 13,-6 7,2 13,10 3,8 0,15 -3,8 -13,10 -7,2 -13,-6 -4,-4" fill="${INK}"/>`,
+   turret:`<circle r="8" fill="${INK}"/><rect x="2" y="-3" width="14" height="6" fill="${INK}"/>`,
+   freeze:`<g stroke="${INK}" stroke-width="3.4" stroke-linecap="round"><path d="M0,-13V13M-11,-6.5L11,6.5M-11,6.5L11,-6.5"/></g>`,
+   magnet:`<path d="M-9,10V-2a9,9 0 0 1 18,0V10" fill="none" stroke="${INK}" stroke-width="5.5"/>`,
+   shield:`<path d="M0,-13L11,-8V2C11,8 5,12 0,14C-5,12 -11,8 -11,2V-8Z" fill="${INK}"/>`}[type];
+  return `<g transform="translate(${x},${y}) scale(${s})" style="filter:drop-shadow(0 2px 1px rgba(0,0,0,.45)) drop-shadow(0 7px 6px rgba(0,0,0,.28))"><circle r="25" fill="#fff"/><circle r="21" fill="${Y}" stroke="${INK}" stroke-width="2"/>${g}</g>`}
+
+/* ---------- html helpers ---------- */
+function handCut(w,h,seed,j=3){const r=rng(seed),p=[];const step=70,J=()=>(r()-.5)*j*2;
+  const cut=16+r()*18,corner=Math.floor(r()*4);
+  const C=[[0,0],[w,0],[w,h],[0,h]],pts=[];
+  const dir=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);return[(b[0]-a[0])/L,(b[1]-a[1])/L]};
+  C.forEach((c,i)=>{if(i===corner){const a=dir(c,C[(i+3)%4]),b=dir(c,C[(i+1)%4]);pts.push([c[0]+a[0]*cut,c[1]+a[1]*cut],[c[0]+b[0]*cut,c[1]+b[1]*cut])}else pts.push(c)});
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/step));
+    for(let k=0;k<n;k++){const t=k/n;p.push([a[0]+(b[0]-a[0])*t+J(),a[1]+(b[1]-a[1])*t+J()])}}
+  return 'polygon('+p.map(([x,y])=>`${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')+')'}
+function sheet(x,y,w,h,rot,seed,inner,cls='',style=''){return `<div class="cut" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotate(${rot}deg)"><div class="paper ${cls}" style="clip-path:${handCut(w,h,seed)};${style}">${inner}</div></div>`}
+function strip(txt,x,y,sz,cls='k',rot=0,extra=''){return `<div class="cut"style="left:${x}px;top:${y}px;transform:rotate(${rot}deg)"><div class="strip ${cls}" style="font-size:${sz}px;${extra}">${txt}</div></div>`}
+function pin(x,y){return `<div class="pin" style="left:${x}px;top:${y}px"></div>`}
+function svg(w,h,inner,x=0,y=0,extra=''){return `<svg class="abs" style="left:${x}px;top:${y}px;${extra}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`}
+const ang=(x,y,tx,ty)=>Math.atan2(ty-y,tx-x)*180/Math.PI;
+const F5={'0':['01110','10001','10011','10101','11001','10001','01110'],'1':['00100','01100','00100','00100','00100','00100','01110'],'2':['01110','10001','00001','00010','00100','01000','11111'],'3':['11110','00001','00001','01110','00001','00001','11110'],'4':['00010','00110','01010','10010','11111','00010','00010'],'5':['11111','10000','11110','00001','00001','10001','01110'],'6':['00110','01000','10000','11110','10001','10001','01110'],'7':['11111','00001','00010','00100','01000','01000','01000'],'8':['01110','10001','10001','01110','10001','10001','01110'],'9':['01110','10001','10001','01111','00001','00010','01100'],
+',':['00000','00000','00000','00000','00110','00100','01000'],'+':['00000','00100','00100','11111','00100','00100','00000'],'x':['00000','00000','10001','01010','00100','01010','10001'],'H':['10001','10001','10001','11111','10001','10001','10001'],'I':['01110','00100','00100','00100','00100','00100','01110'],'U':['10001','10001','10001','10001','10001','10001','01110'],'P':['11110','10001','10001','11110','10000','10000','10000']};
+function bmRects(t,px){let x=0;const r=[];for(const c of t){const g=F5[c];if(!g){x+=4*px;continue}g.forEach((row,ry)=>{for(let cx=0;cx<5;cx++)if(row[cx]==='1')r.push([x+cx*px,ry*px])});x+=6*px}return{r,w:x-px,h:7*px}}
+function bm(t,px,fill=INK,extra=''){const{r,w,h}=bmRects(t,px);return `<svg width="${w}" height="${h}" style="display:block;${extra}" viewBox="0 0 ${w} ${h}">${r.map(([x,y])=>`<rect x="${x}" y="${y}" width="${px}" height="${px}" fill="${fill}"/>`).join('')}</svg>`}
+function popbm(t,x,y,px,rot){const{r,w,h}=bmRects(t,px);const q=()=>r.map(([a,b])=>`<rect x="${a}" y="${b}" width="${px}" height="${px}"/>`).join('');
+  return `<g transform="translate(${x},${y}) rotate(${rot}) translate(${-w/2},${-h/2})" style="filter:drop-shadow(0 3px 2px rgba(0,0,0,.4))"><g fill="${INK}" stroke="${INK}" stroke-width="${px*1.3}" stroke-linejoin="round">${q()}</g><g fill="${Y}">${q()}</g></g>`}
+
+/* ---------- the arena (1100x760), reused by gameplay + video mockups ---------- */
+function arenaSVG(){
+  const P={x:560,y:400}, aim=ang(P.x,P.y,930,430);
+  const E=[['shambler',170,210],['shambler',250,345],['shambler',130,530],['shambler',310,650],['shambler',830,130],['shambler',905,300],['shambler',880,585],['shambler',690,665],['shambler',420,120],
+           ['runner',350,235],['runner',770,520],['runner',655,185],['runner',235,470],['brute',945,440,1.35],['bat',505,80],['bat',690,305],['bat',150,330]];
+  let s='';
+  // arena printing: ring + cross
+  s+=`<circle cx="550" cy="380" r="210" fill="none" stroke="rgba(20,20,20,.13)" stroke-width="3" stroke-dasharray="3 11" stroke-linecap="round"/><circle cx="550" cy="380" r="9" fill="none" stroke="rgba(20,20,20,.18)" stroke-width="2"/>`;
+  // gates (black cut-outs at the edges) + incoming yarn routes ending in pins
+  const gate=(x,y,w,h,r)=>`<g transform="translate(${x},${y})"><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="5" fill="#fff"/><rect x="${-w/2+4}" y="${-h/2+4}" width="${w-8}" height="${h-8}" rx="3" fill="url(#ht2)" stroke="${INK}" stroke-width="2"/><g transform="rotate(${r})" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M-6,-16L6,0L-6,16"/></g></g>`;
+  s+=gate(22,380,52,170,0)+gate(1078,380,52,170,180)+gate(550,22,170,52,90)+gate(550,738,170,52,-90);
+  s+=yarn('M52,380 C150,330 230,430 330,392',5)+`<circle cx="330" cy="392" r="7" fill="#444" stroke="#fff" stroke-width="2"/>`;
+  s+=yarn('M550,52 C520,110 640,140 604,198',5)+`<circle cx="604" cy="198" r="7" fill="#444" stroke="#fff" stroke-width="2"/>`;
+  // kills = yarn splats
+  s+=squig(405,305,11,16)+squig(715,430,23,15)+squig(255,575,31,17)+squig(610,590,41,14)+squig(845,210,53,16)+squig(470,520,67,12,.8)+squig(980,640,71,13,.9);
+  // pickups
+  s+=pickup(800,255,'dbl')+pickup(300,650,'turret',.85)+pickup(560,640,'shield',.85);
+  // bullets + flash
+  [[112,0],[172,-3],[236,2],[300,-1],[366,3]].forEach(([d,j])=>{const a=aim*Math.PI/180;s+=bullet(P.x+Math.cos(a)*d-Math.sin(a)*j,P.y+Math.sin(a)*d+Math.cos(a)*j,aim)});
+  // enemies
+  E.forEach(([k,x,y,sc=1])=>{const f=k==='bat'?1:1;s+=ch(k,x,y,ang(x,y,P.x,P.y),sc*1.3)});
+  // hero on top
+  s+=flash(P.x+74*Math.cos(aim*Math.PI/180),P.y+74*Math.sin(aim*Math.PI/180),aim,1.1);
+  s+=ch('hero',P.x,P.y,aim,1.35);
+  // score pops
+  s+=popbm('+100',420,285,3.2,-6)+popbm('+250',745,372,3.4,5)+popbm('+100',268,556,3,-4)+popbm('x6',640,338,3.6,-3);
+  return s}
+function arenaSheet(x,y,scale,rot,seed=3){
+  const W=1100,H=760;
+  return `<div class="abs" style="left:${x}px;top:${y}px;width:${W}px;height:${H}px;transform-origin:0 0;transform:rotate(${rot}deg) scale(${scale})">
+    ${sheet(0,0,W,H,0,seed,svg(W,H,arenaSVG(),0,0,'position:absolute'),'grid crease')}
+  </div>`}
+
+/* ---------- HUD cards ---------- */
+function card(x,y,w,h,rot,seed,inner,pinAt=true){return sheet(x,y,w,h,rot,seed,inner)+(pinAt?pin(x+w/2+ (rot*3),y+9):'')}
+function hud(){
+  let h='';
+  h+=card(1214,70,336,190,1.6,5,`<div class="strip k" style="display:inline-block;font-size:22px;margin:18px 0 0 18px">Score</div><div style="margin:12px 0 0 20px">${bm('128,450',7)}</div><div class="strip" style="font-size:13px;color:#777;padding:4px 18px 0;font-family:InterTight;font-weight:800">HI 241,900 · 1UP</div>`);
+  // thread = health
+  h+=card(1204,290,352,170,-1.2,9,`<div class="strip k" style="display:inline-block;font-size:22px;margin:18px 0 0 18px">Thread</div>`+
+    svg(352,170,`<circle cx="52" cy="108" r="30" fill="${R}" stroke="rgba(0,0,0,.35)" stroke-width="2"/><path d="M26,98C45,86 65,86 78,100M24,110C45,98 68,100 80,112M30,124C48,114 66,114 74,122" stroke="rgba(255,255,255,.4)" stroke-width="3" fill="none"/>
+    <path d="M86,108 C120,86 150,130 190,108 S250,90 290,106" stroke="rgba(20,20,20,.22)" stroke-width="5" stroke-dasharray="2 9" fill="none" stroke-linecap="round"/>
+    ${yarn('M86,108 C120,86 150,130 190,108 S210,104 226,106',7)}<circle cx="228" cy="106" r="8" fill="#444" stroke="#fff" stroke-width="2"/>`,0,0,'position:absolute')+
+    `<div class="strip" style="position:absolute;right:18px;top:20px;font-family:InterTight;font-weight:800;font-size:15px;color:#555;padding:0">3 OF 4 CUTS LEFT</div>`);
+  h+=card(1216,486,330,150,2,13,`<div class="strip k" style="display:inline-block;font-size:22px;margin:16px 0 0 18px">Combo</div><div style="position:absolute;left:30px;top:56px"><span class="hl" style="padding:0 6px">${bm('x6',9)}</span></div>`+
+    svg(330,150,yarn('M190,100 H300',6),0,0,'position:absolute')+`<div style="position:absolute;right:20px;top:122px;font:800 13px InterTight;color:#555">TIMER</div>`);
+  h+=card(1208,664,344,150,-1.4,17,`<div class="strip y" style="display:inline-block;font-size:22px;margin:16px 0 0 18px">Double shot</div><div style="margin:16px 18px 0;height:14px;background:#d8d2c2;position:relative"><div style="position:absolute;inset:0 38% 0 0;background:${INK}"></div></div><div style="margin:12px 18px 0;font:800 14px InterTight;color:#555;letter-spacing:.06em">AMMO UNLIMITED · 0:12 LEFT</div>`);
+  return h}
+
+/* ================== FRAMES ================== */
+const frames={
+ play(){ // 1600x900 gameplay
+  return `${DEFS}${arenaSheet(60,64,1,-1,3)}${hud()}
+   ${strip('Wave 07',32,36,40,'y',-4)}${strip('Next: brute',900,806,20,'k',2)}
+   <div class="tag">Mockup · gameplay 16:9 · numbers are placeholders</div>`},
+ title(){
+  // crowd sheet
+  let cs='';[[110,150,1.9],[250,260,2.1],[230,70,1.8],[400,170,2.2],[560,60,1.9],[580,250,2.0],[720,140,2.3],[890,230,2.0]].forEach(([x,y,s],i)=>cs+=ch(i%3===1?'runner':'shambler',x,y,(i*17)%25-10,s));
+  cs+=squig(300,180,5,18,1.3)+squig(660,190,15,16,1.2)+squig(820,60,25,15,1.2);
+  cs+=[[1035,0],[1115,-4],[1180,5]].map(([x,j])=>bullet(x,150+j,180)).join('');
+  cs+=flash(1130,150,180,1.6)+ch('hero',1230,150,180,2.7);
+  return `${DEFS}
+   ${sheet(150,490,1300,300,.6,4,svg(1300,300,cs,0,0,'position:absolute'),'grid')}
+   ${sheet(230,92,1140,380,-.8,8,`<div class="serif" style="position:absolute;left:0;right:0;top:42px;text-align:center;font-size:300px">Dead <span class="hl">Ink</span></div>`)}
+   ${pin(800,100)}
+   ${strip('A top-down arcade shooter',560,52,30,'y',-2)}
+   ${strip('Written in Blood',1140,430,34,'k',3)}
+   ${strip('Press start',520,806,50,'y',-1.4,'font-family:Pixelify;font-weight:700;text-transform:uppercase;')}
+   ${svg(1600,900,yarn('M1000,846 C1070,890 1170,810 1250,856',6),0,0,'position:absolute')}${pin(1252,858)}
+   <div class="abs" style="left:46px;top:30px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.35))">${bm('1UP 000000',4,'#fff')}</div>
+   <div class="abs" style="right:46px;top:30px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.35))">${bm('HI 241900',4,'#fff')}</div>
+   <div class="tag">Mockup · title screen</div>`},
+ roster(){
+  const W=250,H=300, sh='filter:drop-shadow(0 2px 1px rgba(0,0,0,.45)) drop-shadow(0 7px 6px rgba(0,0,0,.28))';
+  const mk=(kind,name,stats,i,s,rot)=>{const x=40+i*290,y=230;return `${sheet(x,y,W,H,rot,x+y,svg(W,H,ch(kind,W/2,112,-90,s),0,0,'position:absolute'),'grid')}${strip(name,x+14,y+H-92,24,'k',rot*1.4)}${strip(stats,x+18,y+H-46,13,'w',rot)}`};
+  const pk=(t,name,stats,i,rot)=>{const x=40+i*250,y=590,w=220,h=250;return `${sheet(x,y,w,h,rot,x*3+y,svg(w,h,pickup(110,96,t,1.6),0,0,'position:absolute'),'grid')}${strip(name,x+14,y+h-86,19,'y',rot*1.5)}${strip(stats,x+18,y+h-44,13,'w',rot)}`};
+  const pen=`<g transform="translate(170,118) rotate(-32)" style="${sh}"><g stroke="#fff" stroke-width="10" stroke-linejoin="round" fill="#fff"><rect x="-118" y="-17" width="176" height="34" rx="7"/><path d="M58,-17 L104,-5 L104,5 L58,17Z"/></g><rect x="-118" y="-17" width="176" height="34" rx="7" fill="${R}" stroke="${INK}" stroke-width="2"/><path d="M58,-17 L104,-5 L104,5 L58,17Z" fill="url(#ht2)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><rect x="-96" y="-17" width="10" height="34" fill="rgba(0,0,0,.2)"/><g transform="translate(24,0)"><circle cx="0" cy="-6" r="6" fill="#fff" stroke="${INK}" stroke-width="1.6"/><circle cx="0" cy="8" r="6" fill="#fff" stroke="${INK}" stroke-width="1.6"/><circle cx="1.5" cy="-6" r="2.6" fill="${INK}"/><circle cx="1.5" cy="8" r="2.6" fill="${INK}"/></g></g>`;
+  return `${DEFS}
+   ${sheet(40,36,520,150,-1.2,2,`<div class="serif" style="font-size:110px;position:absolute;left:36px;top:24px">The <span class="hl">cast</span></div>`)}${pin(300,44)}
+   ${strip('4 enemies · 6 pickups · 1 boss',620,70,32,'k',-1.5)}${strip('Stats are placeholders',700,126,17,'w',1)}
+   ${mk('shambler','Shambler','HP 2 · 100 PTS',0,2.3,-1.2)}${mk('runner','Runner','HP 1 · FAST · 150',1,2.6,1)}${mk('bat','Paper bat','HP 1 · FLIES · 200',2,2.7,-.8)}${mk('brute','Brute','HP 12 · SLOW · 1,000',3,1.7,.9)}
+   ${sheet(1200,230,340,300,-.6,23,svg(340,300,pen,0,0,'position:absolute'),'grid')}${strip('Boss: red pen',1214,438,24,'y',-1.2)}${strip('Waves 10, 20, 30',1218,484,13,'w',-.6)}
+   ${pk('dbl','Double shot','12 SEC',0,-1.5)}${pk('nuke','Shredder','CLEARS SCREEN',1,1.2)}${pk('turret','Turret','AUTO-FIRES',2,-1)}${pk('freeze','Freeze','4 SEC',3,1.4)}${pk('magnet','Magnet','PULLS PICKUPS',4,-1.2)}${pk('shield','Shield','ONE HIT',5,1)}
+   <div class="tag">Mockup · enemy and pickup roster</div>`},
+ video(){ // 540x960 vertical short frame
+  const code=`<div class="mono" style="font-size:13.5px;line-height:1.5;padding:22px 30px;color:#1c1c1c"><span style="color:#888">// the sound is Blood too</span><br>@export("sfx_fire")<br>pub fn fire(mut v: audio.ChipVoice) {<br>&nbsp;&nbsp;v.trigger(<span style="background:${Y}">audio.ChipWave.Pulse</span>,<br>&nbsp;&nbsp;&nbsp;&nbsp;audio.ChipDuty.Duty25, 880.0, …)<br>}</div>`;
+  return `${DEFS}
+   ${sheet(30,64,480,190,-1.2,6,`<div class="serif" style="position:absolute;left:0;right:0;top:20px;text-align:center;font-size:66px;line-height:.98">A whole arcade<br>game in <span class="hl">Blood</span></div>`)}${pin(270,70)}
+   ${arenaSheet(36,292,.425,-2,3)}
+   ${strip('0 imports',34,628,23,'y',-3)}${strip('XX KB wasm',300,652,23,'k',2.5)}
+   ${sheet(90,690,400,150,1,12,code,'')}${pin(468,702)}
+   
+   <div class="abs" style="left:34px;right:34px;top:872px;height:58px;border:2px dashed rgba(20,20,20,.35);border-radius:6px;font:800 12px InterTight;color:rgba(20,20,20,.5);display:flex;align-items:center;justify-content:center;letter-spacing:.1em">CAPTION ZONE</div>
+   <div class="tag" style="bottom:2px;left:34px">Mockup · short 9:16 · numbers are placeholders</div>`}
+};
+const f=(location.hash||'#play').slice(1);
+const size={play:[1600,900],title:[1600,900],roster:[1600,900],video:[540,960]}[f];
+const st=document.getElementById('stage');st.style.width=size[0]+'px';st.style.height=size[1]+'px';
+st.innerHTML=frames[f]();
+document.fonts.ready.then(()=>{document.body.dataset.ready='1'});
+</script>
+</body>
+</html>

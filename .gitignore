@@ -1,0 +1,4 @@
+node_modules/
+.blood/
+*.wasm
+.DS_Store

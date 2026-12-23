@@ -1,0 +1,8 @@
+{
+  "name": "dead-ink",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": { "mockups": "node tools/shoot.mjs" },
+  "devDependencies": { "playwright": "^1.66.1" }
+}
