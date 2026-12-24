@@ -58,11 +58,12 @@ const slotZ = new Array(ZN).fill(null), bornZ = new Float32Array(ZN), yawZ = new
 const siteOf = (x, z) => z < -9 ? 1 : x < -18 ? 2 : z > 6.8 ? 3 : 0;   // where it came in: 1 north window, 2 west window, 3 manhole, 0 anywhere else
 // the red outline on the zombie under your aim: each part gets a slightly fattened, back-faced copy that is only shown on the one you are aiming at
 const hulls = new WeakMap(), OUTM = (() => { const m = mat({ unlit: true, tint: '#ff1a2a', glow: 1.5 }); m.side = THREE.BackSide; return m; })();
+const HULL = { made: 0, ms: 0 };   // outline shells built so far and the time they took (tools/soak.mjs logs it: the shells are built behind the title screen now, not when you first aim at a look)
 function hullOf(geo) {
-  let h = hulls.get(geo); if (h) return h; const g0 = geo.index ? geo.toNonIndexed() : geo, P = g0.attributes.position, N = g0.attributes.normal, n = P.count, acc = new Map(), key = (i) => Math.round(P.getX(i) * 300) + ',' + Math.round(P.getY(i) * 300) + ',' + Math.round(P.getZ(i) * 300);
+  let h = hulls.get(geo); if (h) return h; const t0 = performance.now(), g0 = geo.index ? geo.toNonIndexed() : geo, P = g0.attributes.position, N = g0.attributes.normal, n = P.count, acc = new Map(), key = (i) => Math.round(P.getX(i) * 300) + ',' + Math.round(P.getY(i) * 300) + ',' + Math.round(P.getZ(i) * 300);
   for (let i = 0; i < n; i++) { const k = key(i); let a = acc.get(k); if (!a) acc.set(k, a = [0, 0, 0]); a[0] += N.getX(i); a[1] += N.getY(i); a[2] += N.getZ(i); }
   const pos = new Float32Array(n * 3), K = .04; for (let i = 0; i < n; i++) { const a = acc.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; pos[i * 3] = P.getX(i) + a[0] / l * K; pos[i * 3 + 1] = P.getY(i) + a[1] / l * K; pos[i * 3 + 2] = P.getZ(i) + a[2] / l * K; }
-  h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(pos, 3)); h.setAttribute('normal', N.clone()); h.setAttribute('uv', g0.attributes.uv.clone()); h.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); hulls.set(geo, h); return h;
+  h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(pos, 3)); h.setAttribute('normal', N.clone()); h.setAttribute('uv', g0.attributes.uv.clone()); h.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); hulls.set(geo, h); HULL.made++; HULL.ms += performance.now() - t0; return h;
 }
 function setOutline(z, on) {
   if (!z.hulls) { if (!on) return; z.hulls = []; const ms = []; z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) ms.push(o); }); for (const m of ms) { const h = new THREE.Mesh(hullOf(m.geometry), OUTM); h.userData.hull = true; h.visible = false; h.renderOrder = 1; m.add(h); z.hulls.push(h); } }
@@ -404,10 +405,19 @@ const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, ang
 const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p = new V3(), _sc = new V3(1, 1, 1), _X = new V3(1, 0, 0), _Y = new V3(0, 1, 0);
 // the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
 const crowd = createCrowd({ scene, stage });
-const corpseLayer = createCorpseLayer({ scene, shadows, state: () => blood.view(), decals: (x, z, s, r, d) => bloodDecals.add(x, z, s, r, d), freeRig: (z) => freeZ(z), rr });
+const corpseLayer = createCorpseLayer({ scene, stage, crowd, shadows, state: () => blood.view(), decals: (x, z, s, r, d, k) => bloodDecals.add(x, z, s, r, d, k), freeRig: (z) => freeZ(z), rr,
+  land: (x, z, sp, kind) => { const k = Math.min(1.5, sp / 5); for (let i = 0, n = 3 + (k * 5 | 0); i < n; i++) emit(0, x + rr(-.4, .4), .1, z + rr(-.4, .4), rr(-1.4, 1.4), rr(.3, 1), rr(-1.4, 1.4), rr(.35, .6), rr(.3, .6) * (1 + k * .4), .56, .52, .5, 0, -.8); if (sp > 3) bloodDecals.add(x + rr(-.3, .3), z + rr(-.3, .3), rr(.5, 1) * (.7 + k * .4), rr(0, TAU), .8); if (kind >= 2) shake += .22 * k; } });   // a body thrown by a hit lands: dust, a stain, and for the heavy ones a thud
 { const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); }   // every look is built and drawn once while the title is up
-function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
-  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp)) return;
+// how hard each gun throws the dead (0 to 1: a minigun bullet drops them, a shotgun blast or the ray gun throws them across the street); a kill by a blast is 1.25 and flies away from the centre
+const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8];
+function hitOf(f, x, z, dx, dz, kind) {
+  let F = THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3, ux = dx, uz = dz;
+  for (let e = 0; e < blastLog.length; e++) { const b = blastLog[e], d = Math.hypot(x - b.x, z - b.z); if (d < b.r + 1.2) { F = 1.25; if (d > .05) { ux = (x - b.x) / d; uz = (z - b.z) / d; } break; } }
+  const last = mode === 'play' && f[H.LEFT] < .5 && f[H.WAVE] > 0;   // the last of a wave: it flies further, in slow motion
+  return { f: last ? Math.max(F, .95) : F, slow: last ? .4 : 1, ux, uz, last };
+}
+function makeCorpse(zomb, x, z, kind, dx, dz, yaw, hit) {
+  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (hit) { dx = hit.ux; dz = hit.uz; } if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp, hit)) return;
   poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
   if (corpses.length > 20) { const old = corpses.shift(); freeZ(old.z); }
 }
@@ -436,11 +446,11 @@ function updateZombies(f, dt) {
       const x = z.g.position.x, zz = z.g.position.z, kind = KINDS.indexOf(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
       // knock direction: the kill event for this body, found by position
       for (let e = 0; e < killLog.length; e++) { const k = killLog[e]; if ((k.x - x) ** 2 + (k.z - zz) ** 2 < .6) { dx = k.dx; dz = k.dz; break; } }
-      setOutline(z, false); z.g.scale.set(1, 1, 1); slotZ[i] = null; makeCorpse(z, x, zz, kind, dx, dz, yawZ[i]);
+      setOutline(z, false); z.g.scale.set(1, 1, 1); slotZ[i] = null; makeCorpse(z, x, zz, kind, dx, dz, yawZ[i], hitOf(f, x, zz, dx, dz, kind));
     }
   }
 }
-let killLog = [];
+let killLog = [], blastLog = [];
 const PCOL = [null, [1, .85, .3], [.4, 1, .55], [1, .25, .25], [1, .7, .3], [1, .5, .2], [.6, .8, 1]];
 function updatePickups(f, dt) {
   let nc = 0, ns = 0, nk = 0; const t = clockT, M = drops;
@@ -559,7 +569,7 @@ function frame(ts) {
   if (mode === 'play' || attract) {
     if (freeze > 0) freeze -= dt; else { acc += dt; let n = 0; while (acc >= 1 / 60 && n++ < 4) { blood.step(1 / 60); acc -= 1 / 60; } if (n >= 4) acc = 0; }
   }
-  killLog = []; const nEv = f[H.EVN] | 0; for (let i = 0; i < nEv; i++) { const o = EB + i * ES; if (f[o] === EV.KILL) killLog.push({ x: f[o + 1], z: f[o + 2], dx: f[o + 4], dz: f[o + 5] }); }
+  killLog = []; blastLog = []; const nEv = f[H.EVN] | 0; for (let i = 0; i < nEv; i++) { const o = EB + i * ES; if (f[o] === EV.KILL) killLog.push({ x: f[o + 1], z: f[o + 2], dx: f[o + 4], dz: f[o + 5] }); else if (f[o] === EV.SPLASH || f[o] === 32) blastLog.push({ x: f[o + 1], z: f[o + 2], r: f[o + 3] || 2.6 }); }   // 32: a blast bullet (combat.blood)
   handleEvents(f);
   if (gameOverPending >= 0) { const s = gameOverPending; gameOverPending = -1; gameOver(s); }
   if (mode === 'over' && !overReady && clockT - overAt > 1.6) { overReady = true; const r = $('retry'); if (r) r.style.visibility = 'visible'; }
@@ -672,6 +682,6 @@ Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { co
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
 // what tools/soak.mjs logs on top of perf(): the adaptive-resolution step, the pools and the blood field
 Object.assign(window.DEADINK, { bloodDecals, shadows, air, soak: () => { let meshes = 0, hidden = 0; scene.traverse((o) => { if (o.isMesh) { meshes++; if (!o.visible) hidden++; } });
-  return { coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.runs, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
+  return { hulls: { ...HULL }, coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.runs, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
