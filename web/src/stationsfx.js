@@ -50,8 +50,8 @@ export function createStationsFx(ctx, api) {
     const B = ringBricks[i], f = clamp(dp * 8 - i, 0, 1), set = f >= 1, part = f > 0 && f < 1, sn = st.snap[i];
     const c = v.rgb; B.m = f > 0 ? B.solid : B.ghost; if (B.mesh.material !== B.m) B.mesh.material = B.m; const u = B.m.uniforms;
     let sc, glow, op, col;
-    if (set) { sc = 1; glow = .7 + .25 * Math.sin(ck * 5 + i); op = 1; col = c; }
-    else if (part) { sc = .5 + .5 * f; glow = .45 + .5 * f; op = 1; col = c; }
+    if (set) { sc = 1; glow = .3 + .12 * Math.sin(ck * 5 + i); op = 1; col = c; }
+    else if (part) { sc = .5 + .5 * f; glow = .2 + .3 * f; op = 1; col = c; }
     else { sc = .85; glow = .12 + .1 * Math.sin(ck * 3 + i); op = .7; col = [.3 + c[0] * .2, .3 + c[1] * .2, .4 + c[2] * .2]; }
     const k = ringK; sc *= 1.3 * (.3 + .7 * ease(k)) * (1 + .3 * sn);
     const R = v.ringR * (.85 + .15 * ease(k)), x = v.x + Math.cos(a) * R, z = v.z + .15 + Math.sin(a) * R * .92, y = v.ringY + .08 * Math.sin(ck * 2.2 + i * .9) + sn * sn * .9 + (1 - ease(k)) * -.8;
@@ -67,8 +67,8 @@ export function createStationsFx(ctx, api) {
       const u = s / segs, e = s === segs ? 0 : jit * Math.sin(u * Math.PI) * 1.4;
       const nx = A[0] + (B[0] - A[0]) * u + (hs(seed + s * 3.1) - .5) * 2 * e, ny = A[1] + (B[1] - A[1]) * u + (hs(seed + s * 5.7) - .5) * 2 * e, nz = A[2] + (B[2] - A[2]) * u + (hs(seed + s * 7.3) - .5) * 2 * e;
       const mx = (px + nx) / 2, my = (py + ny) / 2, mz = (pz + nz) / 2, vel = [nx - px, ny - py, nz - pz];
-      air.put(2, mx, my, mz, .17, rgb[0], rgb[1], rgb[2], .75 * a, { add: 1, vel });
-      air.put(3, mx, my, mz, .055, 1, 1, .95, a, { add: 1, vel });
+      air.put(2, mx, my, mz, .26, rgb[0], rgb[1], rgb[2], .8 * a, { add: 1, vel });
+      air.put(3, mx, my, mz, .08, 1, 1, .95, a, { add: 1, vel });
       px = nx; py = ny; pz = nz;
     }
   }
@@ -110,7 +110,7 @@ export function createStationsFx(ctx, api) {
       const B = v.b, lamp = B.lamp.uniforms;
       if (!full || st.surge > 0) { for (const m of B.signM) { m.uniforms.uTint.value.setScalar(.3 + .7 * Math.min(1, b)); m.uniforms.uGlow.value = (m === B.signM[0] ? 1.0 : .5) * (.15 + .85 * Math.min(1, b)) + Math.max(0, b - 1) * 1.2; } }
       st.benchLamp = full ? 1 : b * b;
-      if (st.surge > 0) air.put(1, v.x, 1.7, v.z - .2, 4 * st.surge + 1, 1, .85, .45, .6 * st.surge, { add: 1 });
+      if (st.surge > 0) air.put(1, v.x, 1.7, v.z - .2, 2.2 * st.surge + 1, 1, .85, .45, .35 * st.surge, { add: 1 });
     }
     // the NO POWER tag: swings while dead, shakes while you hold, is blown off in the surge
     const tag = v.m ? v.m.live.tag : v.b.tag;
@@ -168,7 +168,7 @@ export function createStationsFx(ctx, api) {
         if (st.surge > 0) {
           const u = 1 - st.surge, R = 1 + u * 7.5, a = Math.pow(st.surge, 1.5), n = 34;
           for (let k = 0; k < n; k++) { const an = k / n * TAU; air.put(1, v.x + Math.sin(an) * R, .12, v.z + .5 + Math.cos(an) * R * .8, .55 + .7 * u, v.rgb[0], v.rgb[1], v.rgb[2], .8 * a, { add: 1 }); }
-          air.put(1, v.x, v.top * .55, v.z + .5, 7 * a + 1, 1, .95, .8, .5 * a, { add: 1 }); air.put(3, v.x, v.top + 1.5, v.z + .3, .9 * a, v.rgb[0], v.rgb[1], v.rgb[2], .55 * a, { add: 1, sy: 8 * a + 1 });
+          air.put(1, v.x, v.top * .55, v.z + .5, 4.5 * a + 1, 1, .95, .8, .32 * a, { add: 1 }); air.put(3, v.x, v.top + 1.5, v.z + .3, .9 * a, v.rgb[0], v.rgb[1], v.rgb[2], .55 * a, { add: 1, sy: 8 * a + 1 });
         }
       }
       // ---- the hold: lightning from the hero into the machine, sparks, a pulse on the brick ring
@@ -189,7 +189,7 @@ export function createStationsFx(ctx, api) {
       if (ringBurst >= 0) {
         ringBurst += dt; const v = view(ringBurstId), u = ringBurst; spin += dt * 6;
         for (let b = 0; b < 8; b++) { const o = burstV[b]; o.vy -= 15 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; const B = ringBricks[b]; if (B.mesh.material !== B.solid) B.mesh.material = B.solid; B.m = B.solid; B.mesh.visible = u < 1.15; B.mesh.position.set(o.x, Math.max(.2, o.y), o.z); B.mesh.rotation.x += o.r * dt * .4; B.mesh.rotation.z += o.r * dt * .3; B.mesh.scale.setScalar(Math.max(.01, 1 - u / 1.2));
-          const c = v.rgb; B.m.uniforms.uTint.value.set(c[0], c[1], c[2]); B.m.uniforms.uGlow.value = 1.6; B.m.uniforms.uOp.value = clamp(1.3 - u, 0, 1); if (u < .9) air.put(1, o.x, o.y, o.z, .6, c[0], c[1], c[2], .5 * (1 - u), { add: 1 }); }
+          const c = v.rgb; B.m.uniforms.uTint.value.set(c[0], c[1], c[2]); B.m.uniforms.uGlow.value = .7; B.m.uniforms.uOp.value = clamp(1.3 - u, 0, 1); if (u < .9) air.put(1, o.x, o.y, o.z, .6, c[0], c[1], c[2], .5 * (1 - u), { add: 1 }); }
         if (u > 1.2) { ringBurst = -1; ringK = 0; for (const B of ringBricks) B.mesh.visible = false; }
       } else {
         const want = hold >= 0 ? hold : best < 49 ? near : -1;

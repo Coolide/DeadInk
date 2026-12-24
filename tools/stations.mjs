@@ -81,19 +81,19 @@ await goto(-12, 7.85, {}, 600); g = await get(); check('the old workbench spot i
 const it = await page.evaluate(() => { const f = window.DEADINK.state(), o = []; for (let i = 0; i < 40; i++) { const b = 6608 + i * 6; if (f[b]) o.push([f[b], +f[b + 1].toFixed(2), +f[b + 2].toFixed(2), f[b + 3]]); } return o; });
 const bench = it.find((x) => x[0] === 8), disp = it.find((x) => x[0] === 6);
 check('the workbench is a use point in zone 2 (x -2 to 20.6), the turret dispenser one in zone 3 (x 20.6 to 36)', bench && bench[1] > -2 && bench[1] < 20.6 && disp && disp[1] > 20.6 && disp[1] < 36, JSON.stringify({ bench, disp }));
-await goto(15.8, 7.85, { 102: 15 }, 800); g = await get(); p = await prompt(); await cam(15.8, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(500); await shot('n15-bench-dead.png'); await cam(null);
+await goto(14.4, 7.85, { 102: 15 }, 800); g = await get(); p = await prompt(); await cam(14.4, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(500); await shot('n15-bench-dead.png'); await cam(null);
 check('at the workbench with all four parts it still asks for power', g.near[0] === 11 && g.near[1] === 5 && /HOLD E TO POWER/.test(p), JSON.stringify({ near: g.near, p }));
 await tap('KeyE', 200); g = await get(); check('a tap builds nothing without power', g.gen === 0 && g.parts === 15, JSON.stringify({ gen: g.gen, parts: g.parts }));
-await page.keyboard.down('KeyE'); await page.waitForTimeout(3400); await cam(15.8, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(250); await shot('n16-bench-hold.png'); await cam(null); g = await get();
+await page.keyboard.down('KeyE'); await page.waitForTimeout(3400); await cam(14.4, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(250); await shot('n16-bench-hold.png'); await cam(null); g = await get();
 check('holding at the workbench fills its power (8 s for the whole bar)', g.hold === 6 && g.pow[5] > 0.3 && g.pow[5] < 0.75, JSON.stringify({ hold: g.hold, pow: g.pow[5] }));
 w = 0; while ((await get()).pow[5] < 1 && w++ < 200) await page.waitForTimeout(50);
-await cam(15.8, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(160); await shot('n17-bench-surge.png'); await page.waitForTimeout(900); await page.keyboard.up('KeyE'); await shot('n18-bench-on.png'); await cam(null);
+await cam(14.4, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(160); await shot('n17-bench-surge.png'); await page.waitForTimeout(900); await page.keyboard.up('KeyE'); await shot('n18-bench-on.png'); await cam(null);
 g = await get(); check('the workbench is powered and has not built anything by itself', g.pow[5] === 1 && g.gen === 0 && g.parts === 15, JSON.stringify({ pow: g.pow[5], gen: g.gen, parts: g.parts }));
 p = await prompt(); check('powered with four parts it offers to build the generator', /BUILD GENERATOR/.test(p), p);
 await tap('KeyE'); g = await get(); check('E builds the generator', g.gen === 1 && g.parts === 0, JSON.stringify({ gen: g.gen, parts: g.parts }));
-await page.waitForTimeout(400); await cam(15.8, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(400); await shot('n19-bench-built.png'); await cam(null);
+await page.waitForTimeout(400); await cam(14.4, 9.35, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(400); await shot('n19-bench-built.png'); await cam(null);
 // ---------------------------------------------------------------- 8. the turret dispenser (zone 3) sells with no power
-await goto(34.4, 7.85, { 7: 5000 }, 800); g = await get(); p = await prompt(); await shot('n20-dispenser-zone3.png');
+await goto(26.0, 2.5, { 7: 5000 }, 800); g = await get(); p = await prompt(); await cam(26.0, 1.0, { h: 7.4, d: 8, ly: 1.6 }); await page.waitForTimeout(500); await shot('n20-dispenser-zone3.png'); await cam(null);
 check('the turret dispenser in zone 3 offers kits with no power needed', g.near[0] === 6 && /TURRET KIT/.test(p), JSON.stringify({ near: g.near, p }));
 await tap('KeyE'); g = await get(); check('a kit is bought for 1,500', g.kits === 1 && g.coins === 3500, JSON.stringify({ kits: g.kits, coins: g.coins }));
 // ---------------------------------------------------------------- 9. Pack-a-Punch: 8 s, then it sells

@@ -19,6 +19,7 @@ const killAll = () => page.evaluate(() => { const f = window.DEADINK.state(); fo
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 await page.mouse.move(1100, 450);
+await set({ 117: 1, 118: 1, 119: 1, 120: 1, 121: 1, 122: 1 });   // the machines start dead (hold E to power them, tools/stations.mjs tests that): here they are powered so that the buying can be tested
 // 1. first gate
 await set({ 7: 600, 1: -3.2, 2: 0 }); await page.waitForTimeout(500); console.log('gate1', JSON.stringify(await get())); await shot('f1-gate.png');
 // 1b. gates 2 and 3 by walking in with coins (the hero is clamped to the unlocked zones, so this comes first)

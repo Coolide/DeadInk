@@ -7,9 +7,10 @@ import { H, HB, HC, HR5, TB, TN, TS, PB, PN, PS, ZB, ZN, ZS } from './layout.js'
 import { makeTurret, makeGenerator, makeWorkbench, makeDispenser, makeAmmoKiosk, partModel, makeCable, padTexture, ringTexture, reachTexture, partGlyph, PART_NAMES, PART_COLORS } from './base_art.js';
 import { createStationsFx } from './stationsfx.js';
 
-// where things stand: the kiosks and the workbench on the south wall (their backs face the camera): the workbench and the ammo kiosk in zone 2, the turret dispenser in zone 3, the generator pad in zone 2
+// where things stand: the ammo kiosk and the workbench on the south wall of zone 2 (their backs face the camera), the turret dispenser as a free-standing kiosk in the street of zone 3 (not at the east end:
+// gate 3 opens for anyone within 2.6 m of it who can pay, so a hero buying a kit there would pay for the gate too), the generator pad in zone 2
 // the same numbers are in the interactable list below, which is what the sim reads
-export const SPOT = { bench: [15.8, 9.35], dispenser: [34.4, 9.35], crate: [2.0, 9.35], pad: [7.2, 6.3] };
+export const SPOT = { bench: [14.4, 9.35], dispenser: [26.0, 1.0], crate: [2.0, 9.35], pad: [7.2, 6.3] };
 const TAU = Math.PI * 2, rr = (a, b) => a + Math.random() * (b - a), angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const hideD = (d) => { d.position.y = -60; };   // decals are in stage.dry, which the mirror pass forces visible: sink them instead, as game.js does for its pads
 const REASON = { 1: 'NO TURRET KIT', 2: 'TOO FAR', 3: 'SOMETHING IS IN THE WAY', 4: 'OUTSIDE THE OPEN ZONES', 5: 'TOO CLOSE TO ANOTHER TURRET', 6: 'TOO CLOSE TO YOU', 7: 'KEEP THE PAD CLEAR' };
@@ -91,7 +92,7 @@ export function createBaseFx(ctx) {
     // Walls and kiosks the hero bumps into: [x, z, half width, half depth (-1 = circle), turn]. The generator and the turrets get their colliders from the sim when they appear.
     colliders: [[SPOT.dispenser[0], SPOT.dispenser[1], .88, .52, 0], [SPOT.crate[0], SPOT.crate[1], .82, .52, 0], [SPOT.bench[0], SPOT.bench[1], 1.2, .52, 0]],
     // [kind, x, z, id, price, 0]: 6 turret dispenser, 7 turret ammo, 8 workbench, 9 generator pad. Prices are in the sim.
-    interactables: [[6, SPOT.dispenser[0], 7.85, 0, 0, 0], [7, SPOT.crate[0], 7.85, 0, 0, 0], [8, SPOT.bench[0], 7.85, 0, 0, 0], [9, SPOT.pad[0], SPOT.pad[1], 0, 0, 0]],
+    interactables: [[6, SPOT.dispenser[0], SPOT.dispenser[1] + 1.5, 0, 0, 0], [7, SPOT.crate[0], 7.85, 0, 0, 0], [8, SPOT.bench[0], 7.85, 0, 0, 0], [9, SPOT.pad[0], SPOT.pad[1], 0, 0, 0]],
 
     event(tt, x, z, a, b, c) {
       if (tt >= 60 && tt <= 64) return stn.event(tt, x, z, a, b, c);
