@@ -97,7 +97,7 @@ export function createGunFx(ctx) {
         G.g.rotation.x = -Math.atan2(dy, sp) * .8;
         const tx = x - ux * .22, tz = z - uz * .22, sparkOn = .7 + .3 * Math.sin(t * 40 + i * 2);
         air.put(1, tx, y + .05, tz, .42 * sparkOn, 1, .62, .2, .9, { add: 1 }); air.put(1, tx, y + .05, tz, .16, 1, .95, .7, 1, { add: 1 });
-        air.put(1, x, .06, z, .44 - .1 * (y / 5), 0, 0, 0, .5, {});   // its shadow on the street
+        air.put(1, x, .06, z, .55 - .12 * (y / 5), 0, 0, 0, .7, {});   // its shadow on the street
         if (Math.random() < .8) ctx.emit(3, tx, y + .05, tz, rr(-.5, .5) - vx * .05, rr(.3, 1.5), rr(-.5, .5) - vz * .05, rr(.18, .4), rr(.04, .08), 1, rr(.6, .9), .25, 1, 9);
         if (Math.random() < .35) ctx.emit(0, tx, y + .05, tz, rr(-.2, .2), rr(.1, .4), rr(-.2, .2), rr(.4, .8), rr(.2, .34), .5, .48, .46, 0, -.6);
       }
@@ -112,8 +112,8 @@ export function createGunFx(ctx) {
       n++; const dx = T.x1 - T.x0, dz = T.z1 - T.z0, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, segs = Math.max(1, Math.min(24, Math.ceil(L / 2.2))), sl = L / segs;
       for (let s = 0; s < segs; s++) {
         const mid = (s + .5) * sl, a = (.22 + .78 * (s + 1) / segs) * fade * .9;
-        air.put(2, T.x0 + ux * mid, 1.25, T.z0 + uz * mid, .04 + .03 * fade, 1, .84, .38, a, { add: 1, vel: [ux * sl * .96, 0, uz * sl * .96] });
-        air.put(2, T.x0 + ux * mid, 1.25, T.z0 + uz * mid, .16, 1, .6, .15, a * .25, { add: 1, vel: [ux * sl * .96, 0, uz * sl * .96] });
+        air.put(2, T.x0 + ux * mid, 1.25, T.z0 + uz * mid, .075 + .045 * fade, 1, .88, .45, a, { add: 1, vel: [ux * sl * .96, 0, uz * sl * .96] });
+        air.put(2, T.x0 + ux * mid, 1.25, T.z0 + uz * mid, .3, 1, .6, .15, a * .3, { add: 1, vel: [ux * sl * .96, 0, uz * sl * .96] });
       }
     }
     debug.tracers = n;

@@ -183,8 +183,8 @@ export function buildWorld(stage) {
   wallGun('revolver', 'REVOLVER', 6, 1200, 11.65, -10.88, 0);
   wallGun('rifle', 'RIFLE', 2, 1500, 25.65, -10.88, 0);
   wallGun('typesetter', 'TYPESETTER', 8, 1800, 29.15, -10.88, 0);   // round 6, between the 2nd and 3rd windows of zone 3
-  wallGun('thumper', 'THUMPER', 10, 2800, 60.65, -10.88, 0);   // zone 5
-  wallGun('longshot', 'LONGSHOT', 9, 3400, 88.65, -10.88, 0);   // zone 6, west of the ray gun
+  wallGun('thumper', 'THUMPER', 10, 2800, 64.15, -10.88, 0);   // zone 5, east of the crane hook's swing (its load hangs at x 58.8 to 62 in front of the wall)
+  wallGun('longshot', 'LONGSHOT', 9, 3400, 92.15, -10.88, 0);   // zone 6, next to the ray gun (the furnace chimneys hide the wall further west)
   wallGun('raygun', 'RAY GUN', 7, 3500, 95.65, -10.88, 0);   // in the last-stand arena of zone 6
 
   // ---- where the dead break in: broken-glass overlays on the shop windows (hidden until used), shard decals under them, and manholes
