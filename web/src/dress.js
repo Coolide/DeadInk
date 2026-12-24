@@ -77,7 +77,7 @@ export function makeDress(parent, g) {
   const shadow = (x, z, w, d, h, ry = 0) => g && g.add('soft', x + .45 * h, z - .55 * h, ry, w * 1.25 + h * .5 + .12, d * 1.25 + h * .5 + .12);
   const torus = (R, r, n = 14, m = 6) => { const rings = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, c = C(a), s = S(a), ring = []; for (let j = 0; j < m; j++) { const b = j / m * 6.2832 + 1.5708; ring.push([(R + r * C(b)) * c, r * S(b), -(R + r * C(b)) * s]); } rings.push(ring); } D.loft(rings, { cap: false }); };   // a ring lying flat, centre at the current origin
   const P = {};
-  P.board = (x, z, ry, l = 1, w = .1, y = 0, tilt = 0, c = 'wood', col = '#ffffff') => { at(x, y + .015, z, ry, 0, tilt); sw(c, col).box(l, .03, w, 0, 0, 0); done(); shadow(x, z, l, w, .04 + y, ry); };
+  P.board = (x, z, ry, l = 1, w = .1, y = 0, tilt = 0, c = 'wood', col = '#ffffff') => { at(x, y + .025, z, ry, 0, tilt); sw(c, col).box(l, .05, w, 0, 0, 0); done(); shadow(x, z, l, w, .05 + y, ry); };   // 5 cm thick: its top is above the floor decals (3.5 cm), so paint never lies over it
   P.plank = P.board;
   P.pole = (x, z, ry, l = 1.8, r = .035, c = 'woodOld', y = 0) => { at(x, r + y, z, ry, 0, Math.PI / 2); sw(c, '#e0d4c0').tube(r, r, l, 7, -l / 2); done(); shadow(x, z, l, r * 2, r * 2, ry + Math.PI / 2); };
   P.pallet = (x, z, ry = 0, broken = 0, y = 0) => {

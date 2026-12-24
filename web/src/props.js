@@ -132,7 +132,7 @@ export function barrel(parent, color = 'blue', v = 0) {
   const lid = new Build().ink('#ffffff').region(...lidUV(ci)); disc(lid, .365, 1.045, 16, true); lid.mesh(bm, g);
   const b = new Build().ink('#2a2832'); b.at(.2, 1.045, -.12).tube(.055, .05, .035, 8, 0).ink('#c8a838').tube(.03, .03, .012, 8, .035).at(-.18, 1.045, .16).tube(.05, .045, .03, 8, 0).ink('#6a6a7a').tube(.028, .028, .012, 8, .03).at();   // two bungs, one with a brass cap
   b.ink('#3a3a46'); for (const a of [.3, 3.4]) b.at(Math.cos(a) * .36, 1.0, -Math.sin(a) * .36, 0, a, 0).box(.07, .05, .04, 0, 0, 0).at();                                    // clamp-ring lugs
-  b.ink('#4a4854'); b.at(0, 1.05, 0).tube(.38, .375, .02, 16, -.01).at();                                                                                                     // the lid ring
+  b.ink('#4a4854'); b.at(0, 1.05, 0).tube(.38, .375, .02, 16, -.01, { cap: false }).at();                                                                                                     // the lid ring
   b.mesh(steel(), g, { crease: 40 }); return g;
 }
 
