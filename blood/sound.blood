@@ -342,7 +342,12 @@ priv fn sfx_ms(id: u32) -> f32 {
         12 => 1700.0, 13 => 280.0, 14 => 700.0, 15 => 2400.0, 16 => 720.0, 17 => 100.0,
         18 => 380.0, 19 => 700.0, 20 => 720.0, 21 => 320.0, 22 => 950.0, 23 => 520.0,
         24 => 740.0, 25 => 380.0, 26 => 200.0, 27 => 540.0, 28 => 320.0, 29 => 150.0,
-        30 => 150.0, 31 => 150.0, 32 => 320.0, 33 => 380.0, 34 => 200.0, _ => 200.0,
+        30 => 150.0, 31 => 150.0, 32 => 320.0, 33 => 380.0, 34 => 200.0,
+        35 => 560.0, 36 => 520.0, 37 => 380.0, 38 => 420.0, 39 => 180.0, 40 => 900.0,
+        41 => 640.0, 42 => 340.0, 43 => 160.0, 44 => 200.0, 45 => 460.0, 46 => 360.0,
+        47 => 800.0, 48 => 380.0, 49 => 1700.0, 50 => 320.0, 51 => 1300.0, 52 => 1600.0,
+        53 => 400.0, 54 => 620.0, 55 => 160.0, 56 => 160.0, 57 => 180.0, 58 => 180.0,
+        59 => 380.0, _ => 200.0,
     }
 }
 
@@ -422,11 +427,395 @@ priv fn fx_chip(mut out: [f32], v: u64) {
     sping(mut out, 72.0, 4600.0 - v.to_f32() * 900.0, 170.0, 0.05, 0.0, 1.0)
 }
 
+// ---------------------------------------------------------------- round 4 effects (ids 35 to 59): special bullets, scrap, turrets and the generator
+// Same recipe as the guns and impacts above: a short noise tick for the front edge, sine bodies for weight, `sping` rings for metal, `scrackle` for sparks
+// and debris. Two new blocks: `sbuzz` (a softened saw: electric hum, starter whine, servo) and `sengine` (firing pulses at a gliding rate).
+
+/// A softened saw wave gliding from f0 to f1 over dur_ms, with a decay and a fade-in. `lpc` is a one-pole coefficient (0.05 is about 400 Hz, 0.1 about 800 Hz).
+priv fn sbuzz(mut out: [f32], ms: f32, dur_ms: f32, f0: f32, f1: f32, decay: f32, vel: f32, att_ms: f32, lpc: f32) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let ph: f32 = 0.0
+    let lp: f32 = 0.0
+    let env: f32 = 1.0
+    let de: f32 = dk(decay)
+    let att: f32 = att_ms * 48.0 + 1.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let u: f32 = k.to_f32() / len.to_f32()
+        ph += (f0 + (f1 - f0) * u) / SR
+        if ph >= 1.0 { ph -= 1.0 }
+        lp += lpc * ((2.0 * ph - 1.0) - lp)
+        let a: f32 = if k.to_f32() < att { k.to_f32() / att } else { 1.0 }
+        out[start + k] += lp * env * vel * a
+        env *= de
+        k += 1
+    }
+}
+
+/// Fades the last `ms` milliseconds of out[0..n) to silence (a squared ramp), so a long tail ends smoothly instead of being cut.
+priv fn sfade(mut out: [f32], n: u64, ms: f32) {
+    let len: u64 = umin((ms * 48.0).to_u64(), n)
+    for i in 0..len {
+        let g: f32 = (len - i).to_f32() / len.to_f32()
+        out[n - len + i] *= g * g
+    }
+}
+
+/// A small engine: one firing pulse (a low thump and a puff of noise) each time a phase wraps, at a rate that glides from r0 to r1 per second,
+/// loudness from v0 to v1. `hz` is the pitch of the thump; every pulse is a little different.
+priv fn sengine(mut out: [f32], ms: f32, dur_ms: f32, r0: f32, r1: f32, v0: f32, v1: f32, hz: f32, seed: u64) {
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let st: u64 = seed
+    let ph: f32 = 0.9
+    let k: u64 = 0
+    while k < len {
+        let u: f32 = k.to_f32() / len.to_f32()
+        ph += (r0 + (r1 - r0) * u) / SR
+        if ph >= 1.0 {
+            ph -= 1.0
+            st = noise_next(st)
+            let j: f32 = 0.85 + 0.3 * rnd01(st)
+            let at: f32 = ms + k.to_f32() / 48.0
+            let v: f32 = (v0 + (v1 - v0) * u) * j
+            sbody(mut out, at, hz * j * 1.3, hz * j * 0.6, 60.0, 55.0, v, 1.2)
+            nburst(mut out, at, 14.0, 160.0, 0.03, 0.2, v * 4.0, 0.5, 0.0, seed + k)
+        }
+        k += 1
+    }
+}
+
+/// 35 ignite: a soft fwump as gas catches, a whoosh that rises, a low body of air and a scatter of crackles.
+priv fn fx_ignite(mut out: [f32]) {
+    sbody(mut out, 0.0, 120.0, 46.0, 22.0, 13.0, 1.0, 0.0)
+    nburst(mut out, 0.0, 30.0, 140.0, 0.04, 0.25, 1.8, 2.0, 0.0, 3501)
+    sband(mut out, 0.0, 480.0, 5.5, 480.0, 1500.0, 7.0, 0.9, 2.4, 28.0, 3502)
+    nburst(mut out, 0.0, 420.0, 6.5, 0.02, 0.1, 2.0, 22.0, 0.0, 3503)
+    nburst(mut out, 10.0, 300.0, 9.0, 0.15, 0.5, 0.5, 40.0, 0.0, 3504)
+    scrackle(mut out, 50.0, 480.0, 16, 0.9, 0.08, 0.45, 3505)
+}
+
+/// 36 freeze: a dull ice crack, a creak of small cracks, cold air and a handful of glassy tinkles (lower and softer than the window glass).
+priv fn fx_freeze(mut out: [f32]) {
+    nburst(mut out, 0.0, 22.0, 190.0, 0.18, 0.5, 3.4, 0.0, 1.0, 3601)
+    sbody(mut out, 0.0, 280.0, 100.0, 60.0, 30.0, 0.7, 0.0)
+    scrackle(mut out, 4.0, 330.0, 26, 1.1, 0.1, 0.5, 3602)
+    sband(mut out, 0.0, 260.0, 12.0, 3200.0, 1400.0, 12.0, 3.0, 0.9, 6.0, 3603)
+    sping(mut out, 20.0, 1980.0, 24.0, 0.25, 0.0, 1.0)
+    sping(mut out, 20.0, 3010.0, 30.0, 0.18, 0.0, 1.0)
+    let st: u64 = 3604
+    for j in 0..12 {
+        st = noise_next(st)
+        let u: f32 = j.to_f32() / 12.0
+        let at: f32 = 12.0 + 420.0 * u * u.sqrt()
+        st = noise_next(st)
+        let hz: f32 = 1700.0 + rnd01(st) * 3500.0
+        st = noise_next(st)
+        let dc: f32 = 50.0 + rnd01(st) * 150.0
+        st = noise_next(st)
+        let am: f32 = 0.4 * (1.0 - u * 0.7) * (0.4 + 0.6 * rnd01(st))
+        sping(mut out, at, hz, dc, am, 0.0, 1.0)
+    }
+}
+
+/// 37 arc: a chain of four quick zaps, each a little higher (the lightning jumping from zombie to zombie), with a thin crackle and a low hum under them.
+priv fn fx_arc(mut out: [f32]) {
+    let at: [f32; 4] = [0.0, 62.0, 118.0, 176.0]
+    let hz: [f32; 4] = [1250.0, 1650.0, 2150.0, 2750.0]
+    for j in 0..4 {
+        let t: f32 = at[j]
+        nburst(mut out, t, 14.0, 330.0, 0.12, 0.55, 3.4, 0.0, 1.3, 3700 + j * 5)
+        sband(mut out, t, 60.0, 70.0, hz[j] * 2.4, hz[j] * 0.6, 70.0, 4.0, 1.5, 0.3, 3710 + j * 5)
+        sping(mut out, t + 1.0, hz[j], 70.0, 0.3, -0.2, 60.0)
+        sbody(mut out, t, 180.0, 90.0, 60.0, 80.0, 0.4, 0.0)
+        scrackle(mut out, t, 40.0, 4, 0.5, 0.2, 0.65, 3730 + j * 11)
+    }
+    scrackle(mut out, 190.0, 160.0, 7, 0.3, 0.2, 0.65, 3790)
+    sbody(mut out, 0.0, 100.0, 100.0, 1.0, 14.0, 0.2, 3.0)
+    sbuzz(mut out, 20.0, 260.0, 130.0, 100.0, 12.0, 0.2, 4.0, 0.12)
+}
+
+/// 38 blast: a small explosion. A tight crack, a low thump with some mid body (so it carries on small speakers), a short rumble, a little debris and near reflections. Not a big boom.
+priv fn fx_blast(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 40.0, 100.0, 0.03, 0.3, 7.0, 0.0, 1.3, 3801)
+    nburst(mut out, 0.0, 10.0, 380.0, 0.25, 0.6, 2.4, 0.0, 0.0, 3802)
+    sbody(mut out, 0.0, 230.0, 70.0, 34.0, 12.0, 1.5, 1.6)
+    sbody(mut out, 0.0, 100.0, 52.0, 18.0, 9.0, 0.5, 0.0)
+    nburst(mut out, 6.0, 300.0, 11.0, 0.03, 0.16, 2.0, 4.0, 0.0, 3803)
+    sband(mut out, 10.0, 200.0, 12.0, 900.0, 300.0, 14.0, 1.2, 1.0, 3.0, 3805)
+    scrackle(mut out, 45.0, 280.0, 10, 1.0, 0.05, 0.35, 3804)
+    slap(mut out, n, 17.0, 0.3, 36.0, 0.2, 61.0, 0.12, 0.0, 0.0, 0.3)
+}
+
+/// 39 scrap, 57 and 58 (v 0 to 2): a metal clink, one piece landing on another, with a small clunk under it. Three different pitches and gaps so a handful of pickups do not repeat.
+priv fn fx_scrap(mut out: [f32], v: u64) {
+    let h1: f32 = 1500.0
+    let h2: f32 = 1130.0
+    let gap: f32 = 26.0
+    if v == 1 {
+        h1 = 1290.0
+        h2 = 980.0
+        gap = 31.0
+    }
+    if v == 2 {
+        h1 = 1560.0
+        h2 = 1180.0
+        gap = 22.0
+    }
+    nburst(mut out, 0.0, 8.0, 420.0, 0.14, 0.5, 2.6, 0.0, 0.0, 3900 + v * 7)
+    sping(mut out, 0.0, h1, 38.0, 1.0, 0.0, 1.0)
+    sping(mut out, 0.0, h1 * 1.51, 70.0, 0.28, 0.0, 1.0)
+    sbody(mut out, 0.0, 380.0, 170.0, 110.0, 70.0, 0.6, 0.0)
+    nburst(mut out, gap, 6.0, 480.0, 0.14, 0.5, 1.5, 0.0, 0.0, 3910 + v * 7)
+    sping(mut out, gap, h2, 46.0, 0.5, 0.0, 1.0)
+    sping(mut out, gap + 30.0, h1 * 1.2, 80.0, 0.1, 0.0, 1.0)
+}
+
+/// 40 upgrade2: a workshop wrench ratchets eight clicks, the nut seats with a thunk, then a soft three-note bell chime (G major) rings out.
+priv fn fx_upgrade2(mut out: [f32]) {
+    let ct: [f32; 8] = [0.0, 26.0, 54.0, 84.0, 116.0, 150.0, 187.0, 227.0]
+    for j in 0..8 {
+        sclick(mut out, ct[j], 1250.0 + 70.0 * j.to_f32(), 1.0 + 0.08 * j.to_f32(), 4000 + j * 3)
+    }
+    nburst(mut out, 262.0, 10.0, 300.0, 0.08, 0.45, 3.0, 0.0, 1.0, 4030)
+    sbody(mut out, 262.0, 240.0, 90.0, 55.0, 38.0, 1.1, 1.2)
+    sping(mut out, 300.0, 784.0, 6.5, 0.4, 0.0, 1.0)
+    sping(mut out, 380.0, 1175.0, 6.5, 0.34, 0.0, 1.0)
+    sping(mut out, 470.0, 1568.0, 6.0, 0.28, 0.0, 1.0)
+}
+
+/// 41 discard: a gun dropped on concrete. A hard thud with a metal rattle, a smaller bounce, a last knock and the barrel rolling.
+priv fn fx_discard(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 22.0, 150.0, 0.06, 0.4, 5.5, 0.0, 1.2, 4101)
+    sbody(mut out, 0.0, 190.0, 66.0, 40.0, 22.0, 1.5, 1.4)
+    sping(mut out, 0.0, 880.0, 40.0, 0.35, 0.0, 1.0)
+    sping(mut out, 0.0, 1330.0, 55.0, 0.25, 0.0, 1.0)
+    sping(mut out, 2.0, 2150.0, 80.0, 0.12, 0.0, 1.0)
+    scrackle(mut out, 4.0, 150.0, 10, 1.4, 0.08, 0.45, 4102)
+    nburst(mut out, 128.0, 16.0, 220.0, 0.08, 0.45, 3.0, 0.0, 0.0, 4103)
+    sbody(mut out, 128.0, 150.0, 60.0, 40.0, 30.0, 0.8, 1.0)
+    sping(mut out, 128.0, 1050.0, 60.0, 0.18, 0.0, 1.0)
+    scrackle(mut out, 130.0, 100.0, 6, 0.8, 0.08, 0.45, 4104)
+    nburst(mut out, 250.0, 10.0, 300.0, 0.1, 0.5, 1.4, 0.0, 0.0, 4105)
+    sbody(mut out, 250.0, 130.0, 58.0, 40.0, 50.0, 0.35, 0.0)
+    sping(mut out, 250.0, 1500.0, 90.0, 0.08, 0.0, 1.0)
+    sband(mut out, 280.0, 300.0, 10.0, 1800.0, 700.0, 9.0, 2.5, 0.35, 15.0, 4106)
+    scrackle(mut out, 270.0, 380.0, 9, 0.4, 0.1, 0.5, 4107)
+    slap(mut out, n, 15.0, 0.2, 32.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.35)
+}
+
+/// 42 special: special ammo loaded. The bolt is pulled back (a clack and a metal slide), slammed home (a thunk), the round seats with a click, and a faint ready ring.
+priv fn fx_special(mut out: [f32]) {
+    nburst(mut out, 0.0, 8.0, 420.0, 0.15, 0.55, 3.2, 0.0, 0.0, 4201)
+    sclick(mut out, 0.0, 700.0, 0.9, 4202)
+    sband(mut out, 8.0, 90.0, 18.0, 800.0, 1700.0, 14.0, 2.5, 0.6, 6.0, 4203)
+    nburst(mut out, 105.0, 14.0, 260.0, 0.08, 0.45, 3.5, 0.0, 1.2, 4204)
+    sbody(mut out, 105.0, 210.0, 78.0, 50.0, 26.0, 1.1, 1.3)
+    sping(mut out, 105.0, 1300.0, 50.0, 0.25, 0.0, 1.0)
+    sclick(mut out, 175.0, 1500.0, 0.5, 4205)
+    sping(mut out, 195.0, 1760.0, 14.0, 0.2, 0.0, 1.0)
+    sping(mut out, 195.0, 2349.0, 18.0, 0.1, 0.0, 1.0)
+}
+
+/// 43 turret, 55 and 56 (v 0 to 2): a small rapid shot, lighter and shorter than the pistol, with the action cycling right after it. Three variants for rapid fire.
+priv fn fx_turret(mut out: [f32], v: u64, n: u64) {
+    let f0: f32 = 250.0
+    let ck: f32 = 1500.0
+    let cs: f32 = 22.0
+    if v == 1 {
+        f0 = 285.0
+        ck = 1750.0
+        cs = 25.0
+    }
+    if v == 2 {
+        f0 = 222.0
+        ck = 1350.0
+        cs = 19.0
+    }
+    nburst(mut out, 0.0, 14.0, 380.0, 0.2, 0.55, 5.0, 0.0, 1.2, 4301 + v * 9)
+    nburst(mut out, 0.0, 50.0, 90.0, 0.06, 0.3, 2.2, 0.0, 0.0, 4302 + v * 9)
+    sbody(mut out, 0.0, f0, f0 * 0.4, 80.0, 62.0, 0.9, 1.4)
+    sbody(mut out, 0.0, 120.0, 64.0, 60.0, 40.0, 0.4, 0.0)
+    sclick(mut out, cs, ck, 0.22, 4303 + v * 9)
+    sping(mut out, 48.0, 2300.0 + 160.0 * v.to_f32(), 150.0, 0.06, 0.0, 1.0)
+    slap(mut out, n, 8.0, 0.15, 18.0, 0.09, 0.0, 0.0, 0.0, 0.0, 0.4)
+}
+
+/// 44 turret_empty: the dry click of a firing pin on nothing, then a second softer try.
+priv fn fx_turret_empty(mut out: [f32]) {
+    nburst(mut out, 0.0, 6.0, 500.0, 0.2, 0.55, 2.4, 0.0, 0.0, 4401)
+    sclick(mut out, 0.0, 1050.0, 0.9, 4402)
+    sbody(mut out, 0.0, 170.0, 90.0, 80.0, 70.0, 0.4, 0.0)
+    sclick(mut out, 62.0, 820.0, 0.5, 4403)
+    sbody(mut out, 62.0, 140.0, 80.0, 80.0, 80.0, 0.2, 0.0)
+    sbuzz(mut out, 100.0, 70.0, 330.0, 150.0, 25.0, 0.12, 4.0, 0.06)
+}
+
+/// 45 place: a heavy set-down. A thud into the ground, a metal clank from the frame, a smaller settle, the legs locking with a click and a low rumble.
+priv fn fx_place(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 40.0, 90.0, 0.03, 0.24, 6.5, 0.0, 1.2, 4501)
+    sbody(mut out, 0.0, 150.0, 52.0, 18.0, 10.0, 1.6, 1.8)
+    sbody(mut out, 0.0, 300.0, 110.0, 50.0, 30.0, 0.5, 0.0)
+    scrackle(mut out, 5.0, 120.0, 8, 1.2, 0.05, 0.4, 4502)
+    sping(mut out, 6.0, 640.0, 20.0, 0.5, 0.0, 1.0)
+    sping(mut out, 18.0, 1030.0, 28.0, 0.3, 0.0, 1.0)
+    nburst(mut out, 10.0, 250.0, 16.0, 0.02, 0.1, 1.4, 5.0, 0.0, 4503)
+    sbody(mut out, 90.0, 110.0, 55.0, 20.0, 18.0, 0.4, 0.0)
+    nburst(mut out, 92.0, 8.0, 360.0, 0.12, 0.5, 1.6, 0.0, 0.0, 4505)
+    sping(mut out, 92.0, 520.0, 40.0, 0.18, 0.0, 1.0)
+    sclick(mut out, 150.0, 900.0, 0.5, 4504)
+    slap(mut out, n, 14.0, 0.25, 31.0, 0.15, 0.0, 0.0, 0.0, 0.0, 0.3)
+}
+
+/// 46 wire: a clip snaps on (two clicks), then a short electric buzz with a few sparks.
+priv fn fx_wire(mut out: [f32]) {
+    nburst(mut out, 0.0, 8.0, 400.0, 0.2, 0.6, 3.0, 0.0, 0.0, 4601)
+    sclick(mut out, 0.0, 1500.0, 1.3, 4602)
+    sbody(mut out, 0.0, 280.0, 120.0, 90.0, 70.0, 0.5, 0.0)
+    sclick(mut out, 22.0, 1100.0, 0.9, 4603)
+    sbuzz(mut out, 70.0, 260.0, 118.0, 112.0, 8.0, 0.4, 5.0, 0.1)
+    sbuzz(mut out, 70.0, 260.0, 236.0, 224.0, 10.0, 0.12, 5.0, 0.08)
+    scrackle(mut out, 70.0, 220.0, 12, 0.7, 0.18, 0.6, 4604)
+    sping(mut out, 72.0, 1900.0, 40.0, 0.2, -0.2, 40.0)
+}
+
+/// 47 bench: three hammer blows on a workbench, then a ratchet run and a tool put down.
+priv fn fx_bench(mut out: [f32]) {
+    let ht: [f32; 3] = [0.0, 165.0, 300.0]
+    for j in 0..3 {
+        let t: f32 = ht[j]
+        nburst(mut out, t, 10.0, 360.0, 0.15, 0.6, 3.5, 0.0, 1.2, 4700 + j * 5)
+        sbody(mut out, t, 230.0, 100.0, 60.0, 45.0, 0.9, 1.2)
+        sping(mut out, t, 1180.0 - 60.0 * j.to_f32(), 38.0, 0.55, 0.0, 1.0)
+        sping(mut out, t, 1950.0 - 90.0 * j.to_f32(), 55.0, 0.22, 0.0, 1.0)
+    }
+    for j in 0..7 {
+        sclick(mut out, 440.0 + 38.0 * j.to_f32(), 1500.0 - 25.0 * j.to_f32(), 0.8, 4720 + j * 3)
+    }
+    nburst(mut out, 720.0, 8.0, 380.0, 0.1, 0.5, 1.6, 0.0, 0.0, 4745)
+    sbody(mut out, 720.0, 200.0, 90.0, 50.0, 50.0, 0.4, 0.0)
+    sping(mut out, 720.0, 1500.0, 60.0, 0.15, 0.0, 1.0)
+}
+
+/// 48 part, 59 (v 0 or 1): a bright metallic pickup, two rising rings a fifth apart with a faint shimmer after.
+priv fn fx_part(mut out: [f32], v: u64) {
+    let a: f32 = 1175.0
+    let b: f32 = 1760.0
+    if v == 1 {
+        a = 1047.0
+        b = 1568.0
+    }
+    nburst(mut out, 0.0, 6.0, 600.0, 0.15, 0.4, 2.4, 0.0, 0.0, 4801 + v)
+    sping(mut out, 0.0, a, 11.0, 1.0, 0.04, 40.0)
+    sping(mut out, 0.0, a * 1.5, 16.0, 0.35, 0.0, 1.0)
+    sbody(mut out, 0.0, 380.0, 190.0, 90.0, 70.0, 0.3, 0.0)
+    nburst(mut out, 68.0, 6.0, 600.0, 0.15, 0.4, 2.0, 0.0, 0.0, 4803 + v)
+    sping(mut out, 68.0, b, 9.0, 0.9, 0.04, 40.0)
+    sping(mut out, 68.0, b * 1.5, 14.0, 0.3, 0.0, 1.0)
+    sping(mut out, 140.0, b * 2.0, 10.0, 0.12, 0.0, 1.0)
+}
+
+/// 49 gen_start: the starter whines and turns the engine over slowly, it catches with a pop and a few ragged firings, then it runs up to speed and eases off.
+priv fn fx_gen_start(mut out: [f32]) {
+    sbuzz(mut out, 0.0, 700.0, 150.0, 215.0, 1.5, 0.45, 40.0, 0.07)
+    sengine(mut out, 20.0, 640.0, 3.0, 5.0, 0.7, 0.9, 85.0, 4901)
+    nburst(mut out, 690.0, 50.0, 70.0, 0.03, 0.3, 6.0, 0.0, 1.3, 4902)
+    sbody(mut out, 690.0, 150.0, 44.0, 28.0, 10.0, 1.5, 1.5)
+    sengine(mut out, 700.0, 300.0, 7.0, 14.0, 1.1, 1.0, 80.0, 4903)
+    sengine(mut out, 1000.0, 700.0, 14.0, 26.0, 1.0, 0.5, 72.0, 4904)
+    nburst(mut out, 700.0, 1000.0, 1.5, 0.015, 0.08, 1.4, 120.0, 0.0, 4905)
+    sbuzz(mut out, 1000.0, 700.0, 60.0, 90.0, 2.5, 0.35, 150.0, 0.05)
+}
+
+/// 50 gen_hit: a hit on sheet metal. A sharp tick, a hollow panel boom, three panel rings and a short spark of crackle with a sizzle.
+priv fn fx_gen_hit(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 18.0, 240.0, 0.08, 0.5, 4.6, 0.0, 1.3, 5001)
+    sbody(mut out, 0.0, 290.0, 105.0, 55.0, 26.0, 1.3, 1.3)
+    sping(mut out, 0.0, 470.0, 14.0, 0.5, 0.0, 1.0)
+    sping(mut out, 0.0, 790.0, 20.0, 0.35, 0.0, 1.0)
+    sping(mut out, 1.0, 1290.0, 30.0, 0.22, 0.0, 1.0)
+    scrackle(mut out, 6.0, 110.0, 11, 1.0, 0.2, 0.65, 5002)
+    sband(mut out, 4.0, 90.0, 38.0, 3000.0, 1300.0, 30.0, 3.0, 0.7, 0.3, 5003)
+    slap(mut out, n, 9.0, 0.2, 21.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.35)
+}
+
+/// 51 gen_break: a bang, metal flying and landing, sparks, then the power drops: the engine rattle slows to a stop and a whine falls away.
+priv fn fx_gen_break(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 55.0, 85.0, 0.04, 0.35, 7.0, 0.0, 1.3, 5101)
+    nburst(mut out, 0.0, 12.0, 380.0, 0.25, 0.6, 2.0, 0.0, 0.0, 5102)
+    sbody(mut out, 0.0, 150.0, 40.0, 24.0, 8.5, 1.8, 1.6)
+    scrackle(mut out, 20.0, 380.0, 20, 1.6, 0.06, 0.45, 5103)
+    sping(mut out, 60.0, 820.0, 22.0, 0.35, 0.0, 1.0)
+    sping(mut out, 105.0, 1240.0, 30.0, 0.3, 0.0, 1.0)
+    sping(mut out, 170.0, 640.0, 26.0, 0.3, 0.0, 1.0)
+    sping(mut out, 260.0, 1560.0, 40.0, 0.18, 0.0, 1.0)
+    sping(mut out, 380.0, 930.0, 50.0, 0.12, 0.0, 1.0)
+    sbody(mut out, 150.0, 110.0, 55.0, 35.0, 35.0, 0.5, 0.0)
+    sbody(mut out, 330.0, 90.0, 50.0, 40.0, 40.0, 0.3, 0.0)
+    scrackle(mut out, 60.0, 600.0, 22, 0.6, 0.2, 0.65, 5104)
+    sband(mut out, 40.0, 300.0, 9.0, 3200.0, 1200.0, 8.0, 3.0, 0.5, 2.0, 5105)
+    sengine(mut out, 90.0, 1000.0, 22.0, 3.0, 0.8, 0.2, 80.0, 5106)
+    sbuzz(mut out, 90.0, 1100.0, 220.0, 45.0, 2.2, 0.55, 8.0, 0.06)
+    sbody(mut out, 100.0, 330.0, 50.0, 2.6, 2.4, 0.5, 0.0)
+    slap(mut out, n, 19.0, 0.2, 41.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.3)
+}
+
+/// 52 gen_fix: two wrench clanks, a ratchet run to tighten, then a shorter restart: crank, catch, run up.
+priv fn fx_gen_fix(mut out: [f32]) {
+    let ct: [f32; 2] = [0.0, 150.0]
+    for j in 0..2 {
+        let t: f32 = ct[j]
+        nburst(mut out, t, 10.0, 300.0, 0.12, 0.55, 3.8, 0.0, 1.2, 5200 + j * 5)
+        sbody(mut out, t, 260.0 - 40.0 * j.to_f32(), 95.0, 50.0, 34.0, 1.0, 1.2)
+        sping(mut out, t, 520.0 + 90.0 * j.to_f32(), 18.0, 0.45, 0.0, 1.0)
+        sping(mut out, t, 900.0 + 140.0 * j.to_f32(), 28.0, 0.3, 0.0, 1.0)
+    }
+    for j in 0..6 {
+        sclick(mut out, 300.0 + 30.0 * j.to_f32(), 1300.0 + 60.0 * j.to_f32(), 0.35, 5220 + j * 3)
+    }
+    sbuzz(mut out, 520.0, 380.0, 170.0, 230.0, 2.0, 0.4, 20.0, 0.07)
+    sengine(mut out, 530.0, 340.0, 4.5, 7.0, 0.8, 1.0, 85.0, 5241)
+    nburst(mut out, 880.0, 45.0, 75.0, 0.03, 0.3, 5.0, 0.0, 1.2, 5242)
+    sbody(mut out, 880.0, 140.0, 46.0, 28.0, 11.0, 1.3, 1.4)
+    sengine(mut out, 890.0, 700.0, 10.0, 24.0, 1.0, 0.4, 76.0, 5243)
+    nburst(mut out, 890.0, 700.0, 2.0, 0.015, 0.08, 1.1, 100.0, 0.0, 5244)
+}
+
+/// 53 saboteur: a short rough snarl, a faint electric buzz under it, a scatter of static and a spark.
+priv fn fx_saboteur(mut out: [f32]) {
+    srasp(mut out, 0.0, 340.0, 135.0, 78.0, 1.6, 0.7, 0.2, 640.0, 1250.0, 5301)
+    scrackle(mut out, 0.0, 330.0, 24, 0.8, 0.2, 0.65, 5302)
+    sbuzz(mut out, 0.0, 330.0, 122.0, 86.0, 5.0, 0.35, 10.0, 0.1)
+    sping(mut out, 6.0, 1900.0, 36.0, 0.18, -0.2, 40.0)
+}
+
+/// 54 turret_break: metal crunches (a crack, a thud and a dense crackle of debris), pieces ring as they land, sparks fly, the servo winds down and the head falls.
+priv fn fx_turret_break(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 45.0, 90.0, 0.05, 0.35, 6.5, 0.0, 1.3, 5401)
+    nburst(mut out, 0.0, 10.0, 380.0, 0.25, 0.6, 2.2, 0.0, 0.0, 5402)
+    sbody(mut out, 0.0, 180.0, 58.0, 38.0, 17.0, 1.4, 1.4)
+    scrackle(mut out, 3.0, 150.0, 18, 2.4, 0.05, 0.4, 5403)
+    sping(mut out, 28.0, 760.0, 28.0, 0.4, 0.0, 1.0)
+    sping(mut out, 70.0, 1180.0, 36.0, 0.3, 0.0, 1.0)
+    sping(mut out, 120.0, 560.0, 30.0, 0.3, 0.0, 1.0)
+    sping(mut out, 210.0, 1450.0, 50.0, 0.15, 0.0, 1.0)
+    scrackle(mut out, 70.0, 450.0, 20, 0.6, 0.2, 0.65, 5404)
+    sband(mut out, 50.0, 260.0, 9.0, 3000.0, 1300.0, 8.0, 3.0, 0.45, 2.0, 5405)
+    sbuzz(mut out, 60.0, 450.0, 380.0, 85.0, 5.0, 0.28, 6.0, 0.08)
+    nburst(mut out, 320.0, 10.0, 300.0, 0.08, 0.45, 2.0, 0.0, 0.0, 5406)
+    sbody(mut out, 320.0, 110.0, 50.0, 40.0, 25.0, 0.5, 1.0)
+    scrackle(mut out, 320.0, 120.0, 6, 0.8, 0.08, 0.45, 5407)
+    slap(mut out, n, 13.0, 0.22, 29.0, 0.14, 0.0, 0.0, 0.0, 0.0, 0.3)
+}
+
 /// Renders sound effect `id` into `out`. Returns the number of samples. Ids:
 /// 0 pistol, 1 smg, 2 rifle, 3 shotgun, 4 flame, 5 minigun, 6 hit, 7 kill, 8 coin, 9 pickup, 10 gate,
 /// 11 wave, 12 boss, 13 hurt, 14 heartbeat, 15 game over, 16 upgrade, 17 empty, 18 reload, 19 rage,
 /// 20 groan, 21 splat, 22 revolver, 23 raygun, 24 glass, 25 ping, 26 chip, 27 spawn, 28 zap,
-/// 29-31 hit2-hit4 (variants of hit), 32 splat2, 33 ping2, 34 chip2
+/// 29-31 hit2-hit4 (variants of hit), 32 splat2, 33 ping2, 34 chip2,
+/// round 4, special bullets and scrap: 35 ignite, 36 freeze, 37 arc, 38 blast, 39 scrap, 40 upgrade2, 41 discard, 42 special,
+/// round 4, the base: 43 turret, 44 turret_empty, 45 place, 46 wire, 47 bench, 48 part, 49 gen_start, 50 gen_hit, 51 gen_break, 52 gen_fix, 53 saboteur, 54 turret_break,
+/// 55-56 turret2 and turret3 (variants of turret), 57-58 scrap2 and scrap3, 59 part2
 @export("sfx")
 pub fn sfx(id: u32, mut out: [f32]) -> u32 {
     let n: u64 = umin((sfx_ms(id) * 48.0).to_u64(), out.len())
@@ -700,6 +1089,97 @@ pub fn sfx(id: u32, mut out: [f32]) -> u32 {
         sbody(mut out, 0.0, 200.0, 70.0, 40.0, 35.0, 0.8, 0.0)
         sbody(mut out, 0.0, 124.0, 120.0, 1.0, 24.0, 0.35, 3.0)
         cut = 7500.0
+        drv = 1.6
+    } else if id == 35 {
+        fx_ignite(mut out)
+        cut = 4200.0
+        drv = 1.3
+    } else if id == 36 {
+        fx_freeze(mut out)
+        cut = 6000.0
+        drv = 1.3
+    } else if id == 37 {
+        fx_arc(mut out)
+        cut = 6000.0
+        drv = 1.5
+    } else if id == 38 {
+        fx_blast(mut out, n)
+        sfade(mut out, n, 110.0)
+        cut = 4500.0
+        drv = 1.8
+    } else if id == 39 || id == 57 || id == 58 {
+        fx_scrap(mut out, if id == 39 { 0 } else { (id - 56).to_u64() })
+        sfade(mut out, n, 40.0)
+        cut = 5500.0
+        drv = 1.2
+    } else if id == 40 {
+        fx_upgrade2(mut out)
+        sfade(mut out, n, 220.0)
+        cut = 6500.0
+        drv = 1.2
+    } else if id == 41 {
+        fx_discard(mut out, n)
+        sfade(mut out, n, 90.0)
+        cut = 5500.0
+        drv = 1.5
+    } else if id == 42 {
+        fx_special(mut out)
+        sfade(mut out, n, 60.0)
+        cut = 6000.0
+        drv = 1.3
+    } else if id == 43 || id == 55 || id == 56 {
+        fx_turret(mut out, if id == 43 { 0 } else { (id - 54).to_u64() }, n)
+        cut = 6000.0
+        drv = 1.8
+    } else if id == 44 {
+        fx_turret_empty(mut out)
+        cut = 4500.0
+        drv = 1.2
+    } else if id == 45 {
+        fx_place(mut out, n)
+        sfade(mut out, n, 120.0)
+        cut = 4000.0
+        drv = 1.6
+    } else if id == 46 {
+        fx_wire(mut out)
+        cut = 5500.0
+        drv = 1.3
+    } else if id == 47 {
+        fx_bench(mut out)
+        cut = 6000.0
+        drv = 1.4
+    } else if id == 48 || id == 59 {
+        fx_part(mut out, if id == 48 { 0 } else { 1 })
+        sfade(mut out, n, 110.0)
+        cut = 6000.0
+        drv = 1.2
+    } else if id == 49 {
+        fx_gen_start(mut out)
+        sfade(mut out, n, 380.0)
+        cut = 3500.0
+        drv = 1.4
+    } else if id == 50 {
+        fx_gen_hit(mut out, n)
+        cut = 6500.0
+        drv = 1.5
+    } else if id == 51 {
+        fx_gen_break(mut out, n)
+        sfade(mut out, n, 380.0)
+        cut = 5000.0
+        drv = 1.6
+    } else if id == 52 {
+        fx_gen_fix(mut out)
+        sfade(mut out, n, 320.0)
+        cut = 5500.0
+        drv = 1.4
+    } else if id == 53 {
+        fx_saboteur(mut out)
+        sfade(mut out, n, 100.0)
+        cut = 3800.0
+        drv = 1.4
+    } else if id == 54 {
+        fx_turret_break(mut out, n)
+        cut = 5500.0
         drv = 1.6
     } else {
         nburst(mut out, 0.0, 100.0, 40.0, 0.1, 0.3, 1.0, 0.0, 0.0, 199)
@@ -2568,7 +3048,7 @@ pub fn music(mut out: [f32], track: u32) -> u32 {
 test "every sound effect renders audible, unclipped samples" {
     let buf: Vec<f32> = []
     for i in 0..130000 { buf.push(0.0) }
-    for id in 0..35 {
+    for id in 0..60 {
         let n = sfx(id.to_u32(), mut buf)
         assert n > 0
         let peak: f32 = 0.0
@@ -2627,6 +3107,108 @@ test "the variants of an impact are different sounds" {
         assert na > 0
         assert nb > 0
     }
+}
+
+/// peak of out[from..to)
+priv fn peak_in(buf: [f32], from: u64, to: u64) -> f32 {
+    let p: f32 = 0.0
+    for i in from..to { if buf[i].abs() > p { p = buf[i].abs() } }
+    p
+}
+/// rms of out[from..to)
+priv fn rms_in(buf: [f32], from: u64, to: u64) -> f32 {
+    let q: f32 = 0.0
+    for i in from..to { q += buf[i] * buf[i] }
+    (q / (to - from).to_f32()).sqrt()
+}
+
+test "round 4 effects 35 to 59 have the right length, level, a soft start and a clean end" {
+    let buf: Vec<f32> = blank(130000)
+    for id in 35..60 {
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        assert n == (sfx_ms(id.to_u32()) * 48.0).to_u64()
+        assert n > 7000
+        let peak: f32 = peak_in(buf, 0, n)
+        assert peak > 0.3
+        assert peak <= 0.81
+        let level: f32 = rms_in(buf, 0, n)
+        assert level > 0.05
+        assert level < 0.3
+        assert buf[0].abs() < 0.05
+        assert buf[n - 1].abs() < 0.02
+        assert peak_in(buf, n - 240, n) < 0.1
+    }
+}
+
+test "every round 4 effect has its own branch in sfx (none is the default sound)" {
+    let a: Vec<f32> = blank(130000)
+    let fallback: Vec<f32> = blank(130000)
+    let nf0 = sfx(200, mut fallback)
+    assert nf0 > 0
+    for id in 35..60 {
+        let n = sfx(id.to_u32(), mut a)
+        assert n > 0
+        let diff: f32 = 0.0
+        for i in 0..3000 { diff += (a[i] - fallback[i]).abs() }
+        assert diff > 5.0
+    }
+}
+
+test "round 4 shots, impacts and clinks reach half strength within five milliseconds" {
+    let buf: Vec<f32> = blank(130000)
+    for id in 35..60 {
+        // the generator crank (49) swells up to the catch and the saboteur's snarl (53) builds over a few milliseconds, on purpose
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        let peak: f32 = peak_in(buf, 0, n)
+        assert id == 49 || id == 53 || peak_in(buf, 0, 240) > peak * 0.5
+    }
+}
+
+test "the variants of a turret shot, a scrap clink and a part pickup are different sounds" {
+    let a: Vec<f32> = blank(130000)
+    let b: Vec<f32> = blank(130000)
+    let base: [u32; 5] = [43, 43, 39, 39, 48]
+    let vars: [u32; 5] = [55, 56, 57, 58, 59]
+    for j in 0..5 {
+        let na = sfx(base[j], mut a)
+        let nb = sfx(vars[j], mut b)
+        assert na == nb
+        let diff: f32 = 0.0
+        for i in 0..3000 { diff += (a[i] - b[i]).abs() }
+        assert diff > 3.0
+    }
+    let c: Vec<f32> = blank(130000)
+    let n2 = sfx(55, mut b)
+    let n3 = sfx(56, mut c)
+    assert n2 == n3
+    let diff2: f32 = 0.0
+    for i in 0..3000 { diff2 += (b[i] - c[i]).abs() }
+    assert diff2 > 3.0
+}
+
+test "arc is a chain of four separate zaps, the generator starts with a crank, a catch and a run, and breaking it winds the engine down" {
+    let buf: Vec<f32> = blank(130000)
+    let n: u64 = sfx(37, mut buf).to_u64()
+    let peak: f32 = peak_in(buf, 0, n)
+    let at: [u64; 4] = [0, 62, 118, 176]
+    for j in 0..4 {
+        let from: u64 = at[j] * 48
+        assert peak_in(buf, from, from + 288) > peak * 0.35
+    }
+    // the gap before the second, third and fourth zap is quieter than the zaps
+    for j in 1..4 {
+        let from: u64 = at[j] * 48
+        assert peak_in(buf, from - 480, from - 96) < peak * 0.3
+    }
+    let g: u64 = sfx(49, mut buf).to_u64()
+    let gp: f32 = peak_in(buf, 0, g)
+    assert peak_in(buf, 600 * 48, 800 * 48) > gp * 0.95
+    assert peak_in(buf, 0, 400 * 48) < gp * 0.5
+    assert rms_in(buf, 1000 * 48, 1400 * 48) > rms_in(buf, 100 * 48, 500 * 48)
+    let br: u64 = sfx(51, mut buf).to_u64()
+    let bp: f32 = peak_in(buf, 0, br)
+    assert peak_in(buf, 0, 240) > bp * 0.5
+    assert rms_in(buf, 100 * 48, 300 * 48) > rms_in(buf, 900 * 48, 1100 * 48)
 }
 
 /// a rendered loop of `n` frames must be long enough, loud but not clipped, and sound in both ears
