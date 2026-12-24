@@ -40,13 +40,19 @@ function bake(rig, key) {
     if (!o.isMesh || o.userData.hull) return; const m = o.material; if (!m || !m.uniforms || !m.uniforms.map || m.transparent) throw new Error('unsupported part');
     const k = keyOf(m); let G = groups.get(k); if (!G) groups.set(k, G = { key: k, ref: m, parts: [], tint0: m.uniforms.uTint.value.clone() });
     if (!bones.includes(o.parent)) bones.push(o.parent);
-    G.parts.push({ geo: o.geometry, matrix: o.matrixWorld.clone(), tint: m.uniforms.uTint.value.clone(), bone: o.parent, mesh: o });
+    G.parts.push({ geo: o.geometry, matrix: o.matrixWorld.clone(), local: o.matrix.clone(), tint: m.uniforms.uTint.value.clone(), bone: o.parent });
   });
   const out = []; for (const G of [...groups.values()].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const u = G.ref.uniforms;
-    out.push({ key: G.key, tint0: G.tint0, map: u.map.value, glow: u.uGlow.value, env: u.uEnvK.value, glowMap: u.uGlowM.value, parts: G.parts, corpse: merge(G.parts.map((p) => ({ ...p, matrix: p.matrix })), false),
+    out.push({ key: G.key, tint0: G.tint0, map: u.map.value, glow: u.uGlow.value, env: u.uEnvK.value, glowMap: u.uGlowM.value, corpse: merge(G.parts, false), skin: merge(G.parts.map((p) => ({ ...p, matrix: p.local, bone: bones.indexOf(p.bone) })), true),
       material() { return mat({ map: this.map, glow: this.glow, env: this.env, glowMap: this.glowMap || undefined }); } });
   }
   g.position.copy(sp); g.rotation.copy(sr); g.scale.copy(ss); g.updateMatrixWorld(true);
-  return { key, groups: out, bones, parent };
+  return { key, groups: out, bones: bones.length };
+}
+// The joints of a rig that move meshes, in the order the baked `bone` attribute counts them (the same for every rig built from the same template), and for each material group of the prototype the rig's own material.
+export function jointsOf(rig, proto) {
+  const bones = [], mats = new Array(proto.groups.length).fill(null), keys = proto.groups.map((g) => g.key);
+  rig.g.traverse((o) => { if (!o.isMesh || o.userData.hull) return; if (!bones.includes(o.parent)) bones.push(o.parent); const i = keys.indexOf(keyOf(o.material)); if (i >= 0 && !mats[i]) mats[i] = o.material; });
+  return { bones, mats };
 }

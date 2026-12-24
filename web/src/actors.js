@@ -142,9 +142,27 @@ export const ZOMBIES = {
   brute:    { name: 'BRUTE', hp: 14, speed: 'SLOW', pts: 600, o: { skin: '#7a8a6a', hair: '#2a2a1a', style: 'bald', top: '#4a3a52', pants: '#2a2630', head: 1.0, build: 1.5, size: 1.5 } },
   pressman: { name: 'THE PRESSMAN', hp: 120, speed: 'BOSS', pts: 5000, o: { skin: '#8a9a78', hair: '#2a2a1a', style: 'bald', top: '#2a2a32', pants: '#1c1c24', head: 1.05, build: 1.7, size: 2.1, shades: false } },
 };
-export function makeZombie(kind, parent, v = 0) {
+function buildZombie(kind, parent, v = 0) {
   const Z = ZOMBIES[kind], z = person({ ...Z.o, topTex: ZT[v % 3], moods: ['grit', 'shock'], lift: .06 }, parent);
   z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = kind; z.variant = v; return z;
+}
+// A zombie is a clone of one template per kind and look (v % 6: three shirts, two faces). Geometry is shared. Each clone gets its own joint groups and its own materials, so a hook can tint one zombie
+// (change `uTint` or `uGlow` of the materials under `z.g`) without touching the others. Making one costs a fraction of a millisecond; building a person from scratch costs about ten.
+// The meshes of a clone start hidden: crowd.js draws the whole crowd in a few instanced calls and only shows them for a zombie it cannot batch.
+const JOINTS = ['hips', 'torso', 'neck', 'head', 'arm.L.sh', 'arm.L.el', 'arm.L.hand', 'arm.R.sh', 'arm.R.el', 'arm.R.hand', 'leg.L.hp', 'leg.L.kn', 'leg.L.ft', 'leg.R.hp', 'leg.R.kn', 'leg.R.ft'], TEMPLATES = new Map();
+const joint = (o, path) => path.split('.').reduce((a, k) => a[k], o), pathTo = (root, node) => { const p = []; for (let o = node; o !== root; o = o.parent) p.push(o.parent.children.indexOf(o)); return p.reverse(); };
+function ownMaterial(src) {   // the kit's lights, fog and chrome map are shared uniform objects; the per-zombie ones (tint, self-light, ...) get their own
+  const u = { ...src.uniforms }; u.uTint = { value: src.uniforms.uTint.value.clone() }; u.uUvO = { value: src.uniforms.uUvO.value.clone() };
+  for (const k of ['uGlow', 'uEnvK', 'uEnvO', 'uOp', 'uNoFog']) u[k] = { value: src.uniforms[k].value }; u.map = { value: src.uniforms.map.value }; u.uGlowM = { value: src.uniforms.uGlowM.value };
+  return new THREE.ShaderMaterial({ uniforms: u, vertexShader: src.vertexShader, fragmentShader: src.fragmentShader, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, blending: src.blending, defines: { ...src.defines } });
+}
+export function makeZombie(kind, parent, v = 0) {
+  const key = kind + ':' + (v % 6); let T = TEMPLATES.get(key); if (!T) { const t = buildZombie(kind, null, v % 6); TEMPLATES.set(key, T = { t, paths: JOINTS.map((n) => pathTo(t.g, joint(t, n))) }); }
+  const g = T.t.g.clone(true), J = Object.fromEntries(JOINTS.map((n, i) => [n, T.paths[i].reduce((o, k) => o.children[k], g)])), own = new Map();
+  g.traverse((o) => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) own.set(o.material, m = ownMaterial(o.material)); o.material = m; o.visible = false; });
+  const z = { g, hips: J.hips, torso: J.torso, neck: J.neck, head: J.head, arm: { L: { sh: J["arm.L.sh"], el: J["arm.L.el"], hand: J["arm.L.hand"], s: T.t.arm.L.s }, R: { sh: J['arm.R.sh'], el: J['arm.R.el'], hand: J['arm.R.hand'], s: T.t.arm.R.s } },
+    leg: { L: { hp: J['leg.L.hp'], kn: J['leg.L.kn'], ft: J['leg.L.ft'], s: T.t.leg.L.s }, R: { hp: J['leg.R.hp'], kn: J['leg.R.kn'], ft: J['leg.R.ft'], s: T.t.leg.R.s } }, H: T.t.H, setMood() { }, reach() { }, kind, variant: v };
+  if (parent) parent.add(g); return z;
 }
 // arms out in front, a lurching walk
 export function poseZombie(z, t, k = 0, amp = 1) {

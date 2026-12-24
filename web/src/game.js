@@ -10,6 +10,7 @@ import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
 import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
 import { createCorpseLayer } from './corpses.js';
+import { createCrowd } from './crowd.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
@@ -57,7 +58,7 @@ function hullOf(geo) {
 }
 function setOutline(z, on) {
   if (!z.hulls) { if (!on) return; z.hulls = []; const ms = []; z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) ms.push(o); }); for (const m of ms) { const h = new THREE.Mesh(hullOf(m.geometry), OUTM); h.userData.hull = true; h.visible = false; h.renderOrder = 1; m.add(h); z.hulls.push(h); } }
-  if (z.hullOn === on) return; z.hullOn = on; for (const h of z.hulls) h.visible = on;
+  if (z.hullOn === on) return; z.hullOn = on; for (const h of z.hulls) h.visible = on; crowd.classic(z, on);
 }
 const PK = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, slotP = new Array(PN).fill(null), pickups = group(scene);
 function makePickup(kind) { const g = makePickupItem(kind, GUN_NAMES[kind - 1]); pickups.add(g); g.visible = false; return g; }
@@ -388,6 +389,8 @@ function drawBossFx(f, dt) {
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p = new V3(), _sc = new V3(1, 1, 1), _X = new V3(1, 0, 0), _Y = new V3(0, 1, 0);
 // the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
+const crowd = createCrowd({ scene, stage });
+{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); }   // every look is built and drawn once while the title is up
 const corpseLayer = createCorpseLayer({ scene, shadows, state: () => blood.view(), decals: (x, z, s, r, d) => bloodDecals.add(x, z, s, r, d), freeRig: (z) => freeZ(z), rr });
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
   const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp)) return;
@@ -582,6 +585,7 @@ function frame(ts) {
     for (let i = air_ring.length - 1; i >= 0; i--) { const q = air_ring[i]; q.t += dt; if (q.t > .45) { air_ring.splice(i, 1); continue; } const u = q.t / .45, rr2 = q.r * (.3 + .8 * u); air.put(1, q.x + Math.sin(q.a) * rr2, .5, q.z + Math.cos(q.a) * rr2, .5 * (1 - u * .6), .35, 1, .65, (1 - u) * .9, { add: 1 }); }
     if (f[H.PERK + 2] > 0 && mode === 'play' && Math.hypot(f[H.PVX], f[H.PVZ]) > 2) air.put(1, f[H.PX], .07, f[H.PZ], 1.2 + .22 * (f[H.PERK + 2] | 0), .3, 1, .5, .2 + .06 * (f[H.PERK + 2] | 0), { add: 1 });
   };
+  crowd.end();   // the crowd's matrices and tints go to the GPU (crowd.js)
   // render
   const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
@@ -595,13 +599,16 @@ function frame(ts) {
 }
 // ---------------------------------------------------------------- perf counters: `DEADINK.perf()` reports frame times and where the milliseconds go (tools/stress.mjs reads it)
 // Every section is wrapped from outside, so the frame code itself stays as it is. `perfReset()` starts a new window. `perfSync(true)` waits for the GPU after every frame, to split CPU from GPU.
-const PF_SEC = ['sim', 'events', 'hero', 'zombies', 'corpses', 'pickups', 'particles', 'fx', 'hud', 'pose', 'render', 'gpu', 'js'], PF = { sec: new Float64Array(PF_SEC.length), ft: new Float32Array(16384), n: 0, frames: 0, steps: 0, calls: 0, tris: 0, ts: 0, sync: false };
+const PF_SEC = ['sim', 'events', 'hero', 'zombies', 'corpses', 'pickups', 'particles', 'fx', 'hud', 'pose', 'render', 'gpu', 'js', 'crowd'], PF = { sec: new Float64Array(PF_SEC.length), ft: new Float32Array(16384), n: 0, frames: 0, steps: 0, calls: 0, tris: 0, ts: 0, sync: false };
 const pfAdd = (i, t0) => { PF.sec[i] += performance.now() - t0; };
 const pfWrap = (i, fn) => (...a) => { const t0 = performance.now(); const r = fn(...a); PF.sec[i] += performance.now() - t0; return r; };
 const _bstep = blood.step; blood.step = (dt) => { const t0 = performance.now(); _bstep(dt); PF.sec[0] += performance.now() - t0; PF.steps++; };
 handleEvents = pfWrap(1, handleEvents); updateHero = pfWrap(2, updateHero); updateZombies = pfWrap(3, updateZombies); updateCorpses = pfWrap(4, updateCorpses); updatePickups = pfWrap(5, updatePickups); updateParticles = pfWrap(6, updateParticles);
 { const cf = cfx.frame, bf = bfx.frame, ch = cfx.hud, bh = bfx.hud; cfx.frame = pfWrap(7, cf); bfx.frame = pfWrap(7, bf); cfx.hud = pfWrap(8, ch); bfx.hud = pfWrap(8, bh); }
 updateHud = pfWrap(8, updateHud); pose = pfWrap(9, pose);
+// the crowd (crowd.js): adopt a rig before the other packages' hooks see it, and add it to the draw after they have run
+{ const cz = cfx.zombie, bz = bfx.zombie; cfx.zombie = (i, z, f) => { if (z.crowd === undefined) crowd.adopt(z); cz(i, z, f); }; bfx.zombie = (i, z, f) => { bz(i, z, f); crowd.add(z); }; }
+crowd.end = pfWrap(13, crowd.end);
 { const live = stage.live.bind(stage); stage.live = (t, p, o) => { const t0 = performance.now(), p0 = PF.sec[9]; live(t, p, o); PF.sec[10] += performance.now() - t0 - (PF.sec[9] - p0); if (PF.sync) { const g0 = performance.now(); stage.r.getContext().finish(); PF.sec[11] += performance.now() - g0; } }; }
 stage.r.info.autoReset = false;
 { const fr = frame; frame = (ts) => {
@@ -616,7 +623,7 @@ function perf() {
   const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {}, secs = Math.max(.001, a.reduce((t, v) => t + v, 0) / 1000);
   PF_SEC.forEach((k, i) => { sec[k] = +(PF.sec[i] / fr).toFixed(3); }); const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
   return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), over33: a.filter((v) => v > 25).length, over50: a.filter((v) => v > 50).length, mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
-    sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, counts: perfCounts(),
+    sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, crowd: { ...crowd.stats }, counts: perfCounts(),
     perSecond: { decalAdds: +((bloodDecals.stats.adds - (PF.d0 ? PF.d0.adds : 0)) / secs).toFixed(1), decalsRecycled: +((bloodDecals.stats.recycled - (PF.d0 ? PF.d0.recycled : 0)) / secs).toFixed(1), shadowsWanted: +((shadows.stats.wanted - (PF.s0 ? PF.s0.wanted : 0)) / fr).toFixed(1), corpsesMade: +((corpseLayer.stats.made - (PF.c0 ? PF.c0.made : 0)) / secs).toFixed(1), corpsesFaded: +((corpseLayer.stats.faded - (PF.c0 ? PF.c0.faded : 0)) / secs).toFixed(1), shadowsDroppedPerFrame: +((shadows.stats.dropped - (PF.s0 ? PF.s0.dropped : 0)) / fr).toFixed(1) } };
 }
 function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseLayer.stats }; }
@@ -636,6 +643,6 @@ function artefacts() {
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
-Object.assign(window.DEADINK, { perf, perfReset, artefacts, artefacts, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
+Object.assign(window.DEADINK, { perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
