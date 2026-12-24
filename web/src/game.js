@@ -62,8 +62,8 @@ function setOutline(z, on) {
 }
 const PK = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, slotP = new Array(PN).fill(null), pickups = group(scene);
 function makePickup(kind) { const g = makePickupItem(kind, GUN_NAMES[kind - 1]); pickups.add(g); g.visible = false; return g; }
-const takeP = (kind) => { const g = PK[kind].pop() || makePickup(kind); g.visible = true; return g; };
-const freeP = (g) => { g.visible = false; PK[g.userData.kind].push(g); };
+const takeP = (kind) => { const g = (PK[kind] ||= []).pop() || makePickup(kind); g.visible = true; return g; };
+const freeP = (g) => { g.visible = false; (PK[g.userData.kind] ||= []).push(g); };
 
 // ---------------------------------------------------------------- gates: roadblocks across the street, the shutter, price pads
 const blocks = [makeRoadblock(scene, -2.0), null, makeRoadblock(scene, 36.0)], blockOpen = [0, 0, 0]; let shutOpen = 0;
@@ -335,7 +335,7 @@ function handleEvents(f) {
     else if (t === EV.OVER) { sound.play('over'); gameOverPending = a; }
     else if (t === EV.PERK) { const id = a | 0, lv = b | 0; banner(PERKS[id].name + ' ' + ['', 'I', 'II', 'III', 'IV'][lv], 'bought for ' + fmt(c) + ' coins'); sound.play('upgrade'); boomT = .5; boomX = px; boomZ = pz; boomCol = hexRGB(PERKS[id].color, 1.6); burst(px, pz, hexRGB(PERKS[id].color, 1)); perkFlash = 1; }
     else if (t === EV.WALL) { const g = a | 0; banner(GUN_LABEL[g], c ? 'ammo refilled' : 'bought for ' + fmt(b) + ' coins'); sound.play(c ? 'reload' : 'pickup'); boomT = .3; boomX = px; boomZ = pz; boomCol = [1.4, 1.3, .6]; }
-    else if (t === EV.PAP) { const lv = a | 0; banner('PACK-A-PUNCHED', GUN_LABEL[c | 0] + ' ' + ['', 'I', 'II'][lv] + ' · ' + fmt(b) + ' coins'); sound.play('upgrade'); sound.play('rage', { gain: .6 }); shake += .7; boomT = .8; boomX = px; boomZ = pz; boomCol = [1.2, .6, 2]; burst(px, pz, [.7, .4, 1]); burst(px, pz, [1, .8, .3]); }
+    else if (t === EV.PAP) { const lv = a | 0; banner('PACK-A-PUNCHED', GUN_LABEL[c | 0] + ' ' + ['', 'I', 'II', 'III'][lv] + ' · ' + fmt(b) + ' coins'); sound.play('upgrade'); sound.play('rage', { gain: .6 }); shake += .7; boomT = .8; boomX = px; boomZ = pz; boomCol = [1.2, .6, 2]; burst(px, pz, [.7, .4, 1]); burst(px, pz, [1, .8, .3]); }
     else if (t === EV.SWITCH) { sound.play('reload', { gain: .5, rate: 1.25 }); }
     else if (t === EV.DENY) { sound.play('empty'); msgLock = performance.now() + 900; say('not enough coins'); }
     else if (t === EV.BOSSATK) { bossAttack(a | 0, x, z, b, c); }

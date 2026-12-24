@@ -1,6 +1,6 @@
 namespace deadink
 // Combat features: enemy health and damage scaling with caps, Pack-a-Punch level 3, bullet elements (fire, cryo, arc, blast),
-// scrap metal and the upgrade kiosks. Owner: the combat work package. The hooks below are called from sim.blood; fill them in.
+// scrap metal and the upgrade kiosks. Owner: the combat work package. The hooks below are called from sim.blood.
 // Header slots 93 to 101 are yours. Events 24 to 39 are yours. Interactable kinds 4 (special ammo) and 5 (scrap upgrade) are yours. Pickup kind 7 is scrap.
 const H_SCRAP: u64 = 93
 const H_UPG_DMG: u64 = 94
@@ -9,13 +9,1123 @@ const H_UPG_HP: u64 = 96
 const H_SPEC: u64 = 97
 const H_SPEC_N: u64 = 98
 // H_SPEC: the active special bullet type (0 none, 1 fire, 2 cryo, 3 arc, 4 blast). H_SPEC_N + t - 1 holds the rounds left of type t (98 to 101).
+// H_UPG_*: scrap upgrade levels 0 to 5 (damage "caliber", fire rate, armor). H_SCRAP: scrap carried, at most 999.
+// ---------------------------------------------------------------- events 24 to 39 (mirrored in layout.js as EV_C)
+const E_DISCARD: f32 = 24.0      // x, z, gun id: a timed gun was dropped
+const E_ARC: f32 = 25.0          // from x, from z, to x, to z, hop: one link of a chain of lightning
+const E_IGNITE: f32 = 26.0       // x, z, zombie kind, slot: a zombie caught fire
+const E_FREEZE: f32 = 27.0       // x, z, zombie kind, slot: a zombie was chilled
+const E_SCRAP: f32 = 28.0        // x, z, pieces, scrap carried now
+const E_UPGRADE: f32 = 29.0      // x, z, upgrade id, new level, scrap paid
+const E_SPECIAL: f32 = 30.0      // x, z, type, rounds now, coins paid
+const E_SPEC_CYCLE: f32 = 31.0   // x, z, type now active (0 off), rounds of it
+const E_BLAST: f32 = 32.0        // x, z, radius, damage: a blast bullet went off
+const E_SPEC_OUT: f32 = 33.0     // x, z, type: the last round of a type was fired
+const E_NOSCRAP: f32 = 34.0      // x, z, upgrade id, scrap price, scrap carried: not enough scrap
+// ---------------------------------------------------------------- numbers
+const SPEC_PRICE: f32 = 600.0    // coins for one load of special rounds
+const SPEC_BUY: f32 = 40.0       // rounds in one load
+const SPEC_CAP: f32 = 120.0      // most rounds of one type you can carry
+const UPG_MAX: f32 = 5.0
+const SCRAP_MAX: f32 = 999.0
+// Burn damage per second of each zombie slot (valid while its burn timer, slot field 16, is above 0). The last 100 floats of the spare block XB.
+const XC: u64 = 7936
+// ---------------------------------------------------------------- enemy scaling
+/// Health multiplier of the regular dead: 1 at wave 1, +7% a wave, 3.5 at most.
+fn hp_mult(wave: f32) -> f32 { (1.0 + 0.07 * (wave.max(1.0) - 1.0)).min(3.5) }
+/// Damage multiplier of every zombie and the boss slam: 1 at wave 1, +2.5% a wave, 2 at most.
+fn dmg_mult(wave: f32) -> f32 { (1.0 + 0.025 * (wave.max(1.0) - 1.0)).min(2.0) }
+// ---------------------------------------------------------------- scrap upgrades: id 0 caliber, 1 fire rate, 2 armor
+fn upg_level(s: [f32], id: u64) -> f32 {
+    if id == 0 { s[H_UPG_DMG] } else if id == 1 { s[H_UPG_RATE] } else { s[H_UPG_HP] }
+}
+/// Scrap to go from `lvl` to the next level: 6, 10, 15, 22, 30.
+fn upg_cost(lvl: f32) -> f32 {
+    if lvl < 0.5 { 6.0 } else if lvl < 1.5 { 10.0 } else if lvl < 2.5 { 15.0 } else if lvl < 3.5 { 22.0 } else { 30.0 }
+}
+/// Caliber: +10% bullet damage per level.
+fn caliber_mult(s: [f32]) -> f32 { 1.0 + 0.1 * s[H_UPG_DMG] }
+/// Fire rate: every level takes 7% off the cooldown between shots.
+fn rate_mult(s: [f32]) -> f32 { times(0.93, s[H_UPG_RATE]) }
+/// Maximum health: 100, +25 per Juggernog level, +20 per armor level.
+fn max_hp_of(s: [f32]) -> f32 { 100.0 + 25.0 * s[H_PERK + 1] + 20.0 * s[H_UPG_HP] }
+// ---------------------------------------------------------------- special ammo
+fn spec_rounds(s: [f32], t: u64) -> f32 {
+    if t >= 1 && t <= 4 { s[H_SPEC_N + t - 1] } else { 0.0 }
+}
+/// The type the next shot carries: the active one if it still has rounds, else 0.
+fn spec_active(s: [f32]) -> u64 {
+    let t: u64 = s[H_SPEC].to_u64()
+    if t >= 1 && t <= 4 && s[H_SPEC_N + t - 1] > 0.0 { t } else { 0 }
+}
+/// The type after `cur` in the cycle fire, cryo, arc, blast, off that still has rounds (0 is off).
+fn spec_next(s: [f32], cur: u64) -> u64 {
+    let nxt: u64 = 0
+    let found: bool = false
+    for k in 1..6 {
+        let c: u64 = (cur + k) % 5
+        if !found && (c == 0 || spec_rounds(s, c) > 0.0) {
+            nxt = c
+            found = true
+        }
+    }
+    nxt
+}
+fn spec_cycle(mut s: [f32]) {
+    let t: u64 = spec_next(s, s[H_SPEC].to_u64())
+    s[H_SPEC] = t.to_f32()
+    emit(mut s, E_SPEC_CYCLE, s[H_PX], s[H_PZ], t.to_f32(), spec_rounds(s, t), 0.0)
+}
+/// One round of type `el` was fired. At 0 rounds the type is switched off and the next one with rounds takes over, else none.
+fn spec_spend(mut s: [f32], el: u64) {
+    let i: u64 = H_SPEC_N + el - 1
+    s[i] = (s[i] - 1.0).max(0.0)
+    if s[i] <= 0.0 {
+        emit(mut s, E_SPEC_OUT, s[H_PX], s[H_PZ], el.to_f32(), 0.0, 0.0)
+        if s[H_SPEC] == el.to_f32() { s[H_SPEC] = spec_next(s, el).to_f32() }
+    }
+}
+/// A bullet like `bullet_add` makes, with an element (0 none, 1 fire, 2 cryo, 3 arc, 4 blast) stamped on it.
+fn bullet_el(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f32, pierce: f32, el: f32) {
+    let slot: u64 = BN
+    for i in 0..BN {
+        if slot == BN && s[BB + i * BS] == 0.0 { slot = i }
+    }
+    if slot == BN { slot = (s[H_T] * 60.0).to_u64() % BN }
+    let o: u64 = BB + slot * BS
+    s[o] = 1.0
+    s[o + 1] = x
+    s[o + 2] = z
+    s[o + 3] = vx
+    s[o + 4] = vz
+    s[o + 5] = life
+    s[o + 6] = dmg
+    s[o + 7] = pierce
+    s[o + 8] = el
+    s[o + 9] = 0.0
+}
+// ---------------------------------------------------------------- discarding a timed gun
+/// Called on every switch input: a timed gun in the hands is dropped (shotgun, flamethrower and minigun pickups).
+fn discard_timed(mut s: [f32]) {
+    if s[H_TLEFT] > 0.0 {
+        let g: f32 = s[H_TGUN]
+        s[H_TLEFT] = 0.0
+        emit(mut s, E_DISCARD, s[H_PX], s[H_PZ], g, 0.0, 0.0)
+    }
+}
+// ---------------------------------------------------------------- status effects: burning, chilled, stunned
+/// Sets the zombie in slot offset `zo` alight for `secs` seconds, hurting `dps` a second. A zombie that is already burning keeps the stronger flame.
+fn ignite_zombie(mut s: [f32], zo: u64, dps: f32, secs: f32) {
+    let i: u64 = (zo - ZB) / ZS
+    let was: bool = s[zo + 16] > 0.0
+    s[zo + 16] = secs
+    s[XC + i] = if was { s[XC + i].max(dps) } else { dps }
+    if !was { emit(mut s, E_IGNITE, s[zo + 2], s[zo + 3], s[zo + 1], i.to_f32(), 0.0) }
+}
+/// Slows the zombie for 2.5 s.
+fn chill_zombie(mut s: [f32], zo: u64) {
+    let i: u64 = (zo - ZB) / ZS
+    let was: bool = s[zo + 17] > 0.0
+    s[zo + 17] = 2.5
+    if !was { emit(mut s, E_FREEZE, s[zo + 2], s[zo + 3], s[zo + 1], i.to_f32(), 0.0) }
+}
+/// Stuns for 0.3 s, then the zombie is immune for 0.4 s (field 19: above 0 stunned, below 0 immune). Bosses cannot be stunned.
+fn stun_zombie(mut s: [f32], zo: u64) {
+    if s[zo + 1] != 3.0 && s[zo + 19] == 0.0 { s[zo + 19] = 0.3 }
+}
+/// Chain lightning: from the zombie that was hit to the nearest other zombie within 4.5 m, then on from there, up to three links.
+/// Each link hurts for 60% of the bullet's damage and stuns, and sends an E_ARC event.
+fn arc_chain(mut s: [f32], zo: u64, dmg: f32) {
+    let cur: u64 = zo
+    let v1: u64 = zo
+    let v2: u64 = zo
+    let v3: u64 = zo
+    for hop in 0..3 {
+        let best: f32 = 20.25
+        let bj: u64 = ZN
+        for j in 0..ZN {
+            let p: u64 = ZB + j * ZS
+            if s[p] != 0.0 && p != zo && p != v1 && p != v2 && p != v3 {
+                let dx: f32 = s[p + 2] - s[cur + 2]
+                let dz: f32 = s[p + 3] - s[cur + 3]
+                let d2: f32 = dx * dx + dz * dz
+                if d2 < best {
+                    best = d2
+                    bj = j
+                }
+            }
+        }
+        if bj < ZN {
+            let p: u64 = ZB + bj * ZS
+            let dx: f32 = s[p + 2] - s[cur + 2]
+            let dz: f32 = s[p + 3] - s[cur + 3]
+            let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
+            emit(mut s, E_ARC, s[cur + 2], s[cur + 3], s[p + 2], s[p + 3], hop.to_f32())
+            s[p + 6] -= dmg * 0.6
+            s[p + 7] = 0.12
+            stun_zombie(mut s, p)
+            if hop == 0 { v1 = p } else if hop == 1 { v2 = p } else { v3 = p }
+            cur = p
+            if s[p + 1] == 3.0 { s[H_BOSSHP] = s[p + 6].max(0.0) }
+            if s[p + 6] <= 0.0 { kill_zombie(mut s, p, dx / d, dz / d) }
+        }
+    }
+}
+// ---------------------------------------------------------------- the hooks
 fn combat_init(mut s: [f32]) { }
-fn combat_step(mut s: [f32], dt: f32) { }
-/// A zombie of this kind died at (x, z). Scrap drops go here.
-fn combat_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
-/// Speed multiplier for the zombie in slot o (cryo slows it).
-fn combat_speed(s: [f32], o: u64) -> f32 { 1.0 }
-/// The nearest interactable is of kind 4 or 5. Set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt, and buy on press.
-fn combat_shop(mut s: [f32], o: u64, press: bool) { }
+/// Every step: status timers run, burning zombies take damage and pass the fire on to the ones standing next to them.
+fn combat_step(mut s: [f32], dt: f32) {
+    let spread: bool = (s[H_T] * 4.0).floor() > ((s[H_T] - dt) * 4.0).floor()
+    for i in 0..ZN {
+        let o: u64 = ZB + i * ZS
+        if s[o] != 0.0 {
+            let st: f32 = s[o + 19]
+            if st > 0.0 {
+                st = st - dt
+                if st <= 0.0 { st = -0.4 }
+            } else if st < 0.0 {
+                st = (st + dt).min(0.0)
+            }
+            s[o + 19] = st
+            if s[o + 17] > 0.0 { s[o + 17] = (s[o + 17] - dt).max(0.0) }
+            if s[o + 16] > 0.0 {
+                let kind: u64 = s[o + 1].to_u64()
+                // a share of the zombie's health each second, capped for the big ones so a boss does not melt
+                let pct: f32 = s[o + 12] * 0.02
+                if kind == 3 { pct = pct.min(10.0) } else if kind == 2 { pct = pct.min(4.0) }
+                s[o + 6] -= (s[XC + i] + pct) * dt
+                s[o + 16] = (s[o + 16] - dt).max(0.0)
+                if kind == 3 { s[H_BOSSHP] = s[o + 6].max(0.0) }
+                if s[o + 6] <= 0.0 {
+                    kill_zombie(mut s, o, 0.0, 0.0)
+                } else if spread && s[XC + i] > 0.04 {
+                    // fire jumps to the dead within 1.2 m, a weaker flame that lasts 2 s
+                    for j in 0..ZN {
+                        let p: u64 = ZB + j * ZS
+                        if j != i && s[p] != 0.0 && s[p + 16] <= 0.0 {
+                            let dx: f32 = s[p + 2] - s[o + 2]
+                            let dz: f32 = s[p + 3] - s[o + 3]
+                            if dx * dx + dz * dz < 1.44 && rnd(mut s) < 0.45 { ignite_zombie(mut s, p, s[XC + i] * 0.7, 2.0) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+/// Scrap drops: regular zombies 9% (runners 12%), brutes 55% for 2 or 3 pieces, the boss 12 pieces. The saboteur (kind 4) is the base package's.
+fn combat_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) {
+    let n: u64 = 0
+    let r: f32 = rnd(mut s)
+    if kind == 3 {
+        n = 12
+    } else if kind == 2 {
+        if r < 0.55 { n = 2 + (rnd(mut s) * 2.0).floor().to_u64() }
+    } else if kind == 1 {
+        if r < 0.12 { n = 1 }
+    } else if kind == 0 {
+        if r < 0.09 { n = 1 }
+    }
+    for k in 0..n {
+        let a: f32 = k.to_f32() * 2.4 + rnd(mut s) * 0.8
+        let rad: f32 = if kind == 3 { 1.2 + rnd(mut s) * 1.4 } else { 0.25 + rnd(mut s) * 0.5 }
+        pickup_add(mut s, 7.0, x + a.sin() * rad, z + a.cos() * rad, 1.0)
+    }
+}
+/// Speed multiplier for the zombie in slot o: stunned 0, chilled 0.45 (bosses 0.7), else 1.
+fn combat_speed(s: [f32], o: u64) -> f32 {
+    if s[o + 19] > 0.0 {
+        0.0
+    } else if s[o + 17] > 0.0 {
+        if s[o + 1] == 3.0 { 0.7 } else { 0.45 }
+    } else {
+        1.0
+    }
+}
+/// A scrap pickup (kind 7) the hero touches is taken if there is room (999 at most). True for kind 7, so update_pickups skips its own rules for it.
+fn scrap_touch(mut s: [f32], o: u64, kind: u64) -> bool {
+    if kind != 7 {
+        false
+    } else {
+        if s[H_SCRAP] < SCRAP_MAX {
+            let v: f32 = s[o + 4].max(1.0)
+            s[o] = 0.0
+            s[H_SCRAP] = (s[H_SCRAP] + v).min(SCRAP_MAX)
+            emit(mut s, E_SCRAP, s[H_PX], s[H_PZ], v, s[H_SCRAP], 0.0)
+        }
+        true
+    }
+}
+/// The nearest interactable is of kind 4 (special ammo kiosk, id 1 to 4) or 5 (scrap upgrade, id 0 to 2).
+/// The prompt: H_NEARPRICE is coins for kind 4 and scrap for kind 5; H_NEARFLAG bit 1 affordable, bit 4 maxed.
+fn combat_shop(mut s: [f32], o: u64, press: bool) {
+    let kind: u64 = s[o].to_u64()
+    let id: u64 = s[o + 3].to_u64()
+    let price: f32 = 0.0
+    let maxed: bool = false
+    let afford: bool = false
+    if kind == 4 {
+        price = SPEC_PRICE
+        maxed = id < 1 || id > 4 || spec_rounds(s, id) >= SPEC_CAP
+        afford = !maxed && s[H_COINS] >= price
+    } else {
+        let lvl: f32 = upg_level(s, id)
+        maxed = id > 2 || lvl >= UPG_MAX
+        price = if maxed { 0.0 } else { upg_cost(lvl) }
+        afford = !maxed && s[H_SCRAP] >= price
+    }
+    s[H_NEAR] = kind.to_f32()
+    s[H_NEARID] = id.to_f32()
+    s[H_NEARPRICE] = price
+    s[H_NEARFLAG] = (if afford { 1.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+    if !press || maxed { return }
+    if !afford {
+        if kind == 4 {
+            emit(mut s, E_DENY, s[H_PX], s[H_PZ], 4.0, id.to_f32(), price)
+        } else {
+            emit(mut s, E_NOSCRAP, s[H_PX], s[H_PZ], id.to_f32(), price, s[H_SCRAP])
+        }
+        return
+    }
+    if kind == 4 {
+        let i: u64 = H_SPEC_N + id - 1
+        s[H_COINS] -= price
+        s[i] = (s[i] + SPEC_BUY).min(SPEC_CAP)
+        s[H_SPEC] = id.to_f32()
+        emit(mut s, E_SPECIAL, s[H_PX], s[H_PZ], id.to_f32(), s[i], price)
+    } else {
+        s[H_SCRAP] -= price
+        let lvl: f32 = upg_level(s, id) + 1.0
+        if id == 0 {
+            s[H_UPG_DMG] = lvl
+        } else if id == 1 {
+            s[H_UPG_RATE] = lvl
+        } else {
+            s[H_UPG_HP] = lvl
+            s[H_MAXHP] = max_hp_of(s)
+            s[H_HP] = (s[H_HP] + 20.0).min(s[H_MAXHP])
+        }
+        emit(mut s, E_UPGRADE, s[H_PX], s[H_PZ], id.to_f32(), lvl, price)
+    }
+}
 /// A bullet (slot bi in the bullet region) with an element has just hit the zombie in slot zo at (x, z), travelling along (ux, uz).
-fn combat_on_hit(mut s: [f32], bi: u64, zo: u64, x: f32, z: f32, ux: f32, uz: f32) { }
+/// Every effect scales with the bullet's own damage, so Pack-a-Punch, rage and the caliber upgrade all count.
+fn combat_on_hit(mut s: [f32], bi: u64, zo: u64, x: f32, z: f32, ux: f32, uz: f32) {
+    let el: u64 = s[bi + 8].to_u64()
+    let dmg: f32 = s[bi + 6]
+    if el == 1 {
+        ignite_zombie(mut s, zo, dmg * 0.25, 3.0)
+    } else if el == 2 {
+        chill_zombie(mut s, zo)
+    } else if el == 3 {
+        arc_chain(mut s, zo, dmg)
+    } else if el == 4 {
+        splash_ev(mut s, x, z, 1.8, dmg * 0.6, E_BLAST)
+    }
+}
+// ---------------------------------------------------------------- tests
+fn close(a: f32, b: f32) -> bool { (a - b).abs() < 0.001 }
+/// A bare arena for testing one rule at a time: no props, the first wave held back, the hero out of the way and unkillable.
+fn lab(mut s: [f32]) {
+    s[H_BREAK] = 9999.0
+    s[H_WAVE] = 1.0
+    s[H_ZONES] = 4.0
+    s[H_HP] = 1000000.0
+    s[H_MAXHP] = 1000000.0
+    s[H_PX] = -15.0
+    s[H_PZ] = 8.0
+}
+/// A zombie of `kind` that stays where it is, with `hp` health. Returns its slot offset (slots fill in order in a fresh lab).
+fn dummy(mut s: [f32], kind: u64, x: f32, z: f32, hp: f32) -> u64 {
+    spawn_at(mut s, kind, x, z)
+    let o: u64 = ZB + (s[H_ALIVE] - 1.0).to_u64() * ZS
+    s[o + 6] = hp
+    s[o + 12] = hp
+    s[o + 9] = 0.0
+    o
+}
+/// The offset of the first event of this kind, or EB + EN * ES if there is none.
+fn find_event(s: [f32], kind: f32) -> u64 {
+    let at: u64 = EN
+    for i in 0..EN {
+        if at == EN && s[EB + i * ES] == kind { at = i }
+    }
+    EB + at * ES
+}
+fn count_pickups(s: [f32], kind: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == kind { n += 1 }
+    }
+    n
+}
+fn clear_pickups(mut s: [f32]) {
+    for i in 0..(PN * PS) { s[PB + i] = 0.0 }
+}
+/// One frame of combat_step at 60 Hz, with the clock moving as it does in the real step.
+fn tick(mut s: [f32], n: u64) {
+    for i in 0..n {
+        s[H_T] += 1.0 / 60.0
+        combat_step(mut s, 1.0 / 60.0)
+    }
+}
+/// Puts one interactable (kind, x, z, id) in slot 0 of the table and the hero on it.
+fn kiosk_at(mut s: [f32], kind: f32, id: f32) {
+    s[IB] = kind
+    s[IB + 1] = 5.0
+    s[IB + 2] = 5.0
+    s[IB + 3] = id
+    s[IB + 4] = 0.0
+    s[H_PX] = 5.0
+    s[H_PZ] = 5.0
+}
+// A press of the use key (written inline in the tests because a helper cannot call step): down for one step, up for the next.
+test "enemy health grows 7 percent a wave up to 3.5x, the boss stops at wave 50, and wave 1 is unchanged" {
+    assert close(z_hp(0, 1.0), 3.0)
+    assert close(z_hp(1, 1.0), 1.0)
+    assert close(z_hp(2, 1.0), 15.2)
+    assert close(z_hp(3, 1.0), 138.0)
+    assert close(hp_mult(1.0), 1.0)
+    assert close(hp_mult(11.0), 1.7)
+    assert close(hp_mult(37.0), 3.5)
+    assert hp_mult(36.0) < 3.5
+    assert close(hp_mult(500.0), 3.5)
+    for k in 0..4 {
+        let prev: f32 = z_hp(k, 1.0)
+        for w in 2..201 {
+            let h: f32 = z_hp(k, w.to_f32())
+            assert h >= prev
+            prev = h
+        }
+        // the cap: wave 200 is wave 60
+        assert z_hp(k, 200.0) == z_hp(k, 60.0)
+    }
+    // the shambler's per-wave term stops at wave 40, the boss formula at wave 50
+    assert z_hp(0, 41.0) == z_hp(0, 400.0)
+    assert z_hp(0, 36.0) < z_hp(0, 37.0)
+    assert close(z_hp(0, 60.0), 38.5)
+    assert close(z_hp(2, 60.0), 217.0)
+    assert z_hp(3, 50.0) == z_hp(3, 51.0)
+    assert z_hp(3, 49.0) < z_hp(3, 50.0)
+    assert close(z_hp(3, 50.0), 100.0 + 1900.0 + 400.0)
+    // a zombie spawned at wave 20 carries the scaled health in its health and its max health slot (the health bar reads slot field 12)
+    let s = new_state()
+    init(mut s, 3); lab(mut s)
+    s[H_WAVE] = 20.0
+    spawn_at(mut s, 0, 0.0, 0.0)
+    spawn_at(mut s, 2, 3.0, 0.0)
+    assert close(s[ZB + 6], z_hp(0, 20.0))
+    assert close(s[ZB + 12], z_hp(0, 20.0))
+    assert close(s[ZB + ZS + 12], z_hp(2, 20.0))
+    assert s[ZB + 12] > 3.0 * 2.0
+}
+test "zombie damage grows 2.5 percent a wave up to 2x" {
+    assert close(dmg_mult(1.0), 1.0)
+    assert close(dmg_mult(0.0), 1.0)
+    assert close(dmg_mult(21.0), 1.5)
+    assert dmg_mult(40.0) < 2.0
+    assert close(dmg_mult(41.0), 2.0)
+    assert close(dmg_mult(900.0), 2.0)
+    let a = new_state()
+    init(mut a, 4); lab(mut a)
+    a[H_PX] = 0.0
+    a[H_PZ] = 0.0
+    a[H_HP] = 100.0
+    a[H_MAXHP] = 100.0
+    dummy(mut a, 0, 0.3, 0.0, 50.0)
+    for i in 0..30 { step(mut a, 0.016) }
+    assert close(a[H_HP], 91.0)
+    let b = new_state()
+    init(mut b, 4); lab(mut b)
+    b[H_WAVE] = 60.0
+    b[H_PX] = 0.0
+    b[H_PZ] = 0.0
+    b[H_HP] = 100.0
+    b[H_MAXHP] = 100.0
+    dummy(mut b, 0, 0.3, 0.0, 50.0)
+    for i in 0..30 { step(mut b, 0.016) }
+    assert close(b[H_HP], 82.0)
+}
+test "a switch key drops a timed gun and then switches as normal" {
+    let s = new_state()
+    init(mut s, 5); lab(mut s)
+    s[H_PX] = 3.0
+    s[H_PZ] = 4.0
+    s[H_SLOTG + 1] = 1.0
+    s[H_SLOTA + 1] = 20.0
+    s[H_TGUN] = 3.0
+    s[H_TLEFT] = 20.0
+    // the key of the slot you are in: the shotgun goes, the pistol stays
+    s[H_IN_SWITCH] = 1.0
+    step(mut s, 0.016)
+    assert s[H_TLEFT] == 0.0
+    assert s[H_SLOT] == 0.0
+    assert s[H_GUN] == 0.0
+    assert s[H_AMMO] == 12.0
+    assert count_events(s, E_DISCARD) == 1
+    let e: u64 = find_event(s, E_DISCARD)
+    assert s[e + 3] == 3.0
+    assert close(s[e + 1], 3.0)
+    assert close(s[e + 2], 4.0)
+    // a minigun in the hands, then key 2: it is dropped and the smg comes out
+    s[H_EVN] = 0.0
+    s[H_TGUN] = 5.0
+    s[H_TLEFT] = 25.0
+    s[H_IN_SWITCH] = 2.0
+    step(mut s, 0.016)
+    assert s[H_TLEFT] == 0.0
+    assert s[H_SLOT] == 1.0
+    assert s[H_GUN] == 1.0
+    assert count_events(s, E_DISCARD) == 1
+    assert s[find_event(s, E_DISCARD) + 3] == 5.0
+    // Q (and the wheel) count too
+    s[H_EVN] = 0.0
+    s[H_TGUN] = 4.0
+    s[H_TLEFT] = 30.0
+    s[H_IN_SWITCH] = 4.0
+    step(mut s, 0.016)
+    assert s[H_TLEFT] == 0.0
+    assert s[H_SLOT] == 0.0
+    assert s[find_event(s, E_DISCARD) + 3] == 4.0
+    // with nothing timed in the hands a switch drops nothing
+    s[H_EVN] = 0.0
+    s[H_IN_SWITCH] = 2.0
+    step(mut s, 0.016)
+    assert count_events(s, E_DISCARD) == 0
+    assert s[H_SLOT] == 1.0
+}
+test "Pack-a-Punch has three levels: 2.2x, 3.6x and 5.5x damage for 2500, 5000 and 10000 coins, then it is maxed" {
+    assert close(pap_mult(0.0), 1.0)
+    assert close(pap_mult(1.0), 2.2)
+    assert close(pap_mult(2.0), 3.6)
+    assert close(pap_mult(3.0), 5.5)
+    assert close(pap_price(0.0), 2500.0)
+    assert close(pap_price(1.0), 5000.0)
+    assert close(pap_price(2.0), 10000.0)
+    let s = new_state()
+    init(mut s, 6); lab(mut s)
+    s[H_COINS] = 20000.0
+    kiosk_at(mut s, 3.0, 0.0)
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_LEVEL] == 1.0
+    assert close(s[H_COINS], 17500.0)
+    assert s[H_SLOTP] == 1.0
+    assert close(s[H_AMMO], 18.0)
+    let e: u64 = find_event(s, E_PAP)
+    assert s[e + 3] == 1.0
+    assert close(s[e + 4], 2500.0)
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_LEVEL] == 2.0
+    assert close(s[H_COINS], 12500.0)
+    assert close(s[H_AMMO], 24.0)
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_LEVEL] == 3.0
+    assert close(s[H_COINS], 2500.0)
+    assert close(s[H_AMMO], 30.0)
+    assert s[H_SLOTP] == 3.0
+    // the machine says maxed and takes nothing
+    assert s[H_NEAR] == 3.0
+    assert s[H_NEARFLAG] == 4.0
+    s[H_COINS] = 20000.0
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_LEVEL] == 3.0
+    assert close(s[H_COINS], 20000.0)
+    // level 3 hits 5.5x
+    s[H_EVN] = 0.0
+    s[H_IN_FIRE] = 1.0
+    step(mut s, 0.016)
+    assert close(s[BB + 6], 5.5)
+}
+test "bullets carry the active special type, one round is spent a shot and an empty type hands over to the next" {
+    let s = new_state()
+    init(mut s, 7); lab(mut s)
+    s[H_SPEC] = 1.0
+    s[H_SPEC_N] = 2.0
+    s[H_SPEC_N + 2] = 5.0
+    s[H_IN_FIRE] = 1.0
+    step(mut s, 0.016)
+    assert s[BB + 8] == 1.0
+    assert s[H_SPEC_N] == 1.0
+    assert s[H_SPEC] == 1.0
+    // the second shot is the last fire round: the type is spent, and arc (which still has rounds) becomes the active one
+    for i in 0..30 { step(mut s, 0.016) }
+    assert s[H_SPEC_N] == 0.0
+    assert s[H_SPEC] == 3.0
+    assert count_events(s, E_SPEC_OUT) == 1
+    // the next shot is an arc bullet
+    let before: f32 = s[H_SPEC_N + 2]
+    for i in 0..30 { step(mut s, 0.016) }
+    assert s[H_SPEC_N + 2] < before
+    // with nothing left anywhere the type is off
+    let t = new_state()
+    init(mut t, 8); lab(mut t)
+    t[H_SPEC] = 4.0
+    t[H_SPEC_N + 3] = 1.0
+    t[H_IN_FIRE] = 1.0
+    step(mut t, 0.016)
+    assert t[BB + 8] == 4.0
+    assert t[H_SPEC] == 0.0
+    assert t[H_SPEC_N + 3] == 0.0
+    // after that bullets are plain again
+    t[H_EVN] = 0.0
+    for i in 0..30 { step(mut t, 0.016) }
+    let plain: bool = true
+    for b in 0..BN { if t[BB + b * BS] != 0.0 && t[BB + b * BS + 8] != 0.0 && b > 0 { plain = false } }
+    assert plain
+    // a shotgun blast puts the element on every pellet and still costs one round
+    let u = new_state()
+    init(mut u, 9); lab(mut u)
+    u[H_SLOTG] = 3.0
+    u[H_GUN] = 3.0
+    u[H_AMMO] = 8.0
+    u[H_SPEC] = 2.0
+    u[H_SPEC_N + 1] = 10.0
+    u[H_IN_FIRE] = 1.0
+    step(mut u, 0.016)
+    let pellets: u64 = 0
+    let marked: u64 = 0
+    for b in 0..BN {
+        if u[BB + b * BS] != 0.0 {
+            pellets += 1
+            if u[BB + b * BS + 8] == 2.0 { marked += 1 }
+        }
+    }
+    assert pellets == 7
+    assert marked == 7
+    assert u[H_SPEC_N + 1] == 9.0
+    // the flamethrower and the ray gun ignore special rounds and use none
+    for g in 0..2 {
+        let v = new_state()
+        init(mut v, 10); lab(mut v)
+        let gun: f32 = if g == 0 { 4.0 } else { 7.0 }
+        v[H_SLOTG] = gun
+        v[H_GUN] = gun
+        v[H_AMMO] = 20.0
+        v[H_SPEC] = 1.0
+        v[H_SPEC_N] = 30.0
+        v[H_IN_FIRE] = 1.0
+        step(mut v, 0.016)
+        assert v[BB] == 1.0
+        assert v[BB + 8] == 0.0
+        assert v[H_SPEC_N] == 30.0
+    }
+}
+test "the special key cycles the types that have rounds, then off" {
+    let s = new_state()
+    init(mut s, 11); lab(mut s)
+    s[H_SPEC_N] = 10.0
+    s[H_SPEC_N + 2] = 5.0
+    // fire, then arc (cryo has none), then off, then fire again
+    s[H_IN_SPEC] = 1.0
+    step(mut s, 0.016)
+    assert s[H_SPEC] == 1.0
+    assert s[H_IN_SPEC] == 0.0
+    s[H_IN_SPEC] = 1.0
+    step(mut s, 0.016)
+    assert s[H_SPEC] == 3.0
+    s[H_IN_SPEC] = 1.0
+    step(mut s, 0.016)
+    assert s[H_SPEC] == 0.0
+    s[H_IN_SPEC] = 1.0
+    step(mut s, 0.016)
+    assert s[H_SPEC] == 1.0
+    assert count_events(s, E_SPEC_CYCLE) == 4
+    // no rounds at all: it stays off
+    let t = new_state()
+    init(mut t, 12); lab(mut t)
+    t[H_IN_SPEC] = 1.0
+    step(mut t, 0.016)
+    assert t[H_SPEC] == 0.0
+    // a held press of the key does not cycle twice: the sim clears the input
+    s[H_IN_SPEC] = 1.0
+    step(mut s, 0.016)
+    step(mut s, 0.016)
+    step(mut s, 0.016)
+    assert s[H_SPEC] == 3.0
+}
+test "a special ammo kiosk sells 40 rounds for 600 coins, makes the type active and caps at 120" {
+    let s = new_state()
+    init(mut s, 13); lab(mut s)
+    kiosk_at(mut s, 4.0, 3.0)
+    s[H_COINS] = 1000.0
+    step(mut s, 0.016)
+    assert s[H_NEAR] == 4.0
+    assert s[H_NEARID] == 3.0
+    assert close(s[H_NEARPRICE], 600.0)
+    assert s[H_NEARFLAG] == 1.0
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert close(s[H_COINS], 400.0)
+    assert s[H_SPEC_N + 2] == 40.0
+    assert s[H_SPEC] == 3.0
+    let e: u64 = find_event(s, E_SPECIAL)
+    assert s[e + 3] == 3.0
+    assert s[e + 4] == 40.0
+    assert close(s[e + 5], 600.0)
+    // not enough coins: nothing sold, a deny event
+    s[H_EVN] = 0.0
+    step(mut s, 0.016)
+    assert s[H_NEARFLAG] == 0.0
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert close(s[H_COINS], 400.0)
+    assert s[H_SPEC_N + 2] == 40.0
+    assert count_events(s, E_DENY) == 1
+    // buying a different type makes that one active
+    kiosk_at(mut s, 4.0, 1.0)
+    s[H_COINS] = 5000.0
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_SPEC] == 1.0
+    assert s[H_SPEC_N] == 40.0
+    // 40, 80, 120: then the kiosk is maxed and takes nothing
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_SPEC_N] == 120.0
+    assert close(s[H_COINS], 5000.0 - 3.0 * 600.0)
+    step(mut s, 0.016)
+    assert s[H_NEARFLAG] == 4.0
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_SPEC_N] == 120.0
+    assert close(s[H_COINS], 5000.0 - 3.0 * 600.0)
+}
+test "fire rounds set the zombie alight for 3 s, the burn hurts every second, refreshes, and kills" {
+    let s = new_state()
+    init(mut s, 14); lab(mut s)
+    let z: u64 = dummy(mut s, 0, 0.0, 0.0, 8.0)
+    // a fire bullet of 8 damage: 25% of it a second, plus 2% of the zombie's health
+    bullet_el(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 8.0, 0.0, 1.0)
+    combat_on_hit(mut s, BB, z, 0.0, 0.0, 1.0, 0.0)
+    assert close(s[z + 16], 3.0)
+    assert close(s[XC + (z - ZB) / ZS], 2.0)
+    assert count_events(s, E_IGNITE) == 1
+    let hp0: f32 = s[z + 6]
+    tick(mut s, 60)
+    assert close(s[z + 16], 2.0)
+    assert close(hp0 - s[z + 6], 2.0 + 8.0 * 0.02)
+    // hit again: the burn timer is back to 3 and no second ignite event
+    combat_on_hit(mut s, BB, z, 0.0, 0.0, 1.0, 0.0)
+    assert close(s[z + 16], 3.0)
+    assert count_events(s, E_IGNITE) == 1
+    // it burns on and dies (8 health, 2.16 a second)
+    tick(mut s, 180)
+    assert s[z] == 0.0
+    assert s[H_KILLS] == 1.0
+    // a stronger bullet makes a stronger fire: Pack-a-Punch counts (5.5x)
+    let t = new_state()
+    init(mut t, 15); lab(mut t)
+    t[H_LEVEL] = 3.0
+    t[H_SPEC] = 1.0
+    t[H_SPEC_N] = 10.0
+    let z2: u64 = dummy(mut t, 0, 0.0, 0.0, 100.0)
+    t[H_IN_FIRE] = 1.0
+    step(mut t, 0.016)
+    assert close(t[BB + 6], 5.5)
+    combat_on_hit(mut t, BB, z2, 0.0, 0.0, 1.0, 0.0)
+    assert close(t[XC + (z2 - ZB) / ZS], 5.5 * 0.25)
+}
+test "burning spreads to the dead within 1.2 m and not to the ones further away" {
+    let s = new_state()
+    init(mut s, 16); lab(mut s)
+    let a: u64 = dummy(mut s, 0, 0.0, 0.0, 1000.0)
+    let b: u64 = dummy(mut s, 0, 0.9, 0.0, 1000.0)
+    let c: u64 = dummy(mut s, 0, 3.0, 0.0, 1000.0)
+    bullet_el(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 8.0, 0.0, 1.0)
+    combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
+    let caught: bool = false
+    for i in 0..240 {
+        tick(mut s, 1)
+        if s[b + 16] > 0.0 { caught = true }
+        assert s[c + 16] == 0.0
+    }
+    assert caught
+    assert count_events(s, E_IGNITE) >= 2
+}
+test "a burning brute and boss lose a capped share of their health a second" {
+    let s = new_state()
+    init(mut s, 17); lab(mut s)
+    s[H_WAVE] = 60.0
+    let br: u64 = dummy(mut s, 2, 0.0, 0.0, z_hp(2, 60.0))
+    ignite_zombie(mut s, br, 0.0, 3.0)
+    tick(mut s, 60)
+    // 2% of 217 is 4.3: the cap holds it to 4
+    assert close(z_hp(2, 60.0) - s[br + 6], 4.0)
+    let t = new_state()
+    init(mut t, 18); lab(mut t)
+    t[H_WAVE] = 60.0
+    let bo: u64 = dummy(mut t, 3, 0.0, 0.0, z_hp(3, 60.0))
+    ignite_zombie(mut t, bo, 0.0, 3.0)
+    tick(mut t, 60)
+    assert (z_hp(3, 60.0) - t[bo + 6] - 10.0).abs() < 0.05
+    assert close(t[H_BOSSHP], t[bo + 6])
+}
+test "cryo rounds slow for 2.5 s: 0.45 speed, 0.7 for a boss, then back to normal" {
+    let s = new_state()
+    init(mut s, 19); lab(mut s)
+    let z: u64 = dummy(mut s, 0, 0.0, 0.0, 50.0)
+    let b: u64 = dummy(mut s, 3, 20.0, 0.0, 500.0)
+    assert close(combat_speed(s, z), 1.0)
+    bullet_el(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 0.0, 2.0)
+    combat_on_hit(mut s, BB, z, 0.0, 0.0, 1.0, 0.0)
+    combat_on_hit(mut s, BB, b, 20.0, 0.0, 1.0, 0.0)
+    assert close(s[z + 17], 2.5)
+    assert close(combat_speed(s, z), 0.45)
+    assert close(combat_speed(s, b), 0.7)
+    assert count_events(s, E_FREEZE) == 2
+    // a second hit refreshes it and is not a new freeze
+    combat_on_hit(mut s, BB, z, 0.0, 0.0, 1.0, 0.0)
+    assert count_events(s, E_FREEZE) == 2
+    tick(mut s, 138)
+    assert close(combat_speed(s, z), 0.45)
+    tick(mut s, 14)
+    assert s[z + 17] == 0.0
+    assert close(combat_speed(s, z), 1.0)
+    assert close(combat_speed(s, b), 1.0)
+}
+test "a chilled zombie walks at less than half the pace of a normal one" {
+    let s = new_state()
+    init(mut s, 20); lab(mut s)
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    spawn_at(mut s, 0, 12.0, 0.0)
+    spawn_at(mut s, 0, -12.0, 0.0)
+    let a: u64 = ZB
+    let b: u64 = ZB + ZS
+    s[a + 9] = 2.0
+    s[b + 9] = 2.0
+    s[a + 8] = 1.0
+    s[b + 8] = 1.0
+    s[b + 17] = 2.5
+    for i in 0..60 { step(mut s, 1.0 / 60.0) }
+    let moved_a: f32 = 12.0 - s[a + 2]
+    let moved_b: f32 = s[b + 2] + 12.0
+    assert moved_a > 0.5
+    assert moved_b > 0.15
+    assert moved_b < moved_a * 0.6
+}
+test "arc rounds chain to up to three zombies within 4.5 m, 60 percent damage each, stun them 0.3 s" {
+    let s = new_state()
+    init(mut s, 21); lab(mut s)
+    let a: u64 = dummy(mut s, 0, 0.0, 0.0, 100.0)
+    let b: u64 = dummy(mut s, 0, 2.0, 0.0, 100.0)
+    let c: u64 = dummy(mut s, 0, 4.0, 0.0, 100.0)
+    let d: u64 = dummy(mut s, 0, 6.0, 0.0, 100.0)
+    let e: u64 = dummy(mut s, 0, 8.0, 0.0, 100.0)
+    bullet_el(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 3.0)
+    combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
+    assert count_events(s, E_ARC) == 3
+    assert close(s[a + 6], 100.0)
+    assert close(s[b + 6], 94.0)
+    assert close(s[c + 6], 94.0)
+    assert close(s[d + 6], 94.0)
+    assert close(s[e + 6], 100.0)
+    assert close(s[b + 19], 0.3)
+    assert close(s[d + 19], 0.3)
+    assert s[a + 19] == 0.0
+    assert s[e + 19] == 0.0
+    assert close(combat_speed(s, b), 0.0)
+    // the first link runs from the zombie that was hit to its nearest neighbour
+    let ev: u64 = find_event(s, E_ARC)
+    assert close(s[ev + 1], 0.0)
+    assert close(s[ev + 3], 2.0)
+    // the stun ends after 0.3 s, then the zombie is immune for 0.4 s
+    tick(mut s, 20)
+    assert close(combat_speed(s, b), 1.0)
+    combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
+    assert s[b + 19] < 0.0
+    assert close(combat_speed(s, b), 1.0)
+    tick(mut s, 30)
+    assert s[b + 19] == 0.0
+    combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
+    assert close(s[b + 19], 0.3)
+}
+test "an arc stops where the dead are more than 4.5 m apart, skips the dead, kills what it can and cannot stun a boss" {
+    let s = new_state()
+    init(mut s, 22); lab(mut s)
+    let a: u64 = dummy(mut s, 0, 0.0, 0.0, 100.0)
+    let b: u64 = dummy(mut s, 0, 4.4, 0.0, 100.0)
+    let c: u64 = dummy(mut s, 0, 9.5, 0.0, 100.0)
+    bullet_el(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 3.0)
+    combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
+    assert count_events(s, E_ARC) == 1
+    assert close(s[b + 6], 94.0)
+    assert close(s[c + 6], 100.0)
+    // nothing near: no link
+    let t = new_state()
+    init(mut t, 23); lab(mut t)
+    let lone: u64 = dummy(mut t, 0, 0.0, 0.0, 100.0)
+    dummy(mut t, 0, 4.6, 0.0, 100.0)
+    bullet_el(mut t, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 3.0)
+    combat_on_hit(mut t, BB, lone, 0.0, 0.0, 1.0, 0.0)
+    assert count_events(t, E_ARC) == 0
+    // a weak zombie in the chain dies, the chain goes on past it
+    let u = new_state()
+    init(mut u, 24); lab(mut u)
+    let a2: u64 = dummy(mut u, 0, 0.0, 0.0, 100.0)
+    let b2: u64 = dummy(mut u, 0, 2.0, 0.0, 3.0)
+    let c2: u64 = dummy(mut u, 0, 4.0, 0.0, 100.0)
+    bullet_el(mut u, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 3.0)
+    combat_on_hit(mut u, BB, a2, 0.0, 0.0, 1.0, 0.0)
+    assert u[b2] == 0.0
+    assert close(u[c2 + 6], 94.0)
+    assert count_events(u, E_ARC) == 2
+    // a boss takes the damage but is not stunned
+    let v = new_state()
+    init(mut v, 25); lab(mut v)
+    let a3: u64 = dummy(mut v, 0, 0.0, 0.0, 100.0)
+    let boss: u64 = dummy(mut v, 3, 2.0, 0.0, 500.0)
+    bullet_el(mut v, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 3.0)
+    combat_on_hit(mut v, BB, a3, 0.0, 0.0, 1.0, 0.0)
+    assert close(v[boss + 6], 494.0)
+    assert v[boss + 19] == 0.0
+}
+test "blast rounds splash 60 percent damage within 1.8 m and nothing beyond" {
+    let s = new_state()
+    init(mut s, 26); lab(mut s)
+    let a: u64 = dummy(mut s, 0, 0.0, 0.0, 100.0)
+    let b: u64 = dummy(mut s, 0, 1.0, 0.0, 100.0)
+    let c: u64 = dummy(mut s, 0, 3.0, 0.0, 100.0)
+    bullet_el(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 4.0)
+    combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
+    assert count_events(s, E_BLAST) == 1
+    assert count_events(s, E_SPLASH) == 0
+    let e: u64 = find_event(s, E_BLAST)
+    assert close(s[e + 3], 1.8)
+    assert close(s[e + 4], 6.0)
+    // 6 damage at the centre, falling to 40% at the edge of the reach (1.8 + the zombie's radius)
+    assert close(s[a + 6], 100.0 - 6.0 * (1.0 - 0.6 * (0.0 / 2.25)))
+    assert close(s[b + 6], 100.0 - 6.0 * (1.0 - 0.6 * (1.0 / 2.25)))
+    assert close(s[c + 6], 100.0)
+    // it kills what the splash kills
+    let t = new_state()
+    init(mut t, 27); lab(mut t)
+    let a2: u64 = dummy(mut t, 0, 0.0, 0.0, 100.0)
+    let b2: u64 = dummy(mut t, 0, 1.2, 0.0, 2.0)
+    bullet_el(mut t, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 4.0)
+    combat_on_hit(mut t, BB, a2, 0.0, 0.0, 1.0, 0.0)
+    assert t[b2] == 0.0
+    assert t[H_KILLS] == 1.0
+}
+test "an element bullet that hits in the real step applies its effect" {
+    let s = new_state()
+    init(mut s, 28); lab(mut s)
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    s[H_IN_AX] = 5.0
+    s[H_IN_AZ] = 0.0
+    s[H_FACE] = 1.5707964
+    let z: u64 = dummy(mut s, 0, 2.0, 0.0, 500.0)
+    s[H_SPEC] = 2.0
+    s[H_SPEC_N + 1] = 5.0
+    s[H_IN_FIRE] = 1.0
+    for i in 0..20 { step(mut s, 0.016) }
+    s[H_IN_FIRE] = 0.0
+    assert s[z + 17] > 0.0
+    assert s[z + 6] < 500.0
+    assert s[H_SPEC_N + 1] < 5.0
+}
+test "scrap drops: 9 percent of shamblers, 12 percent of runners, brutes 2 or 3 pieces 55 percent of the time, a boss 12" {
+    let s = new_state()
+    init(mut s, 29); lab(mut s)
+    let sham: u64 = 0
+    let run: u64 = 0
+    let brute_kills: u64 = 0
+    let brute_pieces: u64 = 0
+    let brute_odd: bool = false
+    for i in 0..1000 {
+        clear_pickups(mut s)
+        let o: u64 = dummy(mut s, 0, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, o, 0.0, 0.0)
+        sham += count_pickups(s, 7.0)
+        clear_pickups(mut s)
+        let o2: u64 = dummy(mut s, 1, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, o2, 0.0, 0.0)
+        run += count_pickups(s, 7.0)
+    }
+    assert sham > 60
+    assert sham < 125
+    assert run > 85
+    assert run < 160
+    for i in 0..400 {
+        clear_pickups(mut s)
+        let o: u64 = dummy(mut s, 2, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, o, 0.0, 0.0)
+        let n: u64 = count_pickups(s, 7.0)
+        brute_pieces += n
+        brute_kills += 1
+        if n == 1 || n > 3 { brute_odd = true }
+    }
+    assert !brute_odd
+    assert brute_pieces > 400
+    assert brute_pieces < 700
+    clear_pickups(mut s)
+    let bo: u64 = dummy(mut s, 3, 0.0, 0.0, 1.0)
+    kill_zombie(mut s, bo, 0.0, 0.0)
+    assert count_pickups(s, 7.0) == 12
+}
+test "scrap is collected on touch, up to 999, and is not a gun" {
+    let s = new_state()
+    init(mut s, 30); lab(mut s)
+    s[H_PX] = 3.0
+    s[H_PZ] = 3.0
+    pickup_add(mut s, 7.0, 3.0, 3.0, 1.0)
+    pickup_add(mut s, 7.0, 3.2, 3.0, 4.0)
+    pickup_add(mut s, 7.0, 15.0, 3.0, 1.0)
+    step(mut s, 0.016)
+    assert s[H_SCRAP] == 5.0
+    assert count_pickups(s, 7.0) == 1
+    assert s[H_TLEFT] == 0.0
+    assert count_events(s, E_SCRAP) == 2
+    assert count_events(s, E_PICKUP) == 0
+    let e: u64 = find_event(s, E_SCRAP)
+    assert s[e + 3] == 1.0
+    // at the cap the pile stays on the ground
+    s[H_SCRAP] = 998.0
+    pickup_add(mut s, 7.0, 3.0, 3.0, 5.0)
+    step(mut s, 0.016)
+    assert s[H_SCRAP] == 999.0
+    pickup_add(mut s, 7.0, 3.0, 3.0, 1.0)
+    step(mut s, 0.016)
+    assert s[H_SCRAP] == 999.0
+    assert count_pickups(s, 7.0) == 2
+    assert s[H_TLEFT] == 0.0
+    // spending makes room, and it is taken on the next touch
+    s[H_SCRAP] = 990.0
+    step(mut s, 0.016)
+    assert s[H_SCRAP] == 991.0
+}
+test "scrap upgrades cost 6, 10, 15, 22 and 30 scrap, five levels each, and persist" {
+    assert close(upg_cost(0.0), 6.0)
+    assert close(upg_cost(1.0), 10.0)
+    assert close(upg_cost(2.0), 15.0)
+    assert close(upg_cost(3.0), 22.0)
+    assert close(upg_cost(4.0), 30.0)
+    let s = new_state()
+    init(mut s, 31); lab(mut s)
+    kiosk_at(mut s, 5.0, 0.0)
+    s[H_SCRAP] = 200.0
+    step(mut s, 0.016)
+    assert s[H_NEAR] == 5.0
+    assert s[H_NEARID] == 0.0
+    assert close(s[H_NEARPRICE], 6.0)
+    assert s[H_NEARFLAG] == 1.0
+    let paid: f32 = 0.0
+    for lvl in 0..5 {
+        let before: f32 = s[H_SCRAP]
+        s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+        assert s[H_UPG_DMG] == (lvl + 1).to_f32()
+        assert close(before - s[H_SCRAP], upg_cost(lvl.to_f32()))
+        paid += before - s[H_SCRAP]
+    }
+    assert close(paid, 83.0)
+    let e: u64 = find_event(s, E_UPGRADE)
+    assert s[e + 3] == 0.0
+    assert s[e + 4] == 1.0
+    assert close(s[e + 5], 6.0)
+    // level 5 is the end: the kiosk says maxed and takes nothing
+    step(mut s, 0.016)
+    assert s[H_NEARFLAG] == 4.0
+    let left: f32 = s[H_SCRAP]
+    s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+    assert s[H_UPG_DMG] == 5.0
+    assert close(s[H_SCRAP], left)
+    // too poor: no change, a no-scrap event, and the prompt is not affordable
+    let t = new_state()
+    init(mut t, 32); lab(mut t)
+    kiosk_at(mut t, 5.0, 1.0)
+    t[H_SCRAP] = 5.0
+    step(mut t, 0.016)
+    assert t[H_NEARFLAG] == 0.0
+    t[H_IN_USE] = 1.0; step(mut t, 0.016); t[H_IN_USE] = 0.0; step(mut t, 0.016)
+    assert t[H_UPG_RATE] == 0.0
+    assert close(t[H_SCRAP], 5.0)
+    assert count_events(t, E_NOSCRAP) == 1
+    // it lasts: a new run starts from nothing
+    init(mut s, 4)
+    assert s[H_UPG_DMG] == 0.0
+    assert s[H_SCRAP] == 0.0
+}
+test "caliber adds 10 percent damage, fire rate takes 7 percent off the cooldown, armor adds 20 health and heals it" {
+    // caliber 3: a pistol bullet hits for 1.3
+    let s = new_state()
+    init(mut s, 33); lab(mut s)
+    s[H_UPG_DMG] = 3.0
+    s[H_IN_FIRE] = 1.0
+    step(mut s, 0.016)
+    assert close(s[BB + 6], 1.3)
+    // and it stacks with Pack-a-Punch
+    let t = new_state()
+    init(mut t, 34); lab(mut t)
+    t[H_UPG_DMG] = 5.0
+    t[H_LEVEL] = 2.0
+    t[H_IN_FIRE] = 1.0
+    step(mut t, 0.016)
+    assert close(t[BB + 6], 3.6 * 1.5)
+    // fire rate 2: the pistol's 0.27 s becomes 0.27 * 0.93 * 0.93
+    let u = new_state()
+    init(mut u, 35); lab(mut u)
+    u[H_UPG_RATE] = 2.0
+    u[H_IN_FIRE] = 1.0
+    step(mut u, 0.016)
+    assert close(u[H_CD], 0.27 * 0.93 * 0.93 - 0.0)
+    // armor: 20 more health a level, the same 20 healed
+    let v = new_state()
+    init(mut v, 36); lab(mut v)
+    v[H_HP] = 50.0
+    v[H_MAXHP] = 100.0
+    kiosk_at(mut v, 5.0, 2.0)
+    v[H_SCRAP] = 100.0
+    v[H_IN_USE] = 1.0; step(mut v, 0.016); v[H_IN_USE] = 0.0; step(mut v, 0.016)
+    assert v[H_UPG_HP] == 1.0
+    assert v[H_MAXHP] == 120.0
+    assert (v[H_HP] - 70.0).abs() < 0.5
+    v[H_IN_USE] = 1.0; step(mut v, 0.016); v[H_IN_USE] = 0.0; step(mut v, 0.016)
+    assert v[H_MAXHP] == 140.0
+    // a full hero stays full at the new maximum
+    let w = new_state()
+    init(mut w, 37); lab(mut w)
+    w[H_HP] = 100.0
+    w[H_MAXHP] = 100.0
+    kiosk_at(mut w, 5.0, 2.0)
+    w[H_SCRAP] = 100.0
+    w[H_IN_USE] = 1.0; step(mut w, 0.016); w[H_IN_USE] = 0.0; step(mut w, 0.016)
+    assert w[H_HP] == 120.0
+    assert w[H_MAXHP] == 120.0
+    // Juggernog keeps the armor
+    w[IB] = 1.0
+    w[IB + 3] = 1.0
+    w[H_COINS] = 5000.0
+    w[H_IN_USE] = 1.0; step(mut w, 0.016); w[H_IN_USE] = 0.0; step(mut w, 0.016)
+    assert w[H_PERK + 1] == 1.0
+    assert w[H_MAXHP] == 145.0
+    assert w[H_HP] == 145.0
+}
+/// The kiosk colliders combatfx.js adds after the world's 28 props: 3 scrap kiosks (zone 3) and 4 special ammo kiosks (zone 4) on the south wall.
+fn load_kiosks(mut s: [f32]) {
+    let kx: [f32; 7] = [22.7, 24.3, 25.9, 37.0, 39.7, 42.3, 43.9]
+    for i in 0..7 {
+        let o: u64 = CB + (28 + i) * CS
+        s[o] = kx[i]
+        s[o + 1] = 9.6
+        s[o + 2] = if i < 3 { 0.7 } else { 0.76 }
+        s[o + 3] = 0.42
+        s[o + 4] = 0.0
+    }
+}
+/// How many cells the small walkers can stand in but cannot reach the hero from (pockets the dead would be trapped in), x from 20.6 east.
+fn cut_off_cells(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for c in 0..NC {
+        if cell_cx(c) > 20.6 && s[FB0 + c] < 0.5 && s[FD0 + c] > 9000.0 { n += 1 }
+    }
+    n
+}
+test "the kiosks leave no pocket on the south wall that the dead could be trapped in" {
+    let s = new_state()
+    init(mut s, 40)
+    quiet_arena(mut s)
+    load_kiosks(mut s)
+    s[H_PX] = 30.0
+    s[H_PZ] = 0.0
+    flow_blocks(mut s)
+    flow_bfs(mut s, FB0, FD0, cell_of(30.0, 0.0))
+    assert cut_off_cells(s) == 0
+}

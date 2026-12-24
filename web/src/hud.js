@@ -28,7 +28,22 @@ const GUN_ART = {
   revolver: '<rect x="20" y="9" width="40" height="13" rx="2"/><circle cx="46" cy="16" r="11"/><rect x="60" y="10" width="34" height="7"/><path d="M12 20h15l-4 18H6z"/><path d="M16 4l8 5-9 3z"/>',
   raygun: '<ellipse cx="34" cy="17" rx="27" ry="11"/><path d="M8 8l12 4-10 6z"/><rect x="58" y="10" width="7" height="16" rx="2"/><rect x="68" y="12" width="7" height="12" rx="2"/><rect x="75" y="14" width="14" height="8"/><circle cx="92" cy="18" r="6" fill="#7dffa6"/><path d="M24 26h13l-3 12H21z"/>',
 };
-export const gunIcon = (name, w = 92) => `<svg viewBox="0 0 100 40" width="${w}" height="${w * .4}" style="overflow:visible"><g transform="translate(1.6 2.4)" fill="${INK}" opacity=".6" style="color:${INK}">${GUN_ART[name]}</g><g fill="currentColor">${GUN_ART[name]}</g></svg>`;
+// `tint` (a CSS colour) paints the silhouette: the Pack-a-Punch level colour of the gun in that slot
+export const gunIcon = (name, w = 92, tint = '') => `<svg viewBox="0 0 100 40" width="${w}" height="${w * .4}" style="overflow:visible${tint ? ';color:' + tint : ''}"><g transform="translate(1.6 2.4)" fill="${INK}" opacity=".6" style="color:${INK}">${GUN_ART[name]}</g><g fill="currentColor">${GUN_ART[name]}</g></svg>`;
+// Pack-a-Punch: the colour of each level (violet, cyan, gold) and three stars, lit up to the level, with roman numerals up to III
+export const PAP_HUD = ['', '#c79bff', '#7fe6ff', '#ffd23a'];
+export const PAP_ROMAN = ['', 'I', 'II', 'III'];
+export const papStars = (level) => `<svg class="pstars l${level}" viewBox="0 0 54 18" width="54" height="18">${[0, 1, 2].map((i) => `<polygon points="${burst(9 + i * 18, 9.4, 8.2, 3.6, 5)}" fill="${i < level ? PAP_HUD[level] : '#2a2230'}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`).join('')}</svg>`;
+// the four special bullet types: fire, cryo, arc, blast. Flat sticker glyphs for the ammo pill and the kiosk prompts
+export const ELEM = [null,
+  { name: 'FIRE', color: '#ff7a24', glyph: '<path d="M16 29C7 28 5 20 10 13c1 4 3 5 4 5 0-6 2-9 4-13 6 4 9 11 7 18-1 4-5 6-9 6z" fill="currentColor"/><path d="M16 28c-4 0-5-4-3-8 1 2 2 2 3 2 0-3 1-4 2-6 3 2 4 6 3 9-1 2-3 3-5 3z" fill="#fff0b0"/>' },
+  { name: 'CRYO', color: '#6fd8ff', glyph: '<g stroke="currentColor" stroke-width="3.2" stroke-linecap="round" fill="none"><path d="M16 4v24M5.6 10l20.8 12M5.6 22l20.8-12"/><path d="M12 5l4 3 4-3M12 27l4-3 4 3M4.5 14l5 1 .5-5M27.5 18l-5-1-.5 5M4.5 18l5-1 .5 5M27.5 14l-5 1-.5-5"/></g>' },
+  { name: 'ARC', color: '#b98aff', glyph: '<path d="M4 22l7-4-2-3 8-3-2-3 7-4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="23" r="3" fill="currentColor"/><circle cx="27" cy="5" r="3" fill="currentColor"/><path d="M14 26l4-6 3 2 3-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>' },
+  { name: 'BLAST', color: '#ffc83a', glyph: `<polygon points="${burst(16, 16, 14, 7, 8)}" fill="currentColor"/><polygon points="${burst(16, 16, 8, 4, 6)}" fill="#fff4c0"/>` },
+];
+export const elemIcon = (type, w = 30) => { const e = ELEM[type]; return e ? `<svg viewBox="0 0 32 32" width="${w}" height="${w}" style="color:${e.color};overflow:visible;filter:drop-shadow(0 2px 0 ${INK})">${e.glyph}</svg>` : ''; };
+// scrap metal: a steel gear with a square hole
+export const scrapIcon = (w = 34) => `<svg viewBox="0 0 32 32" width="${w}" height="${w}" style="overflow:visible;filter:drop-shadow(0 2px 0 ${INK})"><g fill="#aab4c6" stroke="${INK}" stroke-width="2" stroke-linejoin="round"><polygon points="${burst(16, 16, 14, 10.4, 8)}"/><circle cx="16" cy="16" r="9"/></g><circle cx="16" cy="16" r="9" fill="#7d889c"/><rect x="12" y="12" width="8" height="8" fill="${INK}"/><path d="M8 11a9 9 0 0 1 6-5" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/></svg>`;
 
 // threat skulls (they replace the wanted stars): lit ones have red eyes
 export const skull = () => `<svg class="sk" viewBox="0 0 44 48" width="40" height="44"><path class="bone" d="M22 3C11 3 4 11 4 21c0 6 3 10 7 13v7h6v-4h3v4h4v-4h3v4h6v-7c4-3 7-7 7-13C40 11 33 3 22 3z" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><ellipse class="eye" cx="14.5" cy="22" rx="5" ry="6"/><ellipse class="eye" cx="29.5" cy="22" rx="5" ry="6"/><path d="M22 28l-3 6h6z" fill="${INK}"/><path d="M15 38v-4M22 40v-4M29 38v-4" stroke="${INK}" stroke-width="2"/></svg>`;
