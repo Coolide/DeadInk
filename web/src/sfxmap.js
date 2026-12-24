@@ -58,3 +58,60 @@ export const VARIANTS2 = {
   lg_reload_out: ['lg_reload_out', 'lg_reload_out2'], lg_reload_in: ['lg_reload_in', 'lg_reload_in2'], lg_cycle: ['lg_cycle', 'lg_cycle2'], lg_partdrop: ['lg_partdrop', 'lg_partdrop2'],
   lg_heal: ['lg_heal', 'lg_heal2'], lg_hold_hit: ['lg_hold_hit', 'lg_hold_hit2'], lg_hold_cancel: ['lg_hold_cancel', 'lg_hold_cancel2'],
 };
+
+// ---------------------------------------------------------------- round 6 (ids 142 and up, rendered by blood/sfx3.blood; the id list is at the top of that file). Owner: the sfx3 package.
+// The names are plain (no lg_ prefix): the three guns must be named after GUN_NAMES (E_SHOT plays GUN_NAMES[g]), the radio names are the ones the lore package plays from its radio chain.
+// They are merged into the maps above, so audio.js (which already merges SFX2, VOL2, GAP2 and VARIANTS2) needs no change.
+export const SFX6 = {   // name: id
+  typesetter: 142, longshot: 143, thumper: 144, typesetter2: 145, typesetter3: 146, longshot2: 147, thumper2: 148,
+  punch_miss0: 149, punch_miss1: 150, punch_miss2: 151, punch_hit0: 152, punch_hit0b: 153, punch_hit1: 154, punch_hit1b: 155, punch_hit2: 156,
+  punch_thud: 157, punch_thud2: 158, trunk_dent: 159, trunk_dent2: 160, trunk_dent3: 161, trunk_rattle: 162, trunk_open: 163, gun_get: 164,
+  slot_up2: 165, slot_up3: 166, slot_locked: 167, slot_locked2: 168, perk_bandolier: 169, perk_mulekick: 170, powered_band: 171, powered_mule: 172,
+  hammer1: 173, hammer2: 174, hammer3: 175, hammer4: 176, board_creak: 177, board_creak2: 178, board_creak3: 179, board_scratch: 180, board_scratch2: 181,
+  board_break: 182, board_break2: 183, board_smash: 184, board_full: 185, craft_kit: 186, window_climb: 187, board_reach: 188,
+  radio_part0: 189, radio_part1: 190, radio_part2: 191, radio_build: 192, radio_install: 193, radio_on: 194, radio_down: 195, radio_relay: 196, radio_relay2: 197, radio_relay_all: 198,
+  radio_static: 199, radio_static2: 200, radio_static3: 201, radio_static4: 202, radio_squelch: 203, radio_squelch2: 204,
+  radio_tune: 205, radio_tune_okoye: 206, radio_tune_brannigan: 207, radio_tune_solace: 208, radio_open: 209, radio_open_okoye: 210, radio_open_brannigan: 211, radio_open_solace: 212, radio_cut: 213,
+  crawler_scrape: 214, crawler_scrape2: 215, crawler_scrape3: 216, crawler_rustle: 217, crawler_tear: 218, hound_bark: 219, hound_bark2: 220, hound_bark3: 221, hound_howl: 222,
+  hound_patter: 223, hound_patter2: 224, dog_round: 225, maxammo_take: 226, burner_hiss: 227, burner_boom: 228, burner_boom2: 229, fire_pool: 230,
+  helmet_crack: 231, warden_roar: 232, warden_windup: 233, warden_slam: 234, warden_charge_wind: 235, warden_charge: 236, shield_bash: 237, shield_bash2: 238, turret_rip: 239,
+  whistle: 240, whistle2: 241, lantern_clink: 242, lantern_clink2: 243, chain_rattle: 244, chain_lash: 245, warden_intro: 246, houndmaster_intro: 247, grenade_boom: 248,
+  window_climb2: 249, board_reach2: 250, burner_hiss2: 251, punch_hit2b: 252, craft_kit2: 253, chain_rattle2: 254,
+  //SFX6-END
+};
+export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
+  typesetter: 0.55, longshot: 0.9, thumper: 0.85,
+  punch_miss0: 0.34, punch_miss1: 0.36, punch_miss2: 0.4, punch_hit0: 0.55, punch_hit1: 0.6, punch_hit2: 0.75,
+  punch_thud: 0.55, trunk_dent: 0.55, trunk_rattle: 0.45, trunk_open: 0.65, gun_get: 0.6,
+  slot_up2: 0.55, slot_up3: 0.6, slot_locked: 0.4, perk_bandolier: 0.55, perk_mulekick: 0.55, powered_band: 0.62, powered_mule: 0.62,
+  hammer1: 0.55, hammer2: 0.55, hammer3: 0.55, hammer4: 0.6, board_creak: 0.5, board_scratch: 0.4, board_break: 0.7, board_smash: 0.8, board_full: 0.6, craft_kit: 0.55, window_climb: 0.45, board_reach: 0.5,
+  radio_part0: 0.32, radio_part1: 0.32, radio_part2: 0.32, radio_build: 0.6, radio_install: 0.7, radio_on: 0.65, radio_down: 0.6, radio_relay: 0.55, radio_relay_all: 0.65,
+  radio_static: 0.35, radio_static2: 0.35, radio_static3: 0.35, radio_static4: 0.35, radio_squelch: 0.4, radio_squelch2: 0.4,
+  radio_tune: 0.42, radio_tune_okoye: 0.42, radio_tune_brannigan: 0.42, radio_tune_solace: 0.42, radio_open: 0.45, radio_open_okoye: 0.45, radio_open_brannigan: 0.45, radio_open_solace: 0.45, radio_cut: 0.5,
+  crawler_scrape: 0.45, crawler_rustle: 0.4, crawler_tear: 0.6, hound_bark: 0.5, hound_howl: 0.6, hound_patter: 0.35, dog_round: 0.55, maxammo_take: 0.6, burner_hiss: 0.45, burner_boom: 0.75, fire_pool: 0.35,
+  helmet_crack: 0.7, warden_roar: 0.8, warden_windup: 0.5, warden_slam: 0.9, warden_charge_wind: 0.5, warden_charge: 0.55, shield_bash: 0.85, shield_bash2: 0.75, turret_rip: 0.7,
+  whistle: 0.3, lantern_clink: 0.4, chain_rattle: 0.45, chain_lash: 0.6, warden_intro: 0.8, houndmaster_intro: 0.8, grenade_boom: 0.85,
+  //VOL6-END
+};
+export const GAP6 = {   // name: minimum seconds between two plays
+  typesetter: 0.03, longshot: 0.2, thumper: 0.2,
+  punch_miss0: 0.08, punch_miss1: 0.08, punch_miss2: 0.08, punch_hit0: 0.06, punch_hit1: 0.06, punch_hit2: 0.06,
+  punch_thud: 0.08, trunk_dent: 0.08, trunk_rattle: 0.2, slot_locked: 0.12,
+  hammer1: 0.2, hammer2: 0.2, hammer3: 0.2, hammer4: 0.2, board_creak: 0.12, board_scratch: 0.15, board_break: 0.1, board_smash: 0.2, window_climb: 0.15, board_reach: 0.2,
+  radio_relay: 0.2, radio_static: 0.05, radio_static2: 0.05, radio_static3: 0.05, radio_static4: 0.05, radio_squelch: 0.05, radio_squelch2: 0.05, radio_cut: 0.3,
+  crawler_scrape: 0.2, crawler_rustle: 0.4, hound_bark: 0.12, hound_howl: 0.8, hound_patter: 0.25, burner_boom: 0.1, fire_pool: 0.5, helmet_crack: 0.5, warden_roar: 0.8, warden_slam: 0.3, warden_charge: 0.5, shield_bash: 0.2, lantern_clink: 0.3, chain_rattle: 0.3, grenade_boom: 0.1,
+  //GAP6-END
+};
+export const VARIANTS6 = {   // name: [names of renders to pick from at random, never the same one twice in a row]
+  typesetter: ['typesetter', 'typesetter2', 'typesetter3'], longshot: ['longshot', 'longshot2'], thumper: ['thumper', 'thumper2'],
+  punch_hit0: ['punch_hit0', 'punch_hit0b'], punch_hit1: ['punch_hit1', 'punch_hit1b'], punch_thud: ['punch_thud', 'punch_thud2'],
+  trunk_dent: ['trunk_dent', 'trunk_dent2', 'trunk_dent3'], slot_locked: ['slot_locked', 'slot_locked2'],
+  board_creak: ['board_creak', 'board_creak2', 'board_creak3'], board_scratch: ['board_scratch', 'board_scratch2'], board_break: ['board_break', 'board_break2'],
+  radio_relay: ['radio_relay', 'radio_relay2'], radio_static: ['radio_static', 'radio_static2', 'radio_static3', 'radio_static4'],
+  crawler_scrape: ['crawler_scrape', 'crawler_scrape2', 'crawler_scrape3'], hound_bark: ['hound_bark', 'hound_bark2', 'hound_bark3'], hound_patter: ['hound_patter', 'hound_patter2'],
+  burner_boom: ['burner_boom', 'burner_boom2'], whistle: ['whistle', 'whistle2'], lantern_clink: ['lantern_clink', 'lantern_clink2'],
+  window_climb: ['window_climb', 'window_climb2'], board_reach: ['board_reach', 'board_reach2'], burner_hiss: ['burner_hiss', 'burner_hiss2'], punch_hit2: ['punch_hit2', 'punch_hit2b'],
+  craft_kit: ['craft_kit', 'craft_kit2'], chain_rattle: ['chain_rattle', 'chain_rattle2'],
+  //VARIANTS6-END
+};
+Object.assign(SFX2, SFX6); Object.assign(VOL2, VOL6); Object.assign(GAP2, GAP6); Object.assign(VARIANTS2, VARIANTS6);

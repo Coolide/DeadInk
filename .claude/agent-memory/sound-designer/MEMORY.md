@@ -35,3 +35,13 @@ Measured on this repo (Blood v0.0.20). Numbers come from `tools/music-wav.mjs` a
 - `blood lint` flags a test whose asserts all sit inside an `if` (`conditional_assert`). Write `assert id == 49 || cond` instead.
 - In headless Chromium the audio clock does not advance, so `sound.live` never drops and `play()` stops at 36 sources: reset `sound.live = 0` between calls in a browser test.
 - A test that the new ids do not fall into the default branch of `sfx()`: render an unknown id (200) and compare the first 3000 samples.
+
+## Round 6 effects (ids 142 to 248, `blood/sfx3.blood`), measured 2026-12-25, nobody listened
+- 107 effects, 77 s of audio, 14.9 MB as float32 mono AudioBuffers, 201 ms to render all of them at start-up in headless Chromium (warm; `tools/lego.mjs` checks it stays under 450 ms). Names are in `SFX6` of `web/src/sfxmap.js` (merged into `SFX2`, `VOL2`, `GAP2`, `VARIANTS2`), events are wired in `web/src/lego.js`.
+- Reserved: 142 typesetter, 143 longshot, 144 thumper (E_SHOT plays them through `GUN_NAMES`). Out peak after VOL: typesetter 0.44, longshot 0.72, thumper 0.68 (old: smg 0.48, rifle 0.72, shotgun 0.68).
+- New blocks: `s3_whoosh` (bell-shaped swept noise), `s3_wood`, `s3_nail`, `s3_bleep`, `s3_static` (radio band, random crackle gate), `s3_vox` (saw through two gliding resonators: hounds, the Warden), `s3_whistle`, `s3_wood_tumble`, `s3_dc` (mean removal for the long voiced ones, after `finish2`).
+- Pitch tests: the Goertzel filter `s3_at(buf, from, to, hz)` is the reliable pitch check. Zero crossings are not (formants and noise add crossings; SOLACE's tuning tone read 560 Hz for 659 Hz).
+- The hammer phrase (ids 173 to 176) is set, three taps at tonic+2, +4, +7, then the nail on the tonic; tonic C5 E5 G5 C6 for boards 1 to 4. The tuning sweeps (205 to 208) end on the note of the voice that speaks next (A4, C5, G4, E5) and the carriers (209 to 212) open on the same note.
+- `tools/sfx-lego-view.mjs` drew 0 to 16 kHz under 0 to 8 kHz labels until round 6 (171 bins of 93.75 Hz); it is 86 bins now.
+- `tools/sfx-events.mjs` (node, a fake audio context) and `tools/lego.mjs` (the real game) share one table of events and expected sounds in `tools/sfx-events-table.mjs`.
+- A machine shared with other agents makes render timings noisy (one run 1 ms, the next 130 ms): `tools/sfx-lego.mjs` takes the fastest of three.
