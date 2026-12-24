@@ -84,7 +84,7 @@ function glowMeshes(stage, scene) {
   }, { cap: 64 });
   const mm = mat({ map: mouth, alpha: 'blend', glow: 1.0, unlit: true }); anim.glows.push([mm, 1.0, .25, 5.1, 2.1]);
   const mb = new Build().ink('#ffffff');
-  for (const x of MOUTH_X) { mb.quad([x - .8, .85, -2.45], [x + .8, .85, -2.45], [x + .8, 2.5, -2.45], [x - .8, 2.5, -2.45]); mb.quad([x + .8, .85, 2.45], [x - .8, .85, 2.45], [x - .8, 2.5, 2.45], [x + .8, 2.5, 2.45]); }
+  for (const x of MOUTH_X) { mb.quad([x - .7, .5, -2.45], [x + .7, .5, -2.45], [x + .7, 1.85, -2.45], [x - .7, 1.85, -2.45]); mb.quad([x + .7, .5, 2.45], [x - .7, .5, 2.45], [x - .7, 1.85, 2.45], [x + .7, 1.85, 2.45]); }
   const mo = mb.mesh(mm, scene); mo.renderOrder = 4;
   // the three great doors in the end wall
   const door = new Build().ink('#ffffff'); for (const z of [-6.6, 0, 6.6]) door.quad([101.56, 0, z - 1.5], [101.56, 0, z + 1.5], [101.56, 3.4, z + 1.5], [101.56, 3.4, z - 1.5]);
@@ -117,7 +117,7 @@ export function foundryAtlas() {
 
 // ---------------------------------------------------------------- models
 function furnace(S, p, fx) {
-  const F = foundryAtlas(), R = F.R, hx = p.hx, hz = p.hz, sg = p.n === 0 ? 1 : -1, Hb = 4.6, Y0 = .6;       // sg: +1 when the hot face is the +z one
+  const F = foundryAtlas(), R = F.R, hx = p.hx, hz = p.hz, sg = p.n === 0 ? 1 : -1, Hb = 1.95, Y0 = .45;       // sg: +1 when the hot face is the +z one
   S.at(p.x, 0, p.z, p.rot); const b = S.b(F.mat).ink('#ffffff'), pl = S.b(bmat(null)), st = S.b(bmat(null), 50);
   cbox(b, hx * 2 + .3, Y0, hz * 2 + .3, 0, Y0 / 2, 0, { c: .06, all: R.steel, inks: { pz: '#4a4652', nz: '#4a4652', px: '#4a4652', nx: '#4a4652', py: '#4a4652' } });
   const reg = sg > 0 ? { pz: R.brickhot, nz: R.brick } : { pz: R.brick, nz: R.brickhot };
@@ -126,21 +126,21 @@ function furnace(S, p, fx) {
   const roof = top + .4;
   // buckstays and tie bands: the steel that holds the brick together
   pl.ink('#37323c'); for (let k = -2; k <= 2; k++) for (const s of [-1, 1]) cbox(pl, .26, Hb - .1, .2, k * 2.4, Y0 + Hb / 2, s * (hz + .1), { c: .03 });
-  for (const y of [Y0 + 1.1, Y0 + 3.2]) for (const s of [-1, 1]) pl.box(hx * 2 + .1, .16, .1, 0, y, s * (hz + .05));
+  for (const y of [Y0 + .5, Y0 + 1.5]) for (const s of [-1, 1]) pl.box(hx * 2 + .1, .12, .1, 0, y, s * (hz + .05));
   // the mouths on the hot face: frames, a lintel with a hanging door, and a spout down to the channel
   const hz0 = sg * hz;
-  for (const mx of MOUTH_X) { const lx = mx - p.x; pl.ink('#2a262e'); for (const s of [-1, 1]) cbox(pl, .22, 1.9, .26, lx + s * .95, Y0 + 1.1, hz0 + sg * .1, { c: .03 }); cbox(pl, 2.2, .3, .3, lx, Y0 + 2.15, hz0 + sg * .1, { c: .04 }); cbox(pl.ink('#5a5662'), 1.7, .5, .12, lx, Y0 + 2.55, hz0 + sg * .08, { c: .03 }); pl.ink('#17141c'); pl.box(.5, .3, .8, lx, .3, hz0 + sg * .5); pl.box(.4, .22, 1.4, lx, .17, hz0 + sg * 1.3);
-    for (let k = 0; k < 4; k++) pl.box(.05, .14, .05, lx + .6, Y0 + 2.4 - k * .16, hz0 + sg * .3); }
+  for (const mx of MOUTH_X) { const lx = mx - p.x; pl.ink('#2a262e'); for (const s of [-1, 1]) cbox(pl, .2, 1.3, .24, lx + s * .85, Y0 + .7, hz0 + sg * .1, { c: .03 }); cbox(pl, 2.0, .26, .28, lx, Y0 + 1.45, hz0 + sg * .1, { c: .04 }); cbox(pl.ink('#5a5662'), 1.5, .3, .12, lx, Y0 + 1.75, hz0 + sg * .08, { c: .03 }); pl.ink('#17141c'); pl.box(.5, .3, .8, lx, .3, hz0 + sg * .5); pl.box(.4, .22, 1.4, lx, .17, hz0 + sg * 1.3);
+    for (let k = 0; k < 3; k++) pl.box(.05, .12, .05, lx + .6, Y0 + 1.6 - k * .14, hz0 + sg * .3); }
   // the other face: slit windows aglow, gauges and valve wheels, two ladders
-  const g = S.b(bmat(null, { glow: 1.6 })); g.ink('#ff6a2a'); for (const lx of [-4.4, -1.6, 1.6, 4.4]) g.box(.9, .14, .06, lx, Y0 + 2.6, -hz0 - sg * .03);
-  for (const lx of [-3.4, 0, 3.4]) { pipe(st.ink('#cfc6b0'), [lx, Y0 + 1.8, -hz0 - sg * .05], [lx, Y0 + 1.8, -hz0 - sg * .12], .2, 12); pipe(st.ink('#c4302a'), [lx + 1.0, Y0 + 1.1, -hz0 - sg * .1], [lx + 1.0, Y0 + 1.1, -hz0 - sg * .2], .22, 10); }
-  for (const lx of [-5.5, 5.5]) { pl.ink('#7a7e8c'); for (const s of [-1, 1]) pl.box(.05, Hb, .05, lx + s * .2, Y0 + Hb / 2, -hz0 - sg * (.12)); for (let k = 0; k < 12; k++) pl.box(.4, .04, .04, lx, Y0 + .3 + k * .36, -hz0 - sg * .12); }
+  const g = S.b(bmat(null, { glow: 1.6 })); g.ink('#ff6a2a'); for (const lx of [-4.4, -1.6, 1.6, 4.4]) g.box(.9, .12, .06, lx, Y0 + 1.5, -hz0 - sg * .03);
+  for (const lx of [-3.4, 0, 3.4]) { pipe(st.ink('#cfc6b0'), [lx, Y0 + 1.1, -hz0 - sg * .05], [lx, Y0 + 1.1, -hz0 - sg * .12], .16, 12); pipe(st.ink('#c4302a'), [lx + 1.0, Y0 + .6, -hz0 - sg * .1], [lx + 1.0, Y0 + .6, -hz0 - sg * .2], .2, 10); }
+  for (const lx of [-5.5, 5.5]) { pl.ink('#7a7e8c'); for (const s of [-1, 1]) pl.box(.05, Hb, .05, lx + s * .2, Y0 + Hb / 2, -hz0 - sg * (.12)); for (let k = 0; k < 5; k++) pl.box(.4, .04, .04, lx, Y0 + .25 + k * .36, -hz0 - sg * .12); }
   // the roof: a gantry with rails, hoppers, pipe runs, chimneys
-  pl.ink('#8a8696'); for (const lx of [-5.6, -2.8, 0, 2.8, 5.6]) for (const s of [-1, 1]) pl.box(.06, 1.0, .06, lx, roof + .5, s * (hz - .1)); for (const s of [-1, 1]) { pl.box(hx * 2 - .2, .06, .06, 0, roof + 1.0, s * (hz - .1)); pl.box(hx * 2 - .2, .06, .06, 0, roof + .55, s * (hz - .1)); }
-  for (const [lx, w] of [[-4.2, 1.5], [1.8, 1.8]]) { cbox(pl.ink('#5a5662'), w, 1.0, 1.1, lx, roof + .5, 0, { c: .05 }); cbox(pl.ink('#3a3640'), w * .5, .7, w * .5, lx, roof + 1.3, 0, { c: .04 }); }
+  pl.ink('#8a8696'); for (const lx of [-5.6, -2.8, 0, 2.8, 5.6]) for (const s of [-1, 1]) pl.box(.06, .8, .06, lx, roof + .4, s * (hz - .1)); for (const s of [-1, 1]) { pl.box(hx * 2 - .2, .06, .06, 0, roof + .8, s * (hz - .1)); pl.box(hx * 2 - .2, .06, .06, 0, roof + .45, s * (hz - .1)); }
+  for (const [lx, w] of [[-4.2, 1.5], [1.8, 1.8]]) { cbox(pl.ink('#5a5662'), w, .6, 1.0, lx, roof + .3, 0, { c: .05 }); cbox(pl.ink('#3a3640'), w * .5, .45, w * .45, lx, roof + .85, 0, { c: .04 }); }
   const nch = p.n === 0 ? 3 : 2;
-  for (let k = 0; k < nch; k++) { const lx = p.n === 0 ? MOUTH_X[k] - p.x : [-3.8, 3.8][k], h = p.n === 0 ? 7.0 : 3.4, z = -sg * .45; pipe(st.ink('#6a5654'), [lx, roof, z], [lx, roof + h, z], .62, 14, .5); for (const y of [.35, h * .5, h - .4]) pipe(st.ink('#2a262e'), [lx, roof + y, z], [lx, roof + y + .14, z], .66 - y / h * .1, 14); pipe(st.ink('#4a3a3a'), [lx, roof + h, z], [lx, roof + h + .12, z], .7, 14); fx.steam.push([p.x + lx, roof + h + .1, p.z + z, 1]); }
-  pl.ink('#d8d2c0'); for (const s of [-1, 1]) { const q = S.b(F.mat); q.ink('#ffffff'); q.region(...R.lag); pipe(st.ink('#7a746c'), [-hx + .4, roof + 1.7, s * .4], [hx - .4, roof + 1.7, s * .4], .2, 10); } for (const lx of [-3, 3]) { pl.ink('#7a7e8c'); pl.box(.06, 1.6, .06, lx, roof + .9, .4); pl.box(.06, 1.6, .06, lx, roof + .9, -.4); }
+  for (let k = 0; k < nch; k++) { const lx = p.n === 0 ? MOUTH_X[k] - p.x : [-3.8, 3.8][k], h = p.n === 0 ? 6.2 : 3.0, z = -sg * 1.15; pipe(st.ink('#6a5654'), [lx, roof, z], [lx, roof + h, z], .42, 14, .34); for (const y of [.3, h * .5, h - .35]) pipe(st.ink('#2a262e'), [lx, roof + y, z], [lx, roof + y + .12, z], .46 - y / h * .08, 14); pipe(st.ink('#4a3a3a'), [lx, roof + h, z], [lx, roof + h + .1, z], .5, 14); fx.steam.push([p.x + lx, roof + h + .1, p.z + z, 1]); }
+  pl.ink('#d8d2c0'); for (const s of [-1, 1]) { const q = S.b(F.mat); q.ink('#ffffff'); q.region(...R.lag); pipe(st.ink('#7a746c'), [-hx + .4, roof + 1.1, s * .5], [hx - .4, roof + 1.1, s * .5], .17, 10); } for (const lx of [-3, 3]) { pl.ink('#7a7e8c'); pl.box(.06, 1.1, .06, lx, roof + .55, .5); pl.box(.06, 1.1, .06, lx, roof + .55, -.5); }
   S.at();
 }
 function ladle(S, p, fx) {
@@ -159,8 +159,8 @@ function ladle(S, p, fx) {
 function slagpot(S, p, fx) {
   S.at(p.x, 0, p.z, 0); const st = S.b(bmat(null), 50), pl = S.b(bmat(null));
   cbox(pl.ink('#2e2a34'), 1.7, .3, 1.4, 0, .4, 0, { c: .05 }); for (const sx of [-.6, .6]) for (const sz of [-.55, .55]) pipe(st.ink('#17141c'), [sx, .22, sz - .06], [sx, .22, sz + .06], .22, 8);
-  pipe(st.ink('#4a444c'), [0, .5, 0], [0, 1.0, 0], .6, 14, .85); pipe(st.ink('#22202a'), [0, 1.0, 0], [0, 1.1, 0], .9, 14); pipe(st.ink('#8a3a20'), [0, .7, 0], [0, .78, 0], .72, 14);
-  fx.embers.push([p.x, 1.12, p.z]); S.at();
+  pipe(st.ink('#4a444c'), [0, .45, 0], [0, .9, 0], .6, 14, .82); pipe(st.ink('#22202a'), [0, .9, 0], [0, 1.0, 0], .88, 14); pipe(st.ink('#8a3a20'), [0, .65, 0], [0, .72, 0], .7, 14);
+  fx.embers.push([p.x, 1.02, p.z]); S.at();
 }
 function conveyor(S, x0, y, z0, x1, z1, beltMat, fx) {   // a belt bridge between two points at height y: the frame is built along local x, turned to point from (x0, z0) to (x1, z1)
   const L = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0);
@@ -179,7 +179,7 @@ export function build(S, props, ctx) {
   const beltT = tex(32, 32, (g) => { rect(g, 0, 0, 32, 32, '#1e1c24'); for (let k = 0; k < 4; k++) { rect(g, k * 8 + 1, 0, 3, 32, '#3a3844'); rect(g, k * 8 + 4, 0, 1, 32, '#0a0810'); } rect(g, 0, 0, 32, 3, '#c8a020'); rect(g, 0, 29, 32, 3, '#c8a020'); speckle(g, 0, 0, 32, 32, 40, .3, .1, 1); }, { cap: 32 });
   const beltMat = mat({ map: beltT, baked: false }); anim.belt = beltMat;
   // conveyors: one over the middle lane between the two furnace roofs, one from each roof to the walls
-  conveyor(S, 83.4, 5.65, -2.5, 83.4, 2.5, beltMat, fx); conveyor(S, 79.9, 5.65, -6.0, 79.9, -10.4, beltMat, fx); conveyor(S, 88.7, 5.65, 6.0, 88.7, 10.4, beltMat, fx);
+  conveyor(S, 83.4, 3.7, -2.5, 83.4, 2.5, beltMat, fx); conveyor(S, 79.9, 3.7, -6.0, 79.9, -10.4, beltMat, fx); conveyor(S, 88.7, 3.7, 6.0, 88.7, 10.4, beltMat, fx);
   // the pipes along the north wall: two lagged runs on brackets, valve wheels, elbows
   const st = S.b(F.mat, 50).ink('#ffffff'); S.at(); st.ink('#8a847a'); st.region(...R.lag); pipe(st, [75.4, 3.0, -10.5], [101.2, 3.0, -10.5], .3, 12); pipe(st, [75.4, 3.9, -10.55], [101.2, 3.9, -10.55], .22, 12); st.region(0, 0, 1, 1);
   const pl = S.b(bmat(null)), sp = S.b(bmat(null), 50); S.at();

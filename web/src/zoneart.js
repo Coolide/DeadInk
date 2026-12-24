@@ -230,12 +230,12 @@ export function tankWagon(S, p) {
   cbox(f.ink('#2c2a34'), 6.2, .3, 2.0, 0, .66, 0, { c: .04 }); cbox(f, 6.1, .14, .5, 0, .5, 0, { c: .03 }); f.ink('#6a2a2a'); for (const sx of [-1, 1]) cbox(f, .24, .42, 2.4, sx * 3.0, .76, 0, { c: .04 });
   f.ink('#4a4854'); for (const sx of [-1, 1]) for (const sz of [-.8, .8]) { pipe(S.b(PLAIN(), 40).ink('#3a3844'), [sx * 3.1, .76, sz], [sx * 3.38, .76, sz], .15, 8); cbox(f, .08, .3, .3, sx * 3.42, .76, sz, { c: .02 }); }
   for (const sx of [-2.05, 2.05]) { cbox(f.ink('#22202a'), 1.9, .26, 1.8, sx, .4, 0, { c: .04 }); for (const ax of [-.65, .65]) for (const sz of [-.88, .88]) wheel(S, sx + ax, .43, sz, .43); }
-  const t = S.b(Y.mat, 50).ink('#ffffff'); t.region(...R.tank); pipe(t, [-2.7, 1.8, 0], [2.7, 1.8, 0], .95, 16); t.region(0, 0, 1, 1);
-  const r = S.b(PLAIN(), 50).ink('#24222c'); for (const x of [-2.2, -.75, .75, 2.2]) pipe(r, [x - .06, 1.8, 0], [x + .06, 1.8, 0], .99, 16);
-  pipe(r.ink('#3a3844'), [0, 2.7, 0], [0, 2.95, 0], .48, 10); pipe(r.ink('#4a4854'), [0, 2.95, 0], [0, 3.02, 0], .38, 10);
-  const g = S.b(Y.mat); g.region(...R.steel); cbox(g.ink('#7a7e8c'), 4.6, .05, .5, 0, 2.78, 0, { c: .01, all: R.steel, noEdge: true }); g.ink('#3a3844'); for (const x of [-2.2, 0, 2.2]) for (const z of [-.25, .25]) g.box(.05, .5, .05, x, 3.02, z);
-  g.ink('#8a8e9a'); g.box(4.6, .04, .04, 0, 3.26, -.25); g.box(4.6, .04, .04, 0, 3.26, .25);
-  for (const z of [-.18, .18]) g.box(.05, 2.0, .05, 3.15, 1.7, z); for (let k = 0; k < 7; k++) g.box(.05, .05, .4, 3.15, .8 + k * .3, 0);   // a ladder on the end
+  const t = S.b(Y.mat, 50).ink('#ffffff'); t.region(...R.tank); pipe(t, [-2.7, 1.6, 0], [2.7, 1.6, 0], .85, 16); t.region(0, 0, 1, 1);
+  const r = S.b(PLAIN(), 50).ink('#24222c'); for (const x of [-2.2, -.75, .75, 2.2]) pipe(r, [x - .06, 1.6, 0], [x + .06, 1.6, 0], .89, 16);
+  pipe(r.ink('#3a3844'), [0, 2.4, 0], [0, 2.62, 0], .4, 10); pipe(r.ink('#4a4854'), [0, 2.62, 0], [0, 2.68, 0], .32, 10);
+  const g = S.b(Y.mat); g.region(...R.steel); cbox(g.ink('#7a7e8c'), 4.6, .05, .5, 0, 2.5, 0, { c: .01, all: R.steel, noEdge: true }); g.ink('#3a3844'); for (const x of [-2.2, 0, 2.2]) for (const z of [-.25, .25]) g.box(.05, .45, .05, x, 2.75, z);
+  g.ink('#8a8e9a'); g.box(4.6, .04, .04, 0, 2.98, -.25); g.box(4.6, .04, .04, 0, 2.98, .25);
+  for (const z of [-.18, .18]) g.box(.05, 1.8, .05, 3.15, 1.6, z); for (let k = 0; k < 6; k++) g.box(.05, .05, .4, 3.15, .8 + k * .3, 0);   // a ladder on the end
   S.at();
 }
 export function flatWagon(S, p) {
@@ -264,40 +264,41 @@ export function signPanel(S, label, x, y, z, w, h, facing, bg, fg, sub, o) {   /
   else b.quad([x, y - hh, z - hw], [x, y - hh, z + hw], [x, y + hh, z + hw], [x, y + hh, z - hw]);
 }
 
+// The camera looks from the south and high, so a tall block hides the ground north of it (about two thirds of its height). Everything the hero runs round stays low:
+// the warehouse is 3 m, the furnaces 2.7 m, and the tall things (chimneys, the crane, pipes) are thin.
 export function warehouse(S, p) {
-  const Y = yardAtlas(), R = Y.R, hx = p.hx, hz = p.hz, Hw = 4.2, Y0 = .6, Yr = Y0 + Hw; S.at(p.x, 0, p.z, p.rot);
+  const Y = yardAtlas(), R = Y.R, hx = p.hx, hz = p.hz, Hw = 2.55, Y0 = .35, Yr = Y0 + Hw, DH = 1.95; S.at(p.x, 0, p.z, p.rot);
   const b = S.b(Y.mat).ink('#ffffff');
-  cbox(b, hx * 2 + .12, Y0, hz * 2 + .12, 0, Y0 / 2, 0, { c: .06, all: R.steel, inks: { pz: '#7e7c8a', nz: '#7e7c8a', px: '#7e7c8a', nx: '#7e7c8a', py: '#7e7c8a' } });
-  cbox(b, hx * 2, Hw, hz * 2, 0, Y0 + Hw / 2, 0, { c: .05, faces: 'pz nz px nx', all: R.clad, inks: { pz: '#8290b0', nz: '#7684a4', px: '#7a88a8', nx: '#7a88a8' }, edge: R.steel, edgeInk: '#5a5e72', nu: 4, nv: 2 });
-  cbox(b, hx * 2 + .36, .34, hz * 2 + .36, 0, Yr + .17, 0, { c: .05, reg: { py: R.tar, pz: R.steel, nz: R.steel, px: R.steel, nx: R.steel, ny: R.steel }, inks: { py: '#ffffff', pz: '#9a9eac', nz: '#9a9eac', px: '#9a9eac', nx: '#9a9eac' }, edge: R.steel, edgeInk: '#6a6e7c', nu: 4, nv: 3 });
-  const top = Yr + .34, pl = S.b(PLAIN());
-  pl.ink('#868a98'); for (const sz of [-1, 1]) cbox(pl, hx * 2 + .36, .3, .14, 0, top + .13, sz * (hz + .1), { c: .03 }); for (const sx of [-1, 1]) cbox(pl, .14, .3, hz * 2 + .36, sx * (hx + .1), top + .13, 0, { c: .03 });   // the parapet
-  pl.ink('#8a8e9c'); for (const [x, z, w, d] of [[-2.7, -.9, 1.5, 1.1], [2.5, 1.7, 1.3, 1.0]]) { cbox(pl, w, .8, d, x, top + .4, z, { c: .04 }); pipe(S.b(PLAIN(), 40).ink('#22202a'), [x, top + .81, z], [x, top + .86, z], Math.min(w, d) * .38, 12); pl.ink('#8a8e9c'); }   // fan units
-  for (const [x, z] of [[-3.4, 2.2], [-.4, 2.6], [3.4, -2.2]]) { const q = S.b(PLAIN(), 50); pipe(q.ink('#9a9eac'), [x, top, z], [x, top + .9, z], .13, 8); pipe(q.ink('#5a5e6c'), [x, top + .9, z], [x, top + 1.0, z], .2, 8); }   // vent stacks
-  const gl = S.b(GLOWY(.8)); cbox(gl.ink('#b8dcff'), 2.6, .3, 1.2, -1.2, top + .24, -1.7, { c: .05 }); cbox(gl.ink('#b8dcff'), 2.6, .3, 1.2, 1.9, top + .24, -1.7, { c: .05 });  // skylights
-  pl.ink('#6a6e7c'); cbox(pl, .9, .35, .9, 0, top + .18, 1.4, { c: .03 }); pl.ink('#3a3844'); pl.box(.8, .05, .8, 0, top + .38, 1.4);                    // roof hatch
-  pl.ink('#7a7e8c'); pl.box(.06, 2.2, .06, -3.9, top + 1.1, -2.9); pl.box(.9, .05, .05, -3.9, top + 2.1, -2.9);                                             // aerial
-  // the south front: three roller doors with frames, dock bumpers, a lamp over each, a high window strip, a sign
+  cbox(b, hx * 2 + .12, Y0, hz * 2 + .12, 0, Y0 / 2, 0, { c: .05, all: R.steel, inks: { pz: '#7e7c8a', nz: '#7e7c8a', px: '#7e7c8a', nx: '#7e7c8a', py: '#7e7c8a' } });
+  cbox(b, hx * 2, Hw, hz * 2, 0, Y0 + Hw / 2, 0, { c: .05, faces: 'pz nz px nx', all: R.clad, inks: { pz: '#8a98b8', nz: '#7e8cac', px: '#8290b0', nx: '#8290b0' }, edge: R.steel, edgeInk: '#5a5e72', nu: 4, nv: 2 });
+  cbox(b, hx * 2 + .36, .3, hz * 2 + .36, 0, Yr + .15, 0, { c: .05, reg: { py: R.tar, pz: R.steel, nz: R.steel, px: R.steel, nx: R.steel, ny: R.steel }, inks: { py: '#ffffff', pz: '#9a9eac', nz: '#9a9eac', px: '#9a9eac', nx: '#9a9eac' }, edge: R.steel, edgeInk: '#6a6e7c', nu: 4, nv: 3 });
+  const top = Yr + .3, pl = S.b(PLAIN());
+  pl.ink('#868a98'); for (const sz of [-1, 1]) cbox(pl, hx * 2 + .36, .26, .14, 0, top + .11, sz * (hz + .1), { c: .03 }); for (const sx of [-1, 1]) cbox(pl, .14, .26, hz * 2 + .36, sx * (hx + .1), top + .11, 0, { c: .03 });   // the parapet
+  pl.ink('#8a8e9c'); for (const [x, z, w, d] of [[-2.7, -.9, 1.5, 1.1], [2.5, 1.7, 1.3, 1.0]]) { cbox(pl, w, .6, d, x, top + .3, z, { c: .04 }); pipe(S.b(PLAIN(), 40).ink('#22202a'), [x, top + .61, z], [x, top + .66, z], Math.min(w, d) * .38, 12); pl.ink('#8a8e9c'); }   // fan units
+  for (const [x, z] of [[-3.4, 2.2], [-.4, 2.6], [3.4, -2.2]]) { const q = S.b(PLAIN(), 50); pipe(q.ink('#9a9eac'), [x, top, z], [x, top + .8, z], .12, 8); pipe(q.ink('#5a5e6c'), [x, top + .8, z], [x, top + .9, z], .18, 8); }   // vent stacks
+  const gl = S.b(GLOWY(.8)); cbox(gl.ink('#b8dcff'), 2.6, .26, 1.2, -1.2, top + .2, -1.7, { c: .05 }); cbox(gl.ink('#b8dcff'), 2.6, .26, 1.2, 1.9, top + .2, -1.7, { c: .05 });  // skylights
+  pl.ink('#6a6e7c'); cbox(pl, .9, .3, .9, 0, top + .15, 1.4, { c: .03 }); pl.ink('#3a3844'); pl.box(.8, .05, .8, 0, top + .32, 1.4);                    // roof hatch
+  pl.ink('#7a7e8c'); pl.box(.06, 1.8, .06, -3.9, top + .9, -2.9); pl.box(.9, .05, .05, -3.9, top + 1.7, -2.9);                                             // aerial
+  // the south front: three roller doors with frames, dock bumpers, a lamp over each, a lit strip, a sign
   const z = hz + .03;
   for (const x of [-2.8, 0, 2.8]) {
-    panel(S.b(Y.mat).ink('#ffffff'), [x - 1.1, Y0, z + .02], [x + 1.1, Y0, z + .02], [x + 1.1, Y0 + 3.0, z + .02], [x - 1.1, Y0 + 3.0, z + .02], R.roller, 2, 2);
-    pl.ink('#46444e'); pl.box(.18, 3.2, .1, x - 1.2, Y0 + 1.6, z + .04); pl.box(.18, 3.2, .1, x + 1.2, Y0 + 1.6, z + .04); pl.box(2.6, .2, .12, x, Y0 + 3.1, z + .05);
-    pl.ink('#1c1a22'); pl.box(.3, .5, .3, x - 1.25, .6, z + .22); pl.box(.3, .5, .3, x + 1.25, .6, z + .22);                           // dock bumpers
-    pl.ink('#2a2830'); pl.box(.4, .12, .3, x, Y0 + 3.45, z + .2); const l = S.b(GLOWY(1.6)); l.ink('#fff0c0'); l.box(.3, .05, .22, x, Y0 + 3.38, z + .2);
-    const h = S.b(Y.mat); h.ink('#ffffff'); panel(h, [x - 1.1, .1, z + .26], [x + 1.1, .1, z + .26], [x + 1.1, .4, z + .26], [x - 1.1, .4, z + .26], R.hazard, 3, 1);
+    panel(S.b(Y.mat).ink('#ffffff'), [x - 1.0, Y0, z + .02], [x + 1.0, Y0, z + .02], [x + 1.0, Y0 + DH, z + .02], [x - 1.0, Y0 + DH, z + .02], R.roller, 2, 2);
+    pl.ink('#46444e'); pl.box(.16, DH + .2, .1, x - 1.08, Y0 + DH / 2 + .05, z + .04); pl.box(.16, DH + .2, .1, x + 1.08, Y0 + DH / 2 + .05, z + .04); pl.box(2.3, .14, .12, x, Y0 + DH + .08, z + .05);
+    pl.ink('#1c1a22'); pl.box(.26, .4, .26, x - 1.2, .45, z + .2); pl.box(.26, .4, .26, x + 1.2, .45, z + .2);                           // dock bumpers
+    pl.ink('#2a2830'); pl.box(.36, .1, .26, x, Y0 + DH + .3, z + .16); const l = S.b(GLOWY(1.6)); l.ink('#fff0c0'); l.box(.28, .04, .2, x, Y0 + DH + .24, z + .16);
+    const h = S.b(Y.mat); h.ink('#ffffff'); panel(h, [x - 1.0, .06, z + .24], [x + 1.0, .06, z + .24], [x + 1.0, .3, z + .24], [x - 1.0, .3, z + .24], R.hazard, 3, 1);
   }
-  const wg = S.b(GLOWY(1.1)); wg.ink('#ffc882'); wg.box(7.6, .4, .06, 0, Yr - .35, z + .02);                                                      // the lit strip
-  signPanel(S, 'W 5', 0, Yr - .9, z + .05, 1.5, .55, 'pz', '#1c1a24', '#ffd23a', 'DISPATCH');
-  for (const sx of [-1, 1]) signPanel(S, sx < 0 ? 'BAY 1' : 'BAY 3', sx * 2.8, Y0 + 3.55, z + .06, .9, .3, 'pz', '#2a2830', '#e8e2d2');
+  const wg = S.b(GLOWY(1.1)); wg.ink('#ffc882'); for (const x of [-3.2, 3.2]) wg.box(1.9, .22, .06, x, Yr - .2, z + .02);                                // the lit strips
+  signPanel(S, 'W 5', 0, Yr - .22, z + .05, 1.5, .36, 'pz', '#1c1a24', '#ffd23a');
   // the north face: two doors and louvres
-  for (const x of [-2.2, 2.2]) { panel(S.b(Y.mat).ink('#ffffff'), [x + 1.1, Y0, -z - .02], [x - 1.1, Y0, -z - .02], [x - 1.1, Y0 + 3.0, -z - .02], [x + 1.1, Y0 + 3.0, -z - .02], R.roller, 2, 2); pl.ink('#46444e'); pl.box(2.6, .2, .12, x, Y0 + 3.1, -z - .05); pl.box(.18, 3.2, .1, x - 1.2, Y0 + 1.6, -z - .04); pl.box(.18, 3.2, .1, x + 1.2, Y0 + 1.6, -z - .04); }
-  pl.ink('#3a3844'); for (let k = 0; k < 6; k++) pl.box(1.2, .06, .06, 0, Y0 + 1.4 + k * .16, -z - .04);
-  // west end: a big hoist door; east end: a steel door and the roof ladder
-  panel(S.b(Y.mat).ink('#ffffff'), [-hx - .03, Y0, hz * .3 + 1.5], [-hx - .03, Y0, hz * .3 - 1.5], [-hx - .03, Y0 + 3.2, hz * .3 - 1.5], [-hx - .03, Y0 + 3.2, hz * .3 + 1.5], R.roller, 2, 2);
-  pl.ink('#46444e'); pl.box(.12, .2, 3.4, -hx - .05, Y0 + 3.3, hz * .3); pl.box(.1, 3.4, .16, -hx - .05, Y0 + 1.7, hz * .3 - 1.65); pl.box(.1, 3.4, .16, -hx - .05, Y0 + 1.7, hz * .3 + 1.65);
-  pl.ink('#7a6a4a'); pl.box(.08, 2.2, 1.0, hx + .04, Y0 + 1.1, -.8); pl.ink('#3a3844'); pl.box(.1, 2.4, .12, hx + .05, Y0 + 1.2, -1.35); pl.box(.1, 2.4, .12, hx + .05, Y0 + 1.2, -.25);
-  pl.ink('#8a8e9a'); for (const zz of [1.7, 2.1]) pl.box(.06, Hw + .6, .06, hx + .12, Y0 + (Hw + .6) / 2, zz); for (let k = 0; k < 14; k++) pl.box(.05, .05, .5, hx + .12, Y0 + .3 + k * .32, 1.9);
-  signPanel(S, 'KEEP CLEAR', hx + .05, 2.5, 1.9, 1.2, .34, 'px', '#c8282c', '#f4efe0');
+  for (const x of [-2.2, 2.2]) { panel(S.b(Y.mat).ink('#ffffff'), [x + 1.0, Y0, -z - .02], [x - 1.0, Y0, -z - .02], [x - 1.0, Y0 + DH, -z - .02], [x + 1.0, Y0 + DH, -z - .02], R.roller, 2, 2); pl.ink('#46444e'); pl.box(2.3, .14, .12, x, Y0 + DH + .08, -z - .05); pl.box(.16, DH + .2, .1, x - 1.08, Y0 + DH / 2 + .05, -z - .04); pl.box(.16, DH + .2, .1, x + 1.08, Y0 + DH / 2 + .05, -z - .04); }
+  pl.ink('#3a3844'); for (let k = 0; k < 5; k++) pl.box(1.2, .05, .06, 0, Y0 + 1.0 + k * .14, -z - .04);
+  // west end: a hoist door; east end: a steel door and the roof ladder
+  panel(S.b(Y.mat).ink('#ffffff'), [-hx - .03, Y0, hz * .3 + 1.4], [-hx - .03, Y0, hz * .3 - 1.4], [-hx - .03, Y0 + DH, hz * .3 - 1.4], [-hx - .03, Y0 + DH, hz * .3 + 1.4], R.roller, 2, 2);
+  pl.ink('#46444e'); pl.box(.12, .16, 3.0, -hx - .05, Y0 + DH + .08, hz * .3); pl.box(.1, DH + .2, .14, -hx - .05, Y0 + DH / 2 + .05, hz * .3 - 1.5); pl.box(.1, DH + .2, .14, -hx - .05, Y0 + DH / 2 + .05, hz * .3 + 1.5);
+  pl.ink('#7a6a4a'); pl.box(.08, 1.7, 1.0, hx + .04, Y0 + .85, -.8); pl.ink('#3a3844'); pl.box(.1, 1.8, .12, hx + .05, Y0 + .9, -1.35); pl.box(.1, 1.8, .12, hx + .05, Y0 + .9, -.25);
+  pl.ink('#8a8e9a'); for (const zz of [1.7, 2.1]) pl.box(.06, Hw + .5, .06, hx + .12, Y0 + (Hw + .5) / 2, zz); for (let k = 0; k < 8; k++) pl.box(.05, .05, .5, hx + .12, Y0 + .3 + k * .33, 1.9);
+  signPanel(S, 'KEEP CLEAR', hx + .05, 1.7, 1.9, 1.1, .3, 'px', '#c8282c', '#f4efe0');
   S.at();
 }
 

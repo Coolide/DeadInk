@@ -51,5 +51,15 @@ await page.evaluate(() => window.DEADINK.camera(null));
 // ---- 4. the gates shut: gate 5 closed and gate 4 closed (zones 5 and 4)
 await set({ 12: 5, 7: 100 }); await goto(72.2, 0, 2400); await shot('zg1-gate5-shut.png'); await set({ 7: 4500 }); await page.waitForTimeout(2600); await shot('zg2-gate5-open.png'); console.log('after paying gate 5:', JSON.stringify(await get()));
 await calm(); await goto(99, 0, 1800);
+// ---- 5. the dead break in: glass out of the new north windows, up through the new manholes (the same spawn effects the old zones have)
+await calm(); await kill();
+for (const [name, x, z, sites] of [['zs1-yard-windows', 62, 0, [[58.7, -9.9], [62.5, -9.9], [65.7, -9.9], [58.0, 7.4]]], ['zs2-foundry-windows', 88, 0, [[83.5, -9.9], [86.7, -9.9], [90.5, -9.9], [88.0, 7.4]]]]) {
+  await goto(x, z, 1500); await page.evaluate((sites) => { for (const [sx, sz] of sites) window.DEADINK.fx.spawnFx(sx, sz, 0); }, sites); await page.waitForTimeout(350); await shot(name + '.png');
+}
+await goto(86, -2, 800);
+// ---- 6. a crowd in the foundry: 90 of the dead round the hero, frame rate and render time
+await kill(); const pts = []; for (let i = 0; i < 90; i++) pts.push([79 + (i % 18) * 1.1, -8 + Math.floor(i / 18) * 1.0, i % 9 === 0 ? 2 : i % 4 === 0 ? 1 : 0]); await addZombies(pts); await set({ 24: 99999, 9: 1 }); await goto(88, 0, 2500); await shot('zc1-crowd.png');
+const crowd90 = await page.evaluate(() => ({ fps: window.__fps, ms: window.__ms, alive: window.DEADINK.state()[11] })); console.log('crowd of 90 in the foundry:', JSON.stringify({ fps: +crowd90.fps?.toFixed?.(0), renderMs: +crowd90.ms?.toFixed?.(1), alive: crowd90.alive }));
+await kill();
 const perf = await page.evaluate(() => ({ fps: window.__fps, ms: window.__ms })); console.log('fps in the arena', perf.fps?.toFixed?.(0), 'render ms', perf.ms?.toFixed?.(1));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors'); await browser.close(); server.close(); process.exit(log.length ? 1 : 0);

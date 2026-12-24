@@ -1457,14 +1457,14 @@ fn load_props(mut s: [f32]) {
     }
 }
 // zonemap:begin (generated from web/src/zonemap.js by `node tools/zonecheck.mjs --write`: do not edit by hand)
-const ZPN: u64 = 16
+const ZPN: u64 = 17
 /// The props of zones 5 and 6 as the sim keeps them, written into colliders first..first + ZPN.
 fn load_zone_props(mut s: [f32], first: u64) {
-    let px: [f32; 16] = [49.3, 49.3, 51.4, 51.4, 56.0, 53.8, 56.4, 64.0, 62.3, 68.7, 74.4, 74.4, 85.5, 85.5, 96.0, 96.0]
-    let pz: [f32; 16] = [-6.9, 6.9, -9.0, 5.2, -1.0, 8.6, 8.8, -1.6, 8.9, 8.9, -6.9, 6.9, -4.25, 4.25, -4.0, 4.0]
-    let hx: [f32; 16] = [0.8, 0.8, 1.3, 0.95, 3.05, 0.75, 0.65, 4.4, 3.1, 3.1, 0.8, 0.8, 5.9, 5.9, 1.1, 1.1]
-    let hz: [f32; 16] = [3.3, 3.3, 1.2, 0.95, 1.22, 1.3, 0.65, 3.4, 1.3, 1.3, 3.3, 3.3, 1.75, 1.75, 0.7, 0.7]
-    let rt: [f32; 16] = [0.0, 0.0, 0.0, 0.0, 1.5708, 1.5708, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let px: [f32; 17] = [49.3, 49.3, 51.4, 51.4, 56.0, 53.8, 56.4, 64.0, 62.3, 68.7, 74.4, 74.4, 85.5, 85.5, 96.5, 98.2, 98.2]
+    let pz: [f32; 17] = [-6.9, 6.9, -9.0, 5.2, -1.0, 8.6, 8.8, -1.6, 8.9, 8.9, -6.9, 6.9, -4.25, 4.25, 0.0, -5.8, 5.8]
+    let hx: [f32; 17] = [0.8, 0.8, 1.3, 0.95, 3.05, 0.75, 0.65, 4.4, 3.1, 3.1, 0.8, 0.8, 5.9, 5.9, 1.4, 0.9, 0.9]
+    let hz: [f32; 17] = [3.3, 3.3, 1.2, 0.95, 1.22, 1.3, 0.65, 3.4, 1.3, 1.3, 3.3, 3.3, 1.75, 1.75, -1.0, -1.0, -1.0]
+    let rt: [f32; 17] = [0.0, 0.0, 0.0, 0.0, 1.5708, 1.5708, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     for i in 0..ZPN {
         let o: u64 = CB + (first + i) * CS
         s[o] = px[i]
@@ -1984,7 +1984,7 @@ test "the dead placed in every lane of zones 5 and 6 walk to a hero at the gate 
     spawn_at(mut s, 0, 85.5, 0.0)
     spawn_at(mut s, 0, 88.0, 8.0)
     spawn_at(mut s, 0, 96.0, -9.0)
-    spawn_at(mut s, 0, 96.0, 0.0)
+    spawn_at(mut s, 0, 93.5, 0.0)
     spawn_at(mut s, 0, 99.0, 9.0)
     spawn_at(mut s, 1, 100.0, 0.0)
     spawn_at(mut s, 1, 82.0, -8.5)
@@ -2067,37 +2067,37 @@ test "a brute from every lane of zones 5 and 6 reaches a hero at the gate and on
     assert w0_5[H_TELE] < 0.5
     let w1_0 = new_state()
     init(mut w1_0, 43)
-    lone(mut w1_0, 2, 54.5, -8.0, 97.0, 1.0)
+    lone(mut w1_0, 2, 54.5, -8.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_0, 0.016) }
     assert zdist(w1_0, 0) < 4.0
     assert w1_0[H_TELE] < 0.5
     let w1_1 = new_state()
     init(mut w1_1, 43)
-    lone(mut w1_1, 2, 55.0, 5.0, 97.0, 1.0)
+    lone(mut w1_1, 2, 55.0, 5.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_1, 0.016) }
     assert zdist(w1_1, 0) < 4.0
     assert w1_1[H_TELE] < 0.5
     let w1_2 = new_state()
     init(mut w1_2, 43)
-    lone(mut w1_2, 2, 70.0, 4.0, 97.0, 1.0)
+    lone(mut w1_2, 2, 70.0, 4.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_2, 0.016) }
     assert zdist(w1_2, 0) < 4.0
     assert w1_2[H_TELE] < 0.5
     let w1_3 = new_state()
     init(mut w1_3, 43)
-    lone(mut w1_3, 2, 72.0, -8.0, 97.0, 1.0)
+    lone(mut w1_3, 2, 72.0, -8.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_3, 0.016) }
     assert zdist(w1_3, 0) < 4.0
     assert w1_3[H_TELE] < 0.5
     let w1_4 = new_state()
     init(mut w1_4, 43)
-    lone(mut w1_4, 2, 80.0, 8.0, 97.0, 1.0)
+    lone(mut w1_4, 2, 80.0, 8.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_4, 0.016) }
     assert zdist(w1_4, 0) < 4.0
     assert w1_4[H_TELE] < 0.5
     let w1_5 = new_state()
     init(mut w1_5, 43)
-    lone(mut w1_5, 2, 85.5, 0.0, 97.0, 1.0)
+    lone(mut w1_5, 2, 85.5, 0.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_5, 0.016) }
     assert zdist(w1_5, 0) < 4.0
     assert w1_5[H_TELE] < 0.5
@@ -2148,43 +2148,43 @@ test "the boss from every lane of zones 5 and 6 reaches a hero at the gate and o
     assert w0_6[H_TELE] < 0.5
     let w1_0 = new_state()
     init(mut w1_0, 43)
-    lone(mut w1_0, 3, 52.0, 0.0, 97.0, 1.0)
+    lone(mut w1_0, 3, 52.0, 0.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_0, 0.016) }
     assert zdist(w1_0, 0) < 9.0
     assert w1_0[H_TELE] < 0.5
     let w1_1 = new_state()
     init(mut w1_1, 43)
-    lone(mut w1_1, 3, 58.0, -8.0, 97.0, 1.0)
+    lone(mut w1_1, 3, 58.0, -8.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_1, 0.016) }
     assert zdist(w1_1, 0) < 9.0
     assert w1_1[H_TELE] < 0.5
     let w1_2 = new_state()
     init(mut w1_2, 43)
-    lone(mut w1_2, 3, 71.0, 5.0, 97.0, 1.0)
+    lone(mut w1_2, 3, 71.0, 5.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_2, 0.016) }
     assert zdist(w1_2, 0) < 9.0
     assert w1_2[H_TELE] < 0.5
     let w1_3 = new_state()
     init(mut w1_3, 43)
-    lone(mut w1_3, 3, 64.0, 5.0, 97.0, 1.0)
+    lone(mut w1_3, 3, 64.0, 5.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_3, 0.016) }
     assert zdist(w1_3, 0) < 9.0
     assert w1_3[H_TELE] < 0.5
     let w1_4 = new_state()
     init(mut w1_4, 43)
-    lone(mut w1_4, 3, 80.0, -8.0, 97.0, 1.0)
+    lone(mut w1_4, 3, 80.0, -8.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_4, 0.016) }
     assert zdist(w1_4, 0) < 9.0
     assert w1_4[H_TELE] < 0.5
     let w1_5 = new_state()
     init(mut w1_5, 43)
-    lone(mut w1_5, 3, 85.5, 0.0, 97.0, 1.0)
+    lone(mut w1_5, 3, 85.5, 0.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_5, 0.016) }
     assert zdist(w1_5, 0) < 9.0
     assert w1_5[H_TELE] < 0.5
     let w1_6 = new_state()
     init(mut w1_6, 43)
-    lone(mut w1_6, 3, 80.0, 8.0, 97.0, 1.0)
+    lone(mut w1_6, 3, 80.0, 8.0, 99.6, 1.0)
     for i in 0..5000 { step(mut w1_6, 0.016) }
     assert zdist(w1_6, 0) < 9.0
     assert w1_6[H_TELE] < 0.5

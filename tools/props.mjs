@@ -11,8 +11,12 @@ const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(800);
 await page.keyboard.press('Enter'); await page.waitForTimeout(800);
 // [name, start x, start z, key, expected stop (axis value)]
-const cases = [['trace barrel', -15.6, -3.5, 'KeyW', 'z', null], ['barrel -15.6,-7.4', -15.6, -3.5, 'KeyW', 'z', -7.4 + .43 + .45], ['crate -14,-7', -14, -3.5, 'KeyW', 'z', -7 + .55 + .45], ['press 30,-6', 30, -2, 'KeyW', 'z', -6 + 1.1 + .45], ['barrier 14,4 (turned)', 14, 8, 'KeyW', 'z', null], ['roll 44,-1.2', 40, -1.2, 'KeyD', 'x', 44 - .9 - .45], ['lamp 27,9.6', 27, 5, 'KeyS', 'z', 9.6 - .25 - .45]];
-await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 100000; f[12] = 4; });   // plenty of health, every zone open
+const cases = [['trace barrel', -15.6, -3.5, 'KeyW', 'z', null], ['barrel -15.6,-7.4', -15.6, -3.5, 'KeyW', 'z', -7.4 + .43 + .45], ['crate -14,-7', -14, -3.5, 'KeyW', 'z', -7 + .55 + .45], ['press 30,-6', 30, -2, 'KeyW', 'z', -6 + 1.1 + .45], ['barrier 14,4 (turned)', 14, 8, 'KeyW', 'z', null], ['roll 44,-1.2', 40, -1.2, 'KeyD', 'x', 44 - .9 - .45], ['lamp 27,9.6', 27, 5, 'KeyS', 'z', 9.6 - .25 - .45],
+  // zones 5 and 6 (the hero walks into each prop from a free side and stops where its model ends)
+  ['warehouse 64,-1.6', 64, 6, 'KeyW', 'z', -1.6 + 3.4 + .45], ['container 56,-1 (turned)', 56, 6, 'KeyW', 'z', -1 + 3.05 + .45], ['tank wagon 62.3,8.9', 62.3, 4, 'KeyS', 'z', 8.9 - 1.3 - .45], ['crane base 51.4,-9', 51.4, -4, 'KeyW', 'z', -9 + 1.2 + .45],
+  ['booth 51.4,5.2', 51.4, 0, 'KeyS', 'z', 5.2 - .95 - .45], ['furnace A 85.5,-4.25', 85.5, 0, 'KeyW', 'z', -4.25 + 1.75 + .45], ['furnace B 85.5,4.25', 85.5, 0, 'KeyS', 'z', 4.25 - 1.75 - .45], ['ladle 96.5,0', 90, 0, 'KeyD', 'x', 96.5 - 1.4 - .45],
+  ['slag pot 98.2,5.8', 98.2, 1.5, 'KeyS', 'z', 5.8 - .9 - .45], ['gate wall 74.4,6.9', 70, 6.9, 'KeyD', 'x', 74.4 - .8 - .45], ['gate wall 49.3,-6.9', 46, -6.9, 'KeyD', 'x', 49.3 - .8 - .45]];
+await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 100000; f[12] = 6; });   // plenty of health, every zone open
 for (const [name, x, z, key, axis, want] of cases) {
   await page.evaluate(([x, z]) => { const f = window.DEADINK.state(); f[1] = x; f[2] = z; f[3] = 0; f[4] = 0; f[5] = 100000; }, [x, z]);
   await page.keyboard.down(key); const tr = []; for (let i = 0; i < 8; i++) { await page.waitForTimeout(200); if (name === 'trace barrel') tr.push(await page.evaluate(() => { const f = window.DEADINK.state(); return f[1].toFixed(2) + ',' + f[2].toFixed(2); })); } await page.keyboard.up(key); if (tr.length) console.log(tr.join('  '));

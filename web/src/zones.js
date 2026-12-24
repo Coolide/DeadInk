@@ -92,27 +92,27 @@ function blastT() { return tex(64, 96, (g) => { rect(g, 0, 0, 64, 96, '#4c4a58')
 function gate(S, o, k, out) {
   const gx = GATE_X[k - 1], yard = k === 4, tone = yard ? '#6c6c84' : '#6a5654', wm = wallMat(String(k), tone), pl = S.b(bmat(null));
   S.at(gx, 0, 0, 0);
-  for (const s of [-1, 1]) { cbox(S.b(wm).ink('#ffffff'), 1.6, 4.8, 6.6, 0, 2.4, s * 6.9, { c: .06, all: WALL_FACE, reg: { py: WALL_TOP }, nu: 1, nv: 2, edge: WALL_TOP, edgeInk: '#4a4658' }); cbox(pl.ink('#3a3844'), 1.9, .22, 6.9, 0, 4.9, s * 6.9, { c: .04 }); }
-  cbox(S.b(wm).ink('#d8d4e0'), 1.8, 1.2, 8.2, 0, 4.4, 0, { c: .06, all: WALL_FACE, reg: { py: WALL_TOP }, nu: 1, nv: 1, edge: WALL_TOP, edgeInk: '#4a4658' });
-  pl.ink('#46404c'); for (const s of [-1, 1]) cbox(pl, .5, 3.9, .4, 0, 1.95, s * 3.7, { c: .04 });
+  for (const s of [-1, 1]) { cbox(S.b(wm).ink('#ffffff'), 1.6, 3.4, 6.6, 0, 1.7, s * 6.9, { c: .06, all: WALL_FACE, reg: { py: WALL_TOP }, nu: 1, nv: 2, edge: WALL_TOP, edgeInk: '#4a4658' }); cbox(pl.ink('#3a3844'), 1.9, .22, 6.9, 0, 3.5, s * 6.9, { c: .04 }); }
+  cbox(S.b(wm).ink('#d8d4e0'), 1.8, 1.0, 8.2, 0, 3.5, 0, { c: .06, all: WALL_FACE, reg: { py: WALL_TOP }, nu: 1, nv: 1, edge: WALL_TOP, edgeInk: '#4a4658' });
+  pl.ink('#46404c'); for (const s of [-1, 1]) cbox(pl, .5, 3.0, .4, 0, 1.5, s * 3.7, { c: .04 });
   for (const s of [-1, 1]) { pl.ink('#d8a020'); pl.box(.3, .12, .3, s * 0 - .0, .06 + 0, s * 3.7 + 0); }
   // signs on both faces of the lintel, lamps and cameras
-  signPanel(S, 'GATE ' + k, -.92, 4.45, 0, 3.4, 1.0, 'nx', '#1c1a24', '#ffd23a', yard ? 'FREIGHT YARD' : 'THE FOUNDRY'); signPanel(S, 'GATE ' + k, .92, 4.45, 0, 3.4, 1.0, 'px', '#1c1a24', '#ffd23a', yard ? 'FREIGHT YARD' : 'THE FOUNDRY');
-  const lg = S.b(bmat(null, { glow: 1.6 })); lg.ink('#fff0c0'); for (const s of [-1, 1]) for (const x of [-1.0, 1.0]) cbox(lg, .3, .1, .3, x, 3.7, s * 3.4, { c: .02 });
-  for (const s of [-1, 1]) { pl.ink('#2a2830'); cbox(pl, .3, .26, .3, -.9, 5.1, s * 3.0, { c: .03 }); pl.box(.06, .4, .06, -.9, 4.95, s * 3.0); }
+  signPanel(S, 'GATE ' + k, -.92, 3.5, 0, 3.4, .8, 'nx', '#1c1a24', '#ffd23a', yard ? 'FREIGHT YARD' : 'THE FOUNDRY'); signPanel(S, 'GATE ' + k, .92, 3.5, 0, 3.4, .8, 'px', '#1c1a24', '#ffd23a', yard ? 'FREIGHT YARD' : 'THE FOUNDRY');
+  const lg = S.b(bmat(null, { glow: 1.6 })); lg.ink('#fff0c0'); for (const s of [-1, 1]) for (const x of [-1.0, 1.0]) cbox(lg, .3, .1, .3, x, 2.85, s * 3.4, { c: .02 });
+  for (const s of [-1, 1]) { pl.ink('#2a2830'); cbox(pl, .3, .26, .3, -.9, 4.15, s * 3.0, { c: .03 }); pl.box(.06, .3, .06, -.9, 4.0, s * 3.0); }
   // the moving parts
   const g = new THREE.Group(); g.position.set(gx, 0, 0); o.city.add(g);
   let door;
   if (yard) {
-    const m = mat({ map: shutterT(), glow: .22 }); door = new THREE.Mesh(new Build().ink('#ffffff').quad([-.3, 0, -3.65], [-.3, 0, 3.65], [-.3, 3.9, 3.65], [-.3, 3.9, -3.65], 4, 3).geo(), m); g.add(door);
-    const dr = new Build().ink('#46404c'); dr.box(.5, .5, 7.5, 0, 3.95, 0).mesh(mat({ env: .3 }), g);
+    const m = mat({ map: shutterT(), glow: .22 }); door = new THREE.Mesh(new Build().ink('#ffffff').quad([-.3, 0, -3.65], [-.3, 0, 3.65], [-.3, 3.1, 3.65], [-.3, 3.1, -3.65], 4, 3).geo(), m); g.add(door);
+    const dr = new Build().ink('#46404c'); dr.box(.5, .4, 7.5, 0, 3.2, 0).mesh(mat({ env: .3 }), g);
   } else {
     const m = mat({ map: blastT(), glow: .18, env: .15 }), leafs = [];
-    for (const s of [-1, 1]) { const lf = new THREE.Group(); const body = new Build().ink('#ffffff'); cbox(body, .7, 4.0, 3.7, 0, 2.0, s * 1.85, { c: .05, all: [0, 0, 1, 1], edge: [0, 0, 1, 1], edgeInk: '#2a262e' }); lf.add(body.mesh(m, lf)); g.add(lf); leafs.push([lf, s]); }
+    for (const s of [-1, 1]) { const lf = new THREE.Group(); const body = new Build().ink('#ffffff'); cbox(body, .7, 3.1, 3.7, 0, 1.55, s * 1.85, { c: .05, all: [0, 0, 1, 1], edge: [0, 0, 1, 1], edgeInk: '#2a262e' }); lf.add(body.mesh(m, lf)); g.add(lf); leafs.push([lf, s]); }
     door = leafs;
   }
   const bm = [mat({ tint: '#ff3a2a', glow: 1.7 }), mat({ tint: '#ff3a2a', glow: 1.7 })], bs = new Build().ink('#ffffff').ball(.2, .2, .2, 8, 5);
-  const beacons = [-1, 1].map((s, i) => { const m = bs.mesh(bm[i], g); m.position.set(-.9, 5.5, s * 3.0); return m; });
+  const beacons = [-1, 1].map((s, i) => { const m = bs.mesh(bm[i], g); m.position.set(-.9, 4.35, s * 3.0); return m; });
   S.at();
   const G = { k, x: gx, open: 0, door, yard, beacons, bm };
   out.gates.push(G); return G;
@@ -129,7 +129,7 @@ export function buildZones(stage, o) {
   for (const [x, c] of NORTH_LAMPS) { lamp(x, 5.6, -10.4, c, 12, 1.1); out.glows.push([x, 5.4, -10.3, 1.9, c === SOD ? [1, .62, .26] : [.8, .9, 1]]); }
   for (const x of FLOODS) { lamp(x, 7.0, 10.0, COOL, 15, 1.2); out.glows.push([x, 7.2, 10.7, 2.3, [.8, .9, 1]]); }
   for (const x of DOORS) { lamp(64 + x, 3.5, 3.7, SOD, 7, .9); out.glows.push([64 + x, 4.0, 3.85, 1.2, [1, .8, .45]]); }
-  lamp(50.6, 4.6, 0, RED, 8, .8); lamp(73.2, 4.6, 0, RED, 8, .8); lamp(51.4, 2.7, 5.2, [2, 1.4, .8], 6, .8);
+  lamp(50.6, 3.6, 0, RED, 8, .8); lamp(73.2, 3.6, 0, RED, 8, .8); lamp(51.4, 2.7, 5.2, [2, 1.4, .8], 6, .8);
   F.lights(lamp, RED);
 
   // ---- the ground
@@ -153,7 +153,7 @@ export function buildZones(stage, o) {
   const S = new Stat(city, LAMPS);
   for (const p of ZONE5) {
     if (p.type === 'warehouse') A.warehouse(S, p); else if (p.type === 'booth') A.booth(S, p); else if (p.type === 'forklift') A.forklift(S, p); else if (p.type === 'pallets') A.pallets(S, p);
-    else if (p.type === 'cranebase') A.crane(S, p); else if (p.type === 'wagon') (p.kind === 'tank' ? A.tankWagon : A.flatWagon)(S, p); else if (p.type === 'container') { A.container(S, p.x, 0, p.z, p.rot, 0); A.container(S, p.x + .2, 2.6, p.z - .15, p.rot + .03, 1); }
+    else if (p.type === 'cranebase') A.crane(S, p); else if (p.type === 'wagon') (p.kind === 'tank' ? A.tankWagon : A.flatWagon)(S, p); else if (p.type === 'container') A.container(S, p.x, 0, p.z, p.rot, 0);
   }
   gate(S, { city }, 4, out); gate(S, { city }, 5, out);
   for (const [x] of NORTH_LAMPS) wallLamp(S, x, 5.5, -10.95, 1); for (const x of FLOODS) floodPole(S, x, 11.0);
@@ -167,7 +167,7 @@ export function buildZones(stage, o) {
     const zones = f[H.ZONES];
     for (const G of out.gates) {
       const target = zones > G.k - 1 ? 1 : 0; G.open += (target - G.open) * Math.min(1, dt * (G.yard ? 2.2 : 1.6)); const e = G.open;
-      if (G.yard) { G.door.position.y = e * 4.0; G.door.visible = e < .985; } else for (const [lf, s] of G.door) { lf.position.z = s * e * 3.75; lf.visible = e < .985 || true; }
+      if (G.yard) { G.door.position.y = e * 3.3; G.door.visible = e < .985; } else for (const [lf, s] of G.door) { lf.position.z = s * e * 3.75; lf.visible = e < .985 || true; }
       const flash = Math.floor(t * 2.6) % 2, closed = e < .5;
       for (const m of G.bm) { m.uniforms.uGlow.value = closed ? (flash ? 1.8 : .15) : 1.4; m.uniforms.uTint.value.set(...(closed ? [1, .22, .15] : [.2, 1, .35])); }
     }
@@ -175,7 +175,7 @@ export function buildZones(stage, o) {
   };
   out.sprites = (S2, t, f) => {
     for (const [x, y, z, size, c] of out.glows) { S2.put(1, x, y, z, size, c[0], c[1], c[2], .5, { add: 1 }); S2.put(1, x, y, z, size * .3, 1, .95, .8, .8, { add: 1 }); }
-    for (const G of out.gates) for (const s of [-1, 1]) { const closed = G.open < .5, fl = Math.floor(t * 2.6) % 2; S2.put(1, G.x - .9, 5.5, s * 3.0, closed ? (fl ? 1.6 : .4) : 1.1, closed ? 1 : .3, closed ? .2 : 1, closed ? .15 : .4, closed ? (fl ? .7 : .15) : .5, { add: 1 }); }
+    for (const G of out.gates) for (const s of [-1, 1]) { const closed = G.open < .5, fl = Math.floor(t * 2.6) % 2; S2.put(1, G.x - .9, 4.35, s * 3.0, closed ? (fl ? 1.6 : .4) : 1.1, closed ? 1 : .3, closed ? .2 : 1, closed ? .15 : .4, closed ? (fl ? .7 : .15) : .5, { add: 1 }); }
     S2.put(1, 51.4, 15.2, -9.0, .8 + .5 * (Math.sin(t * 3) > 0 ? 1 : 0), 1, .15, .1, .9, { add: 1 });                    // the crane's aircraft light
     S2.put(1, 52.1, 2.78, 5.9, 1.0, 1, .2, .15, .5 + .4 * Math.sin(t * 6), { add: 1 });                                  // the beacon on the booth
     F.sprites(S2, t, f);
