@@ -1,0 +1,102 @@
+// Temporal flicker detector: pixels that switch on and off between frames. For every zone the hero is parked and the sim and the clock are frozen (the page's requestAnimationFrame hands the game
+// the same timestamp, so dt = 0), then consecutive frames of the 800 x 450 canvas are captured while only the camera moves, very slowly (0.1 pixel per frame, so honest motion changes a pixel at most once).
+//  still  : the camera does not move at all. Any pixel that changes is a time-varying artefact (random, clock driven, pooled meshes).
+//  pan    : the camera glides over a few pixels. A pixel that jumps by more than T grey levels and jumps back within one frame (a spike A, B, A) is flicker: z-fighting, a surface that vanishes
+//           between two snap positions, a sprite popping. A one-way step (an edge or a texel boundary passing) is not counted.
+// It prints the toggling pixels per zone, the hot spots (16 x 16 tiles) with the world point under them and what the ray through the pixel hits (z-fighting shows as two hits a few cm apart),
+// and writes shots/fl-<zone>-heat.png (the frame dimmed, spikes in magenta, 2x).
+// Usage: node tools/flicker.mjs [--zone 1..6] [--frames N] [--speed px] [--json] [--quick] [--crowd]    ?flicker in the URL does the same on screen (see game.js).
+import { boot } from './render-lib.mjs';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] ?? true); };
+const only = +arg('zone', 0), NF = +arg('frames', 40), SPEED = +arg('speed', .1), QUICK = process.argv.includes('--quick'), CROWD = process.argv.includes('--crowd'), JSON_OUT = process.argv.includes('--json');
+const T = +arg('T', 22);   // grey levels (of 255) a pixel must jump to count; the 15-bit dither alone moves a pixel by about 8
+// the timestamp the game sees is frozen on demand (window.__fts)
+const INIT = () => { const raf = window.requestAnimationFrame.bind(window); window.__fts = null; window.__lastTs = 0; window.requestAnimationFrame = (cb) => raf((ts) => { window.__lastTs = ts; cb(window.__fts == null ? ts : window.__fts); }); };
+const B = await boot({ init: INIT }); const { page, set, kill, calm, goto, log } = B;
+await page.evaluate(() => {
+  const cv = document.getElementById('c'), c2 = document.createElement('canvas'), x2 = c2.getContext('2d', { willReadFrequently: true }), raf = window.requestAnimationFrame.bind(window), fl = window.__fl = { frames: [], rgb: null, W: 0, H: 0 };
+  const grab = () => { const W = cv.width, H = cv.height; if (c2.width !== W || c2.height !== H) { c2.width = W; c2.height = H; } x2.drawImage(cv, 0, 0); const d = x2.getImageData(0, 0, W, H).data, L = new Uint8Array(W * H); for (let i = 0, j = 0; i < L.length; i++, j += 4) L[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; fl.W = W; fl.H = H; fl.rgb = d; return L; };
+  fl.freeze = (on) => { window.__fts = on ? window.__lastTs : null; };
+  // capture n frames; the camera (if given) starts at cam and moves by (dx, dz) metres per frame
+  fl.run = (n, cam, dx, dz) => new Promise((res) => {
+    fl.frames = []; let i = 0; const D = window.DEADINK, put = (k) => { if (cam) D.camera({ pos: [cam.pos[0] + dx * k, cam.pos[1], cam.pos[2] + dz * k], look: [cam.look[0] + dx * k, cam.look[1], cam.look[2] + dz * k], fov: cam.fov }); };
+    put(0); const cb = () => { fl.frames.push(grab()); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
+  });
+  fl.analyse = (T, tile = 16) => {
+    const F = fl.frames, n = F.length, W = fl.W, H = fl.H, N = W * H, spikes = new Uint16Array(N), diffs = new Uint16Array(N);
+    for (let t = 1; t < n; t++) { const a = F[t - 1], b = F[t]; for (let i = 0; i < N; i++) if (a[i] !== b[i]) diffs[i]++; }
+    for (let t = 1; t < n - 1; t++) { const a = F[t - 1], b = F[t], c = F[t + 1]; for (let i = 0; i < N; i++) { const d1 = Math.abs(b[i] - a[i]), d2 = Math.abs(c[i] - b[i]); if (d1 > T && d2 > T && Math.abs(c[i] - a[i]) <= T / 2) spikes[i]++; } }
+    let toggling = 0, events = 0, changing = 0; for (let i = 0; i < N; i++) { if (spikes[i]) { toggling++; events += spikes[i]; } if (diffs[i]) changing++; }
+    const tw = Math.ceil(W / tile), th = Math.ceil(H / tile), tiles = new Uint32Array(tw * th), hot = new Int32Array(tw * th).fill(-1);
+    for (let i = 0; i < N; i++) if (spikes[i]) { const x = i % W, y = (i / W) | 0, k = ((y / tile) | 0) * tw + ((x / tile) | 0); tiles[k] += spikes[i]; if (hot[k] < 0 || spikes[i] > spikes[hot[k]]) hot[k] = i; }
+    const top = []; for (let k = 0; k < tiles.length; k++) if (tiles[k]) top.push({ tx: k % tw, ty: (k / tw) | 0, events: tiles[k], px: hot[k] % W, py: (hot[k] / W) | 0 });
+    top.sort((p, q) => q.events - p.events);
+    // heat map: the last frame dimmed, spikes magenta (2x, nearest)
+    const hm = document.createElement('canvas'); hm.width = W * 2; hm.height = H * 2; const hx = hm.getContext('2d'), src = new ImageData(new Uint8ClampedArray(fl.rgb), W, H); const base = document.createElement('canvas'); base.width = W; base.height = H; const bx = base.getContext('2d'); bx.putImageData(src, 0, 0);
+    hx.imageSmoothingEnabled = false; hx.drawImage(base, 0, 0, W * 2, H * 2); hx.fillStyle = 'rgba(0,0,0,.55)'; hx.fillRect(0, 0, W * 2, H * 2);
+    for (let i = 0; i < N; i++) if (spikes[i]) { const a = Math.min(1, .45 + spikes[i] * .2); hx.fillStyle = `rgba(255,0,200,${a})`; hx.fillRect((i % W) * 2, ((i / W) | 0) * 2, 2, 2); }
+    fl.spikes = spikes; return { W, H, frames: n, toggling, events, changing, top: top.slice(0, 12), heat: hm.toDataURL('image/png') };
+  };
+  // what the ray through a pixel hits, nearest first (visible meshes only): two hits a few centimetres apart are a z-fight
+  fl.rayAt = async (px, py, max = 4) => {
+    const T3 = await import('three'), D = window.DEADINK, cam = D.stage.cam, rc = new T3.Raycaster(), W = fl.W, H = fl.H; cam.updateMatrixWorld(true);
+    rc.setFromCamera(new T3.Vector2((px + .5) / W * 2 - 1, -((py + .5) / H * 2 - 1)), cam); const seen = [];
+    const vis = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+    const hits = rc.intersectObjects(D.scene.children, true).filter((h) => h.object.isMesh && h.object.geometry && vis(h.object)), out = [];
+    for (const h of hits) { const o = h.object, m = o.material, g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox.clone().applyMatrix4(o.matrixWorld);
+      out.push({ id: o.id, d: +h.distance.toFixed(3), at: h.point.toArray().map((v) => +v.toFixed(2)), mat: (m.type || '') + (m.transparent ? ' transparent' : '') + (m.depthWrite === false ? ' nodepthwrite' : '') + (m.polygonOffset ? ' offset' : ''), ro: o.renderOrder, inst: !!o.isInstancedMesh, batched: !!o.userData.batched, box: [bb.min, bb.max].map((v) => v.toArray().map((q) => +q.toFixed(1))).join(' to '), tris: ((g.index ? g.index.count : g.attributes.position.count) / 3) | 0 }); if (out.length >= max) break; }
+    return out;
+  };
+  // attribute a sample of the toggling pixels to the mesh the ray hits first (and whether it is at ground level)
+  fl.why = async (count = 300) => {
+    const idx = []; for (let i = 0; i < fl.spikes.length; i++) if (fl.spikes[i]) idx.push(i); const pick = []; const stepi = Math.max(1, Math.floor(idx.length / count)); for (let k = 0; k < idx.length; k += stepi) pick.push(idx[k]);
+    const groups = new Map(); for (const i of pick) { const h = await fl.rayAt(i % fl.W, (i / fl.W) | 0, 2); if (!h.length) { groups.set('none', (groups.get('none') || { n: 0 })); groups.get('none').n++; continue; }
+      const a = h[0], y = a.at[1], lvl = y < .005 ? 'y0' : y < .08 ? 'decal' : y < 3 ? 'low' : 'high', key = `#${a.id} ${lvl}`; let g = groups.get(key); if (!g) groups.set(key, g = { n: 0, id: a.id, lvl, mat: a.mat, tris: a.tris, box: a.box, batched: a.batched, inst: a.inst, second: h[1] ? `#${h[1].id} d+${(h[1].d - a.d).toFixed(3)} y=${h[1].at[1]}` : '' }); g.n++; }
+    return { sampled: pick.length, of: idx.length, groups: [...groups.values()].sort((p, q) => q.n - p.n).slice(0, 10) };
+  };
+  fl.groundAt = (px, py) => { const D = window.DEADINK, cam = D.stage.cam; const e = cam.matrixWorld.elements, p = cam.projectionMatrixInverse.elements; const nx = (px + .5) / fl.W * 2 - 1, ny = -((py + .5) / fl.H * 2 - 1); const v = [nx, ny, 1, 1]; const w = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) w[r] = p[r] * v[0] + p[r + 4] * v[1] + p[r + 8] * v[2] + p[r + 12] * v[3]; const dir = [w[0] / w[3], w[1] / w[3], w[2] / w[3]]; const wd = [e[0] * dir[0] + e[4] * dir[1] + e[8] * dir[2], e[1] * dir[0] + e[5] * dir[1] + e[9] * dir[2], e[2] * dir[0] + e[6] * dir[1] + e[10] * dir[2]]; const o = [e[12], e[13], e[14]]; const t = -o[1] / wd[1]; return [o[0] + wd[0] * t, o[2] + wd[2] * t].map((v) => +v.toFixed(1)); };
+});
+// ablations (--ablate snap,dither,ghost,blood,mip,linear,fog): switch one mechanism off and see how many pixels still toggle; this is how the causes were told apart
+const ABL = String(arg('ablate', process.argv.includes('--nosnap') ? 'snap' : '')).split(',').filter(Boolean);
+if (ABL.length) await page.evaluate((ABL) => {
+  const D = window.DEADINK, S = D.scene, st = D.stage; const mats = new Set(), texs = new Set();
+  S.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) { mats.add(m); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u.value && u.value.isTexture) texs.add(u.value); } });
+  if (ABL.includes('snap')) { for (const m of mats) if (m.uniforms && m.uniforms.uSnap) { m.uniforms.uSnap.value.set(1e5, 1e5); break; } }
+  if (ABL.includes('dither')) st.post.uniforms.uQ.value = 0;
+  if (ABL.includes('ghost')) st.look.ghost = 0;
+  if (ABL.includes('mip')) for (const t of texs) { if (t.minFilter === 1008) { t.minFilter = 1003; t.needsUpdate = true; } }   // NearestMipmapNearest -> Nearest
+  if (ABL.includes('linear')) for (const t of texs) if (t.magFilter === 1003) { t.magFilter = 1006; t.needsUpdate = true; }
+  if (ABL.includes('blood')) for (const o of D.bloodMeshes || []) o.visible = false;
+}, ABL);
+await calm(6); await kill();
+const ZONES = [[1, 'plaza', -8], [2, 'main', 8], [3, 'press', 28], [4, 'dock', 42], [5, 'yard', 62], [6, 'foundry', 88]].filter(([k]) => !only || k === only).filter(([k]) => !QUICK || [1, 2, 5].includes(k));
+const results = [];
+for (const [k, name, x] of ZONES) {
+  await page.evaluate(() => window.DEADINK.camera(null)); await B.page.evaluate(() => window.__fl.freeze(false)); await calm(6); await kill();
+  if (CROWD) await page.evaluate((x) => { const f = window.DEADINK.state(); for (let i = 0; i < 40; i++) f.set([1, i % 7 === 0 ? 2 : i % 5 === 0 ? 1 : 0, x - 4 - (i % 10) * .9, -2 + Math.floor(i / 10) * 1.3, 0, 0, [10, 10, 40, 400][i % 7 === 0 ? 2 : 0], 0, i, 1.5, .4, 0, 40, 0, 0, 1, 0, 0, 0, 0], 128 + i * 20); f[11] = 40; f[24] = 99999; f[9] = 1; }, x);
+  await goto(x, 0, 2400);
+  // the camera the player has now, as a fixed camera for the pan
+  const cam = await page.evaluate(() => { const c = window.DEADINK.stage.cam, p = c.position, d = c.getWorldDirection(new (c.position.constructor)()); return { pos: [p.x, p.y, p.z], look: [p.x + d.x * (p.y / -d.y), 0, p.z + d.z * (p.y / -d.y)], fov: c.fov }; });
+  await page.evaluate(() => window.__fl.freeze(true)); await page.waitForTimeout(100);
+  // metres per frame that make SPEED pixels on the ground at the screen centre (about 0.043 m per pixel at 800 x 450)
+  const mpp = await page.evaluate(() => { const a = window.__fl.groundAt(400, 225), b = window.__fl.groundAt(401, 225); return Math.hypot(a[0] - b[0], a[1] - b[1]) || .043; }), step = mpp * SPEED;
+  await page.evaluate(([n, cam]) => window.__fl.run(n, cam, 0, 0), [12, cam]); const still = await page.evaluate((T) => window.__fl.analyse(T), T);
+  await page.evaluate(([n, cam, dx, dz]) => window.__fl.run(n, cam, dx, dz), [NF, cam, step * .8, step * .6]); const pan = await page.evaluate((T) => window.__fl.analyse(T), T);
+  const hot = []; for (const t of pan.top.slice(0, 6)) { const hits = await page.evaluate(([x, y]) => window.__fl.rayAt(x, y, 3), [t.px, t.py]); const ground = await page.evaluate(([x, y]) => window.__fl.groundAt(x, y), [t.px, t.py]); hot.push({ ...t, ground, hits }); }
+  if (process.argv.includes('--why')) { const w = await page.evaluate(() => window.__fl.why(300)); console.log(`   why: ${w.sampled} of ${w.of} toggling pixels attributed:`); for (const g of w.groups) console.log(`     ${String(g.n).padStart(4)}  #${g.id} ${g.lvl}  ${g.mat}${g.batched ? ' batched' : ''}${g.inst ? ' instanced' : ''} ${g.tris} tris  ${g.box}  next: ${g.second}`); }
+  writeFileSync(join(B.root, 'shots', `fl-${k}-${name}-heat.png`), Buffer.from(pan.heat.split(',')[1], 'base64'));
+  await page.screenshot({ path: join(B.root, 'shots', `fl-${k}-${name}.png`) });
+  const r = { zone: k, name, size: pan.W + 'x' + pan.H, stillChanging: still.changing, panToggling: pan.toggling, panEvents: pan.events, panChangingPx: pan.changing, ppm: Math.round(pan.toggling / (pan.W * pan.H) * 1e6), hot }; results.push(r);
+  console.log(`zone ${k} ${name.padEnd(8)} still: ${still.changing} px change  |  pan ${NF} frames at ${SPEED} px/frame: ${pan.toggling} px toggle (${r.ppm} per million), ${pan.events} spikes`);
+  if (!JSON_OUT) for (const h of hot.slice(0, 4)) console.log(`   tile ${h.tx},${h.ty} ${h.events} spikes at px ${h.px},${h.py} ground ${h.ground.join(',')}: ` + h.hits.map((q) => `[#${q.id} d=${q.d} y=${q.at[1]} ${q.mat}${q.batched ? ' batched' : ''}${q.inst ? ' instanced' : ''} ${q.tris} tris, ${q.box}]`).join(' '));
+}
+await page.evaluate(() => { window.__fl.freeze(false); window.DEADINK.camera(null); });
+const total = results.reduce((s, r) => s + r.panToggling, 0), stills = results.reduce((s, r) => s + r.stillChanging, 0);
+if (JSON_OUT) console.log(JSON.stringify(results));
+console.log(`TOTAL toggling pixels over ${results.length} zones: ${total}; pixels changing with no motion at all: ${stills}`);
+const LIM = +arg('limit', 60);   // pixels per zone (of 360 000, 0.017 percent): a single stray thin edge may toggle, a decal fighting the ground toggles hundreds
+let fail = 0; for (const r of results) { const ok = r.panToggling <= LIM && r.stillChanging === 0; console.log((ok ? 'PASS' : 'FAIL') + ` zone ${r.zone}: ${r.panToggling} toggling (limit ${LIM}), ${r.stillChanging} changing while still`); if (!ok) fail++; }
+console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors'); if (log.length) fail++;
+await B.done(fail ? 1 : 0);
