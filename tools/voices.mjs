@@ -24,9 +24,9 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LINES = join(root, 'tools/voices.lines.json'), MANIFEST = join(root, 'tools/voices.manifest.json'), OUT = join(root, 'web/voice'), RAW = join(root, 'shots/voice-raw'), BLOOD = join(root, 'blood/voice.blood');
 const MAX_CLIPS = 194, BASE_ATTEMPTS = 84, ROUND_CAP = 110, CREDITS_EACH = 2, MAX_BYTES = 3000000, PEAK_DB = -6, TARGET_LUFS = -22, MP3_KBPS = 48, MP3_HZ = 24000;
-// How a clip is encoded: the 84 clips of round 5 are 48 kbps at 24 kHz; the new hero lines are 40 kbps at 24 kHz; the radio clips are 24 kbps at 16 kHz (the radio chain in the browser band-limits them to 300 to 3400 Hz anyway) and keep their pauses up to 0.7 s.
+// How a clip is encoded: the 84 clips of round 5 are 48 kbps at 24 kHz; the new hero lines are 40 kbps at 24 kHz; the radio clips are 16 kbps at 16 kHz (the radio chain in the browser band-limits them to 300 to 3400 Hz anyway; speech recognition hears the same words at 16 as at 24 kbps) and keep their pauses up to 0.7 s.
 // The sizes are what lets web/voice stay under MAX_BYTES with the radio script in it.
-const ENC = { old: { kbps: 48, hz: 24000, pause: 0.15, keep: 0.14 }, hero: { kbps: 40, hz: 24000, pause: 0.15, keep: 0.14 }, radio: { kbps: 24, hz: 16000, pause: 0.9, keep: 0.7 } };
+const ENC = { old: { kbps: 48, hz: 24000, pause: 0.15, keep: 0.14 }, hero: { kbps: 40, hz: 24000, pause: 0.15, keep: 0.14 }, radio: { kbps: 16, hz: 16000, pause: 0.9, keep: 0.7 } };
 const args = process.argv.slice(2), flag = (n) => args.includes('--' + n), opt = (n, d = '') => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
 const DRY = flag('dry'), FORCE = flag('force'), REPROCESS = flag('reprocess'), INDEX_ONLY = flag('index'), ALIGN = flag('align');
 const only = opt('only'), skip = opt('skip').split(',').filter(Boolean), limit = +opt('limit', '1e9'), conc = Math.max(1, Math.min(4, +opt('concurrency', '2')));
@@ -264,6 +264,6 @@ if (existsSync(BLOOD)) {
 }
 save();
 let total = 0, files = 0; const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else { total += statSync(p).size; files++; } } }; walk(OUT);
-console.log(`done: ${made} generated, ${failed} failed, ${reprocess.length} processed from raw. web/voice: ${files} files, ${(total / 1048576).toFixed(2)} MB (limit ${(MAX_BYTES / 1048576).toFixed(2)} MB). Ledger: ${ledger.attempts} of ${ledger.maxClips} attempts, about ${ledger.attempts * CREDITS_EACH} credits.`);
+console.log(`done: ${made} generated, ${failed} failed, ${reprocess.length} processed from raw. web/voice: ${files} files, ${(total / 1e6).toFixed(2)} MB (limit ${(MAX_BYTES / 1e6).toFixed(2)} MB). Ledger: ${ledger.attempts} of ${ledger.maxClips} attempts, about ${ledger.attempts * CREDITS_EACH} credits.`);
 if (total > MAX_BYTES) { console.error('web/voice is over the size limit'); process.exit(1); }
 if (failed) process.exit(1);

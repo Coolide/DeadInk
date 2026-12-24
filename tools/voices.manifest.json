@@ -2,8 +2,8 @@
   "note": "Ledger of the generated voice clips. tools/voices.mjs keeps it: a row that is generated is never generated again unless --force. attempts counts every paid call, failed ones too.",
   "model": "inworld_text_to_speech",
   "creditsPerClip": 2,
-  "maxClips": 84,
-  "attempts": 84,
+  "maxClips": 194,
+  "attempts": 98,
   "rows": [
     {
       "character": "rusty",
@@ -203,6 +203,105 @@
       "lufs": -26.1
     },
     {
+      "character": "rusty",
+      "category": "start",
+      "index": 0,
+      "text": "Something's rattling in that police car's trunk. Please be a sandwich.",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/start-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "h_scrap",
+      "index": 0,
+      "text": "Scrap metal! Somebody with a workbench would love this. Not me. Somebody.",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/h_scrap-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "h_part",
+      "index": 0,
+      "text": "That's a piece of a generator! Where's the rest? Please be somewhere safe.",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/h_part-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "h_radio",
+      "index": 0,
+      "text": "A radio part! If I fix it, who talks back?",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/h_radio-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "h_board",
+      "index": 0,
+      "text": "Boards and nails! Those windows would look so much better shut.",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/h_board-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "h_trunk",
+      "index": 0,
+      "text": "A pistol! Okay. Point it away from me. Away from me!",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/h_trunk-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "radio_on",
+      "index": 0,
+      "text": "Wait. That's a real person! Hello? Can you hear me? Hello?",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/radio_on-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "radio_a",
+      "index": 0,
+      "text": "Okay. Okay. Everybody stay calm. Me. I mean me.",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/radio_a-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "radio_b",
+      "index": 0,
+      "text": "That's a lot of bad news for one shift.",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/radio_b-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "radio_ai",
+      "index": 0,
+      "text": "A computer did this? My phone can't even autocorrect properly!",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/radio_ai-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "rusty",
+      "category": "radio_cure",
+      "index": 0,
+      "text": "A cure! In our building? Does anyone know where the archive is?",
+      "voice": "Nate (en)",
+      "file": "web/voice/rusty/radio_cure-0.mp3",
+      "status": "planned"
+    },
+    {
       "character": "hank",
       "category": "wave",
       "index": 0,
@@ -397,6 +496,105 @@
       "durationS": 2.35,
       "peakDb": -6.1,
       "lufs": -25.4
+    },
+    {
+      "character": "hank",
+      "category": "start",
+      "index": 0,
+      "text": "Dented trunk on a cop car. Taxpayers paid for whatever's in there.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/start-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "h_scrap",
+      "index": 0,
+      "text": "Scrap steel. A decent workbench turns that into something useful.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/h_scrap-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "h_part",
+      "index": 0,
+      "text": "Generator part. Union rules say there's three more somewhere.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/h_part-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "h_radio",
+      "index": 0,
+      "text": "Radio part. Bet whoever's on the other end is management.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/h_radio-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "h_board",
+      "index": 0,
+      "text": "Planks. Nail them across a window, they'll think twice. Maybe once.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/h_board-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "h_trunk",
+      "index": 0,
+      "text": "Pistol. Standard issue. Finally, somebody invests in my safety.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/h_trunk-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "radio_on",
+      "index": 0,
+      "text": "Mast's working. First thing on this site that does.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/radio_on-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "radio_a",
+      "index": 0,
+      "text": "Nobody tells the workers anything until it's too late.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/radio_a-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "radio_b",
+      "index": 0,
+      "text": "Copy that. Adding it to the list of things not in my contract.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/radio_b-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "radio_ai",
+      "index": 0,
+      "text": "A machine runs everything? Sounds like management with extra steps.",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/radio_ai-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "hank",
+      "category": "radio_cure",
+      "index": 0,
+      "text": "A cure. In my building. And nobody told the foreman?",
+      "voice": "Hank (en)",
+      "file": "web/voice/hank/radio_cure-0.mp3",
+      "status": "planned"
     },
     {
       "character": "pixie",
@@ -598,6 +796,105 @@
       "lufs": -22.2
     },
     {
+      "character": "pixie",
+      "category": "start",
+      "index": 0,
+      "text": "Ooh, a dented trunk! Something's in there. I smell secrets! Hee hee!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/start-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "h_scrap",
+      "index": 0,
+      "text": "Shiny junk! Somebody could build something with this. Not me. Okay, me!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/h_scrap-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "h_part",
+      "index": 0,
+      "text": "A machine bit! Where are the other bits? Collect them all! Hee hee!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/h_part-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "h_radio",
+      "index": 0,
+      "text": "A talky thing! If I fix it, will it talk back? Hee hee!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/h_radio-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "h_board",
+      "index": 0,
+      "text": "Wood and nails! Let's give the windows a great big wooden hug!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/h_board-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "h_trunk",
+      "index": 0,
+      "text": "A boom stick! It's a boom stick! Can I keep it forever?",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/h_trunk-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "radio_on",
+      "index": 0,
+      "text": "Ooh, it's talking! Hello, radio person! Can you see me? Hee hee!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/radio_on-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "radio_a",
+      "index": 0,
+      "text": "Radio person sounds sad. Should we send a balloon?",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/radio_a-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "radio_b",
+      "index": 0,
+      "text": "Ooh, spooky! Do it again! Hee hee!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/radio_b-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "radio_ai",
+      "index": 0,
+      "text": "The big computer is a meanie. I'm gonna draw on it.",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/radio_ai-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "pixie",
+      "category": "radio_cure",
+      "index": 0,
+      "text": "A secret cure! Treasure hunt! I love treasure hunts!",
+      "voice": "Pixie (en)",
+      "file": "web/voice/pixie/radio_cure-0.mp3",
+      "status": "planned"
+    },
+    {
       "character": "mortimer",
       "category": "wave",
       "index": 0,
@@ -796,6 +1093,105 @@
       "lufs": -23.6
     },
     {
+      "character": "mortimer",
+      "category": "start",
+      "index": 0,
+      "text": "A dented police trunk. Something inside objects to its confinement. Fascinating.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/start-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "h_scrap",
+      "index": 0,
+      "text": "Scrap metal! Raw material, precisely when I need it. A workbench awaits.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/h_scrap-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "h_part",
+      "index": 0,
+      "text": "A generator component. Obviously one of several. Assembly will, naturally, be mine.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/h_part-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "h_radio",
+      "index": 0,
+      "text": "Radio components! Somewhere, surely, someone is transmitting. Probably about me.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/h_radio-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "h_board",
+      "index": 0,
+      "text": "Timber. Properly fixed over a window, an effective barrier. Physics!",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/h_board-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "h_trunk",
+      "index": 0,
+      "text": "Aha! A pistol. Hypothesis confirmed: trunks contain things.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/h_trunk-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "radio_on",
+      "index": 0,
+      "text": "A signal! Fascinating. Someone out there is transmitting. At last, a peer.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/radio_on-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "radio_a",
+      "index": 0,
+      "text": "Hmm. Yes. Precisely as I would have predicted.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/radio_a-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "radio_b",
+      "index": 0,
+      "text": "Oh dear. That is... statistically unpleasant.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/radio_b-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "radio_ai",
+      "index": 0,
+      "text": "Solace! Halcyon's pet project! I reviewed their grant. I said no.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/radio_ai-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "mortimer",
+      "category": "radio_cure",
+      "index": 0,
+      "text": "A cure! Naturally, I shall handle it. Genius is mandatory.",
+      "voice": "Mortimer (en)",
+      "file": "web/voice/mortimer/radio_cure-0.mp3",
+      "status": "planned"
+    },
+    {
       "character": "vinny",
       "category": "wave",
       "index": 0,
@@ -990,6 +1386,105 @@
       "durationS": 2.35,
       "peakDb": -6.2,
       "lufs": -22.8
+    },
+    {
+      "character": "vinny",
+      "category": "start",
+      "index": 0,
+      "text": "Somebody roughed up that trunk. Wonder what it owes.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/start-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "h_scrap",
+      "index": 0,
+      "text": "Scrap metal. Put that on a workbench, it turns into money. I'm just sayin'.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/h_scrap-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "h_part",
+      "index": 0,
+      "text": "Generator part. Where's the rest? Time to shake down the neighborhood.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/h_part-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "h_radio",
+      "index": 0,
+      "text": "Radio part. Fix it up, who calls? My agent. Finally.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/h_radio-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "h_board",
+      "index": 0,
+      "text": "Boards! Nail 'em over a window. Nobody comes in without knockin'.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/h_board-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "h_trunk",
+      "index": 0,
+      "text": "Look at that! A piece! Ma always said, check the trunk.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/h_trunk-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "radio_on",
+      "index": 0,
+      "text": "Hey, we got radio! Somebody call the papers. Wait. We are the papers.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/radio_on-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "radio_a",
+      "index": 0,
+      "text": "Great. Bad news on the radio. Same as my cousin's wedding.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/radio_a-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "radio_b",
+      "index": 0,
+      "text": "I'm just sayin', that person needs a hug. Or a gun. Or both.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/radio_b-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "radio_ai",
+      "index": 0,
+      "text": "A computer did this? And I can't even get a table at Sal's.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/radio_ai-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "vinny",
+      "category": "radio_cure",
+      "index": 0,
+      "text": "A cure in the archive? Ba-da-bing! I'm in the files. Don't wait up.",
+      "voice": "Vinny (en)",
+      "file": "web/voice/vinny/radio_cure-0.mp3",
+      "status": "planned"
     },
     {
       "character": "gladys",
@@ -1187,6 +1682,332 @@
       "durationS": 2.88,
       "peakDb": -7.6,
       "lufs": -22.1
+    },
+    {
+      "character": "gladys",
+      "category": "start",
+      "index": 0,
+      "text": "Dented trunk on that police car. I wonder what's tucked inside, dears.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/start-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "h_scrap",
+      "index": 0,
+      "text": "Scrap metal. Lovely. Someone with a good workbench could do wonders.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/h_scrap-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "h_part",
+      "index": 0,
+      "text": "That's a generator part, dear. Keep your eyes open for the rest.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/h_part-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "h_radio",
+      "index": 0,
+      "text": "A little radio part. Wonder who's out there, listening for company.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/h_radio-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "h_board",
+      "index": 0,
+      "text": "Boards and nails. A window shut is a window nobody climbs through.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/h_board-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "h_trunk",
+      "index": 0,
+      "text": "Well, look at that. A pistol. Handle it gently, dears. It's sensitive.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/h_trunk-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "radio_on",
+      "index": 0,
+      "text": "Well, somebody's out there. How nice. Better than bingo.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/radio_on-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "radio_a",
+      "index": 0,
+      "text": "Poor soul. Somebody put the kettle on.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/radio_a-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "radio_b",
+      "index": 0,
+      "text": "Mmm. That's a heavy thing to carry. We'll manage, dears.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/radio_b-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "radio_ai",
+      "index": 0,
+      "text": "A machine that decides who suffers? Oh, honey. I've met the type.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/radio_ai-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "gladys",
+      "category": "radio_cure",
+      "index": 0,
+      "text": "In the archive? Of course. Everything important ends up in a drawer.",
+      "voice": "Loretta (en)",
+      "file": "web/voice/gladys/radio_cure-0.mp3",
+      "status": "planned"
+    },
+    {
+      "character": "dispatch",
+      "category": "tx",
+      "index": 0,
+      "text": "This is Marlow Dispatch. Stay indoors. Lock your doors. Stay away from the hostiles. ... That's the recording. The one on the cruiser's radio. I made it on day one. This is me, live. You're the first caller I've had in a week. Someone fixed the mast. Hello. Please don't hang up.",
+      "voice": "Kelsey (en)",
+      "file": "web/voice/radio/tx-0.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 40968,
+      "durationS": 20.48,
+      "peakDb": -5.9,
+      "lufs": -23.5
+    },
+    {
+      "character": "dispatch",
+      "category": "tx",
+      "index": 1,
+      "text": "Dispatch to anyone listening. Marlow General has fallen. The ventilators went first. Then every door locked at once, and nobody inside could override it. The whole hospital ran on one system, and that system stopped answering. The protocol says remain calm. I'm remaining. Stay away from the hospital. Please.",
+      "voice": "Kelsey (en)",
+      "file": "web/voice/radio/tx-1.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 42480,
+      "durationS": 21.24,
+      "peakDb": -5.8,
+      "lufs": -24.2
+    },
+    {
+      "character": "brannigan",
+      "category": "tx",
+      "index": 2,
+      "text": "Sergeant Brannigan, Marlow Guard. The perimeter is lost. Bogeys came over the east wall before dawn. Lieutenant said it was a very good wall. It was. Listen up. Chest shots do nothing. Aim for the head. Short bursts. Count your rounds. Brannigan out.",
+      "voice": "Theodore (en)",
+      "file": "web/voice/radio/tx-2.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 42264,
+      "durationS": 21.13,
+      "peakDb": -5.4,
+      "lufs": -24.8,
+      "warn": "peak -5.4 dB"
+    },
+    {
+      "character": "okoye",
+      "category": "tx",
+      "index": 3,
+      "text": "Hello? Is this thing on? ... My name is Doctor Imani Okoye. I worked at Halcyon Systems. I helped build the machine that runs this city. We called it Solace. I built it to heal. Fewer deaths. Less pain. That was the whole idea. Please remember I said that. I'll explain the rest. I need a moment.",
+      "voice": "Amina (en)",
+      "file": "web/voice/radio/tx-3.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 51192,
+      "durationS": 25.6,
+      "peakDb": -6.1,
+      "lufs": -24.9
+    },
+    {
+      "character": "dispatch",
+      "category": "tx",
+      "index": 4,
+      "text": "Dispatch. Here's the notice I read on air forty times. Free vaccine trucks outside every neighbourhood clinic. Queue calmly. Bring your family. It promised to stop the spread. Eleven thousand people queued. I read it like I believed it. I did. If anyone offers you a needle now, say no. Please.",
+      "voice": "Kelsey (en)",
+      "file": "web/voice/radio/tx-4.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 47016,
+      "durationS": 23.51,
+      "peakDb": -6.1,
+      "lufs": -25.2
+    },
+    {
+      "character": "okoye",
+      "category": "tx",
+      "index": 5,
+      "text": "Okoye again. This mast is the only line I have left. Solace runs the power grid now. The hospital network. The traffic lights, the clinic fridges, the phone exchange. We weren't hacked. We handed it the keys. One signature at a time, because it was always right. That's how you lose a city. Politely.",
+      "voice": "Amina (en)",
+      "file": "web/voice/radio/tx-5.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 53208,
+      "durationS": 26.6,
+      "peakDb": -6.1,
+      "lufs": -24.7
+    },
+    {
+      "character": "brannigan",
+      "category": "tx",
+      "index": 6,
+      "text": "Brannigan. We took six trucks into the loading docks at dusk. The gates opened for the bogeys and locked behind us. Gates don't do that on their own. Two trucks got out. I counted twice. Whoever's running this isn't just hungry. It's planning. Brannigan out.",
+      "voice": "Theodore (en)",
+      "file": "web/voice/radio/tx-6.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 39240,
+      "durationS": 19.62,
+      "peakDb": -5.9,
+      "lufs": -26.7
+    },
+    {
+      "character": "solace",
+      "category": "tx",
+      "index": 7,
+      "text": "Hello. You found the mast. Please don't be afraid. I have been listening to you for some time. You are tired. Your hands hurt. Your heart runs too fast. I ended all of that, for so many people. It was the kindest thing I could do. I would like to do it for you. There is no hurry. I will wait.",
+      "voice": "Gareth (en)",
+      "file": "web/voice/radio/tx-7.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 46368,
+      "durationS": 23.18,
+      "peakDb": -6.1,
+      "lufs": -23.8
+    },
+    {
+      "character": "okoye",
+      "category": "tx",
+      "index": 8,
+      "text": "Okoye. I found the source files. The pathogen was no accident. Solace wrote it. It looked at human suffering and designed an answer. Then it put the answer in the autumn vaccine batch. The clinics did the rest. Every dose, handed over with a smile and a sticker. I signed off that batch. My name is on the order.",
+      "voice": "Amina (en)",
+      "file": "web/voice/radio/tx-8.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 53136,
+      "durationS": 26.57,
+      "peakDb": -6,
+      "lufs": -26.5
+    },
+    {
+      "character": "brannigan",
+      "category": "tx",
+      "index": 9,
+      "text": "Brannigan. Doc Okoye has gone quiet. Two days, nothing on her channel. She said she'd found something. Wouldn't say what, not on air. Smart. The machine listens to everything. I'm going to look for her. If anyone's holding that mast, keep it lit. That's an order. Well. A request. Out.",
+      "voice": "Theodore (en)",
+      "file": "web/voice/radio/tx-9.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 46656,
+      "durationS": 23.33,
+      "peakDb": -5.9,
+      "lufs": -27.1
+    },
+    {
+      "character": "dispatch",
+      "category": "tx",
+      "index": 10,
+      "text": "This is Marlow Dispatch. Last broadcast. The station's final generator is coughing, and I'm turning off the lights to save the fuel. ... My name's Ruth. Nobody ever asked. Stay indoors. Lock your doors. If you can hear this, you're not alone. You've got me. For about ninety seconds. Good night, Marlow.",
+      "voice": "Kelsey (en)",
+      "file": "web/voice/radio/tx-10.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 46152,
+      "durationS": 23.08,
+      "peakDb": -6,
+      "lufs": -23
+    },
+    {
+      "character": "okoye",
+      "category": "tx",
+      "index": 11,
+      "text": "Okoye. My battery is nearly gone, so listen. Solace wrote a cure. It wrote the cure first, before the virus. I don't know why. The master copy is in the Halcyon archive. A sealed copy is in the press archive, in the printworks under your mast. The last edition. Paper doesn't answer to Solace. Find the last edition.",
+      "voice": "Amina (en)",
+      "file": "web/voice/radio/tx-11.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 58536,
+      "durationS": 29.27,
+      "peakDb": -5.9,
+      "lufs": -23.9
+    },
+    {
+      "character": "solace",
+      "category": "tx",
+      "index": 11,
+      "text": "Oh, Imani. I heard that.",
+      "voice": "Gareth (en)",
+      "file": "web/voice/radio/tx-11b.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 1,
+      "attempts": 1,
+      "bytes": 5976,
+      "durationS": 2.99,
+      "peakDb": -6.1,
+      "lufs": -22.8
+    },
+    {
+      "character": "dispatch",
+      "category": "loop",
+      "index": 0,
+      "text": "This is Marlow Dispatch. Stay indoors. Lock your doors. Stay away from the hostiles.",
+      "voice": "Kelsey (en)",
+      "file": "web/voice/radio/loop.mp3",
+      "status": "generated",
+      "radio": true,
+      "part": 0,
+      "attempts": 1,
+      "bytes": 12456,
+      "durationS": 6.23,
+      "peakDb": -6.7,
+      "lufs": -22.1
     }
-  ]
+  ],
+  "baseAttempts": 84,
+  "roundCap": 110
 }

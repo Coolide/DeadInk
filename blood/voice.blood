@@ -39,11 +39,11 @@ const VQ_DEATH: u64 = 10
 const VQ_IDLE: u64 = 11
 const VQ_MILE: u64 = 12
 // vcounts:begin (generated from the clips on disk by `node tools/voices.mjs --index`: do not edit by hand)
-/// How many clips character ch (0 to 5) has in category cat (0 wave, 1 kill, 2 multi, 3 hurt, 4 low, 5 empty, 6 perk, 7 build, 8 boss, 9 gate, 10 death, 11 idle, 12 milestone). 0 means: never say that category.
+/// How many clips character ch (0 to 5) has in category cat (0 wave, 1 kill, 2 multi, 3 hurt, 4 low, 5 empty, 6 perk, 7 build, 8 boss, 9 gate, 10 death, 11 idle, 12 milestone, 13 start, 14 h_scrap, 15 h_part, 16 h_radio, 17 h_board, 18 h_trunk, 19 radio_on, 20 radio_a, 21 radio_b, 22 radio_ai, 23 radio_cure). 0 means: never say that category.
 fn vc_n(ch: u64, cat: u64) -> u64 {
-    if ch >= 6 || cat >= 13 { return 0 }
-    let t: [f32; 78] = [1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-    t[ch * 13 + cat].to_u64()
+    if ch >= 6 || cat >= 24 { return 0 }
+    let t: [f32; 144] = [1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    t[ch * 24 + cat].to_u64()
 }
 // vcounts:end
 fn voice_init(mut s: [f32]) {
