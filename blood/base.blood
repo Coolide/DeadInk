@@ -1,7 +1,7 @@
 namespace deadink
 // Base defense: turrets, the generator, the workbench, the saboteurs that attack the generator, and zombies that attack turrets.
-// Owner: the base-defense work package. The hooks below are called from sim.blood; fill them in.
-// Header slots 102 to 127 are yours. Events 40 to 59 are yours. Interactable kinds 6 (turret dispenser), 7 (turret ammo), 8 (workbench), 9 (generator pad) are yours.
+// Owner: the base-defense work package. The hooks below are called from sim.blood.
+// Header slots 102 to 127 are mine. Events 40 to 59 are mine. Interactable kinds 6 (turret dispenser), 7 (turret ammo), 8 (workbench), 9 (generator pad) are mine.
 // Pickup kind 8 is a generator part (value = part id). Zombie kind 4 is the saboteur. Regions: TB (turrets), GB (base block), FD2 (distance to the generator).
 const H_PARTS: u64 = 102
 const H_GEN: u64 = 103
@@ -12,13 +12,1564 @@ const H_TAMMO: u64 = 107
 const H_PLACE: u64 = 108
 const H_SABT: u64 = 109
 const H_SABN: u64 = 110
-// H_PARTS: bit mask of the generator parts collected. H_GEN: 0 not built, 1 built and carried, 2 installed and running, 3 installed but broken.
-// H_KITS: turret kits carried. H_TAMMO: turret ammo crates carried. H_PLACE: 1 while placing a turret. H_SABT: seconds to the next saboteur. H_SABN: saboteurs alive.
+const H_PLACEOK: u64 = 111
+const H_PLACEWHY: u64 = 112
+const H_TNUM: u64 = 113
+const H_PLACEX: u64 = 114
+const H_PLACEZ: u64 = 115
+// H_PARTS: bit mask of the generator parts collected (0 engine, 1 coil, 2 pistons, 3 fuel tank). H_GEN: 0 not built, 1 built and carried, 2 installed and running, 3 installed but broken.
+// H_KITS: turret kits carried. H_TAMMO: turret ammo crates carried. H_PLACE: 1 while placing a turret (the shell sets it, the sim clears it). H_SABT: seconds to the next saboteur. H_SABN: saboteurs alive.
+// H_PLACEX and H_PLACEZ: the spot on the ground under the cursor while placing (the shell writes them; the gun's aim point is at chest height, half a metre off).
+// H_PLACEOK: 1 when a turret could be put at that spot right now. H_PLACEWHY: why not (0 fine, 1 no kit, 2 too far, 3 inside a prop, 4 outside the open zones, 5 near another turret, 6 near the hero, 7 on the pad). H_TNUM: turrets standing.
+// the base block (GB): 0 the generator's collider slot + 1, 1 the distance map to the generator is up to date, 2 seconds to the next generator-hit event, 3 and 4 where the generator stands
+const BG_COL: u64 = 0
+const BG_FD2: u64 = 1
+const BG_HITT: u64 = 2
+const BG_PADX: u64 = 3
+const BG_PADZ: u64 = 4
+// events: 40 placed (x, z, turret), 41 turret shot (x, z, turret, angle), 42 turret destroyed, 43 wired, 44 reloaded (x, z, turret, rounds), 45 out of ammo, 46 generator hit (x, z, hp, damage),
+// 47 generator broke, 48 generator built at the workbench, 49 part collected (x, z, part), 50 saboteurs arrive (x, z, count), 51 generator installed, 52 generator rebuilt (x, z, 0 scrap or 1 coins, amount),
+// 53 kit bought (x, z, kits, price), 54 ammo crate bought, 55 part dropped (x, z, part), 56 saboteur killed, 57 turret hurt (x, z, turret, hp), 58 could not place (x, z, reason), 59 not yet (x, z, what, n)
+const E_TPLACE: f32 = 40.0
+const E_TFIRE: f32 = 41.0
+const E_TBREAK: f32 = 42.0
+const E_TWIRE: f32 = 43.0
+const E_TLOAD: f32 = 44.0
+const E_TEMPTY: f32 = 45.0
+const E_GHIT: f32 = 46.0
+const E_GBREAK: f32 = 47.0
+const E_GBUILD: f32 = 48.0
+const E_PART: f32 = 49.0
+const E_SABOT: f32 = 50.0
+const E_GINSTALL: f32 = 51.0
+const E_GFIX: f32 = 52.0
+const E_KITBUY: f32 = 53.0
+const E_CRATEBUY: f32 = 54.0
+const E_PARTDROP: f32 = 55.0
+const E_SABKILL: f32 = 56.0
+const E_THURT: f32 = 57.0
+const E_NOPLACE: f32 = 58.0
+const E_NEED: f32 = 59.0
+// tuning
+const B_KIT: f32 = 1500.0
+const B_CRATE: f32 = 350.0
+const B_FIX_COINS: f32 = 2000.0
+const B_FIX_SCRAP: f32 = 15.0
+const B_GEN_HP: f32 = 300.0
+const B_GEN_DPS: f32 = 25.0
+const B_GEN_REACH: f32 = 1.5
+const B_T_HP: f32 = 120.0
+const B_T_AMMO: f32 = 60.0
+const B_T_MAXAMMO: f32 = 120.0
+const B_T_RANGE: f32 = 11.0
+const B_T_RATE: f32 = 0.22
+const B_T_TOTAL: f32 = 4.0
+const B_CRATES_MAX: f32 = 6.0
+
+// ---------------------------------------------------------------- small helpers
+fn base_bit(id: u64) -> u64 {
+    match id { 0 => 1, 1 => 2, 2 => 4, _ => 8 }
+}
+fn base_has_part(s: [f32], id: u64) -> bool {
+    (s[H_PARTS].to_u64() / base_bit(id)) % 2 == 1
+}
+fn base_part_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for id in 0..4 { if base_has_part(s, id) { n += 1 } }
+    n
+}
+/// Is a generator part id lying on the ground right now?
+fn base_part_on_ground(s: [f32], id: u64) -> bool {
+    let found: bool = false
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 && s[o + 4] == id.to_f32() { found = true }
+    }
+    found
+}
+fn base_turret_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for t in 0..TN { if s[TB + t * TS] > 0.5 { n += 1 } }
+    n
+}
+/// Where the generator pad is (the interactable of kind 9): x, z, 1.0 if there is one.
+fn base_pad(s: [f32]) -> (f32, f32, f32) {
+    let x: f32 = 0.0
+    let z: f32 = 0.0
+    let found: f32 = 0.0
+    for i in 0..IN {
+        let o: u64 = IB + i * IS
+        if found < 0.5 && s[o] == 9.0 { x = s[o + 1]; z = s[o + 2]; found = 1.0 }
+    }
+    (x, z, found)
+}
+/// Takes a collider slot from the end of the table (the shell's own props fill it from the front). Returns slot + 1, or 0 if the table is full.
+fn base_col_alloc(mut s: [f32], x: f32, z: f32, hx: f32, hz: f32) -> u64 {
+    let slot: u64 = 0
+    for k in 0..CN {
+        let i: u64 = CN - 1 - k
+        if slot == 0 && s[CB + i * CS + 2] <= 0.0 { slot = i + 1 }
+    }
+    if slot > 0 {
+        let o: u64 = CB + (slot - 1) * CS
+        s[o] = x
+        s[o + 1] = z
+        s[o + 2] = hx
+        s[o + 3] = hz
+        s[o + 4] = 0.0
+        s[o + 5] = 1.0
+        s[o + 6] = 0.0
+        s[H_FLOWOK] = 0.0
+    }
+    slot
+}
+fn base_col_free(mut s: [f32], slot: u64) {
+    if slot > 0 {
+        let o: u64 = CB + (slot - 1) * CS
+        s[o + 2] = 0.0
+        s[o + 3] = 0.0
+        s[H_FLOWOK] = 0.0
+    }
+}
+fn base_wave(s: [f32]) -> f32 { s[H_WAVE].max(1.0) }
+
+// ---------------------------------------------------------------- hooks
 fn base_init(mut s: [f32]) { }
-fn base_step(mut s: [f32], dt: f32) { }
-/// A zombie of this kind died at (x, z). Generator part drops go here.
-fn base_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
+fn base_step(mut s: [f32], dt: f32) {
+    s[H_TNUM] = base_turret_count(s).to_f32()
+    base_place_step(mut s)
+    base_collect_parts(mut s)
+    base_turrets(mut s, dt)
+    base_generator(mut s, dt)
+}
+
+// ---------------------------------------------------------------- parts
+/// A zombie of this kind died at (x, z). Generator part drops go here, and the saboteur's scrap.
+fn base_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) {
+    if kind == 4 {
+        pickup_add(mut s, 7.0, x - 0.4, z, 1.0)
+        pickup_add(mut s, 7.0, x + 0.4, z + 0.3, 1.0)
+        emit(mut s, E_SABKILL, x, z, 0.0, 0.0, 0.0)
+    }
+    // once the generator is built there is nothing left to find
+    if s[H_GEN] < 0.5 {
+        let chance: f32 = if kind == 3 { 2.0 } else if kind == 2 { 0.25 } else { 0.04 }
+        if rnd(mut s) < chance {
+            let id: u64 = base_pick_part(mut s, kind == 3)
+            if id < 4 { base_part_drop(mut s, id, x, z) }
+        }
+    }
+}
+/// A part that is neither collected nor already on the ground. `first` takes the lowest id, otherwise a random one. 4 means every part is accounted for.
+fn base_pick_part(mut s: [f32], first: bool) -> u64 {
+    let n: u64 = 0
+    for id in 0..4 { if !base_has_part(s, id) && !base_part_on_ground(s, id) { n += 1 } }
+    let pick: u64 = 4
+    if n > 0 {
+        let k: u64 = if first { 0 } else { (rnd(mut s) * n.to_f32()).floor().to_u64() % n }
+        let seen: u64 = 0
+        for id in 0..4 {
+            if !base_has_part(s, id) && !base_part_on_ground(s, id) {
+                if seen == k { pick = id }
+                seen += 1
+            }
+        }
+    }
+    pick
+}
+fn base_part_drop(mut s: [f32], id: u64, x: f32, z: f32) {
+    pickup_add(mut s, 8.0, x, z, id.to_f32())
+    // a part is not a coin: it waits a long time
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 && s[o + 4] == id.to_f32() { s[o + 5] = 120.0 }
+    }
+    emit(mut s, E_PARTDROP, x, z, id.to_f32(), 0.0, 0.0)
+}
+/// The hero picks parts up here, before update_pickups sees them (its last branch would hand out a minigun).
+fn base_collect_parts(mut s: [f32]) {
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 {
+            let dx: f32 = s[H_PX] - s[o + 2]
+            let dz: f32 = s[H_PZ] - s[o + 3]
+            if dx * dx + dz * dz < 1.0 {
+                let id: u64 = s[o + 4].to_u64()
+                s[o] = 0.0
+                if !base_has_part(s, id) { s[H_PARTS] += base_bit(id).to_f32() }
+                emit(mut s, E_PART, s[H_PX], s[H_PZ], id.to_f32(), s[H_PARTS], 0.0)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- placing a turret
+/// Can a turret stand at (x, z)? 0 when it can, else why not: 2 too far, 5 near another turret, 3 inside a prop, 4 outside the open zones, 6 near the hero, 7 on the pad.
+fn base_place_why(s: [f32], x: f32, z: f32) -> u64 {
+    let hx: f32 = x - s[H_PX]
+    let hz: f32 = z - s[H_PZ]
+    let why: u64 = 0
+    if hx * hx + hz * hz > 81.0 { why = 2 }
+    // another turret first: its own collider would otherwise say "in the way"
+    if why == 0 {
+        for t in 0..TN {
+            let o: u64 = TB + t * TS
+            if s[o] > 0.5 {
+                let dx: f32 = s[o + 1] - x
+                let dz: f32 = s[o + 2] - z
+                if dx * dx + dz * dz < 9.0 { why = 5 }
+            }
+        }
+    }
+    if why == 0 {
+        for i in 0..CN { if inside_prop(s, CB + i * CS, x, z, 0.5) { why = 3 } }
+    }
+    if why == 0 {
+        let (cx, cz) = clamp_xz(s, x, z, 0.5)
+        if (cx - x).abs() > 0.05 || (cz - z).abs() > 0.05 { why = 4 }
+    }
+    if why == 0 && hx * hx + hz * hz < 1.0 { why = 6 }
+    if why == 0 {
+        let (px, pz, found) = base_pad(s)
+        if found > 0.5 && (px - x) * (px - x) + (pz - z) * (pz - z) < 5.76 { why = 7 }
+    }
+    why
+}
+fn base_place_step(mut s: [f32]) {
+    if s[H_PLACE] > 0.5 && s[H_KITS] < 0.5 { s[H_PLACE] = 0.0 }
+    if s[H_PLACE] > 0.5 {
+        let why: u64 = base_place_why(s, s[H_PLACEX], s[H_PLACEZ])
+        s[H_PLACEWHY] = why.to_f32()
+        s[H_PLACEOK] = if why == 0 { 1.0 } else { 0.0 }
+    } else {
+        s[H_PLACEWHY] = 0.0
+        s[H_PLACEOK] = 0.0
+    }
+    if s[H_IN_PLACE] > 0.5 {
+        s[H_IN_PLACE] = 0.0
+        base_try_place(mut s)
+    }
+}
+/// The place key was pressed: put a turret at the spot under the cursor if the rules allow it.
+fn base_try_place(mut s: [f32]) {
+    let x: f32 = s[H_PLACEX]
+    let z: f32 = s[H_PLACEZ]
+    let why: u64 = if s[H_KITS] < 0.5 { 1 } else { base_place_why(s, x, z) }
+    if why > 0 {
+        emit(mut s, E_DENY, s[H_PX], s[H_PZ], 6.0, why.to_f32(), 0.0)
+        emit(mut s, E_NOPLACE, x, z, why.to_f32(), 0.0, 0.0)
+        return
+    }
+    let slot: u64 = TN
+    for t in 0..TN {
+        if slot == TN && s[TB + t * TS] < 0.5 { slot = t }
+    }
+    if slot == TN { return }
+    let o: u64 = TB + slot * TS
+    for k in 0..TS { s[o + k] = 0.0 }
+    s[o] = 1.0
+    s[o + 1] = x
+    s[o + 2] = z
+    s[o + 3] = B_T_HP
+    s[o + 4] = B_T_HP
+    s[o + 5] = B_T_AMMO
+    s[o + 6] = B_T_MAXAMMO
+    s[o + 10] = (s[H_PX] - x).atan2(s[H_PZ] - z) + 3.14159
+    s[o + 13] = base_col_alloc(mut s, x, z, 0.45, -1.0).to_f32()
+    s[H_KITS] -= 1.0
+    s[H_PLACE] = 0.0
+    s[H_TNUM] = base_turret_count(s).to_f32()
+    emit(mut s, E_TPLACE, x, z, slot.to_f32(), 0.0, 0.0)
+}
+
+// ---------------------------------------------------------------- turrets: aim, fire, ammo, damage
+/// The nearest zombie within range that has a clear line to the turret at (tx, tz). Returns its slot + 1, or 0. Looks at the four nearest only.
+fn base_turret_target(s: [f32], tx: f32, tz: f32) -> u64 {
+    let found: u64 = 0
+    let last: f32 = -1.0
+    let reach: f32 = B_T_RANGE * B_T_RANGE
+    for pass in 0..4 {
+        if found == 0 && last < reach {
+            let bd: f32 = 99999.0
+            let bj: u64 = ZN
+            for j in 0..ZN {
+                let zo: u64 = ZB + j * ZS
+                if s[zo] != 0.0 {
+                    let dx: f32 = s[zo + 2] - tx
+                    let dz: f32 = s[zo + 3] - tz
+                    let d2: f32 = dx * dx + dz * dz
+                    if d2 > last && d2 < bd { bd = d2; bj = j }
+                }
+            }
+            if bj == ZN || bd > reach {
+                last = reach
+            } else {
+                last = bd
+                let zo: u64 = ZB + bj * ZS
+                let d: f32 = bd.sqrt().max(0.01)
+                let ux: f32 = (s[zo + 2] - tx) / d
+                let uz: f32 = (s[zo + 3] - tz) / d
+                if d < 0.9 || line_clear(s, tx + ux * 0.6, tz + uz * 0.6, s[zo + 2], s[zo + 3], 0.1) { found = bj + 1 }
+            }
+        }
+    }
+    found
+}
+fn base_turrets(mut s: [f32], dt: f32) {
+    let running: bool = s[H_GEN] > 1.5 && s[H_GEN] < 2.5
+    for t in 0..TN {
+        let o: u64 = TB + t * TS
+        if s[o] > 0.5 {
+            s[o + 9] = (s[o + 9] - dt).max(0.0)
+            s[o + 12] = (s[o + 12] - dt).max(0.0)
+            s[o + 14] = (s[o + 14] - dt).max(0.0)
+            s[o + 15] = (s[o + 15] - dt).max(0.0)
+            let powered: bool = s[o + 7] > 0.5 && running
+            s[o + 8] = if powered { 1.0 } else { 0.0 }
+            if powered && s[o + 5] >= 1.0 {
+                let tx: f32 = s[o + 1]
+                let tz: f32 = s[o + 2]
+                // keep the target while it lives and stays in range; look again a few times a second
+                let cur: u64 = s[o + 11].to_u64()
+                let valid: bool = false
+                if cur > 0 {
+                    let zo: u64 = ZB + (cur - 1) * ZS
+                    if s[zo] != 0.0 {
+                        let dx: f32 = s[zo + 2] - tx
+                        let dz: f32 = s[zo + 3] - tz
+                        if dx * dx + dz * dz <= B_T_RANGE * B_T_RANGE { valid = true }
+                    }
+                }
+                if !valid || s[o + 14] <= 0.0 {
+                    s[o + 11] = base_turret_target(s, tx, tz).to_f32()
+                    s[o + 14] = 0.15
+                }
+                let tgt: u64 = s[o + 11].to_u64()
+                if tgt > 0 {
+                    let zo: u64 = ZB + (tgt - 1) * ZS
+                    if s[zo] != 0.0 {
+                        let dx: f32 = s[zo + 2] - tx
+                        let dz: f32 = s[zo + 3] - tz
+                        let d: f32 = (dx * dx + dz * dz).sqrt().max(0.01)
+                        s[o + 10] = dx.atan2(dz)
+                        if s[o + 9] <= 0.0 {
+                            let a: f32 = s[o + 10] + (rnd(mut s) - 0.5) * 0.06
+                            let wave: f32 = base_wave(s)
+                            let dmg: f32 = 1.5 * (1.0 + 0.05 * (wave - 1.0).min(30.0))
+                            base_bullet(mut s, tx + (dx / d) * 0.8, tz + (dz / d) * 0.8, a.sin() * 36.0, a.cos() * 36.0, 0.55, dmg)
+                            s[o + 9] = B_T_RATE
+                            s[o + 12] = 0.08
+                            s[o + 5] -= 1.0
+                            emit(mut s, E_TFIRE, tx, tz, t.to_f32(), s[o + 10], 0.0)
+                            if s[o + 5] < 1.0 { emit(mut s, E_TEMPTY, tx, tz, t.to_f32(), 0.0, 0.0) }
+                        }
+                    } else {
+                        s[o + 11] = 0.0
+                    }
+                }
+            }
+        }
+    }
+}
+/// A turret's bullet: a normal bullet, marked as owner 1 (turret).
+fn base_bullet(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f32) {
+    bullet_add(mut s, x, z, vx, vz, life, dmg, 0.0)
+    for i in 0..BN {
+        let o: u64 = BB + i * BS
+        if s[o] != 0.0 && s[o + 9] < 0.5 && s[o + 1] == x && s[o + 2] == z && s[o + 3] == vx && s[o + 4] == vz { s[o + 9] = 1.0 }
+    }
+}
+/// A zombie hits turret t (0 to 7) for dmg. At 0 hp it is gone and its kit is lost.
+fn base_hit_turret(mut s: [f32], t: u64, dmg: f32) {
+    let o: u64 = TB + t * TS
+    if s[o] > 0.5 {
+        s[o + 3] -= dmg
+        if s[o + 3] <= 0.0 {
+            s[o] = 0.0
+            base_col_free(mut s, s[o + 13].to_u64())
+            s[o + 13] = 0.0
+            s[H_TNUM] = base_turret_count(s).to_f32()
+            emit(mut s, E_TBREAK, s[o + 1], s[o + 2], t.to_f32(), 0.0, 0.0)
+        } else if s[o + 15] <= 0.0 {
+            s[o + 15] = 0.3
+            emit(mut s, E_THURT, s[o + 1], s[o + 2], t.to_f32(), s[o + 3], 0.0)
+        }
+    }
+}
+/// Where turret mode m (1 to 8) or the generator (9) is.
+fn base_target_xz(s: [f32], m: u64) -> (f32, f32) {
+    if m == 9 { (s[GB + BG_PADX], s[GB + BG_PADZ]) } else { (s[TB + (m - 1) * TS + 1], s[TB + (m - 1) * TS + 2]) }
+}
+/// Whom the zombie in slot o wants: 0 the hero, 1 to 8 a turret (slot + 1), 9 the generator. Bosses always want the hero. Saboteurs always want the generator.
+/// The rest take a turret within 3 m that is nearer than the hero, and keep it until the hero is clearly nearer.
+fn base_target(mut s: [f32], o: u64, kind: u64, x: f32, z: f32, dhero: f32) -> u64 {
+    let mode: u64 = 0
+    if kind == 4 {
+        mode = if s[H_GEN] > 1.5 { 9 } else { 0 }
+    } else if kind != 3 && s[H_TNUM] > 0.5 {
+        let cur: u64 = s[o + 18].to_u64()
+        let best: f32 = 3.0
+        for t in 0..TN {
+            let to: u64 = TB + t * TS
+            if s[to] > 0.5 {
+                let dx: f32 = s[to + 1] - x
+                let dz: f32 = s[to + 2] - z
+                let d: f32 = (dx * dx + dz * dz).sqrt()
+                let hold: f32 = if cur == t + 1 { 1.25 } else { 1.0 }
+                if d < best && d < dhero * hold { best = d; mode = t + 1 }
+            }
+        }
+    }
+    s[o + 18] = mode.to_f32()
+    mode
+}
+
+// ---------------------------------------------------------------- the generator and the saboteurs
+fn base_generator(mut s: [f32], dt: f32) {
+    s[GB + BG_HITT] = (s[GB + BG_HITT] - dt).max(0.0)
+    let n: u64 = 0
+    for i in 0..ZN {
+        let o: u64 = ZB + i * ZS
+        if s[o] != 0.0 && s[o + 1] == 4.0 { n += 1 }
+    }
+    s[H_SABN] = n.to_f32()
+    if s[H_GEN] > 1.5 && s[H_GEN] < 2.5 {
+        // saboteurs eat the generator
+        let gx: f32 = s[GB + BG_PADX]
+        let gz: f32 = s[GB + BG_PADZ]
+        for i in 0..ZN {
+            let o: u64 = ZB + i * ZS
+            if s[o] != 0.0 && s[o + 1] == 4.0 {
+                let dx: f32 = s[o + 2] - gx
+                let dz: f32 = s[o + 3] - gz
+                if dx * dx + dz * dz < B_GEN_REACH * B_GEN_REACH && s[H_GENHP] > 0.0 {
+                    s[H_GENHP] -= B_GEN_DPS * dt
+                    if s[GB + BG_HITT] <= 0.0 {
+                        s[GB + BG_HITT] = 0.35
+                        emit(mut s, E_GHIT, gx, gz, s[H_GENHP].max(0.0), B_GEN_DPS * 0.35, 0.0)
+                    }
+                }
+            }
+        }
+        if s[H_GENHP] <= 0.0 {
+            s[H_GENHP] = 0.0
+            s[H_GEN] = 3.0
+            emit(mut s, E_GBREAK, gx, gz, 0.0, 0.0, 0.0)
+        }
+        // the next group of saboteurs
+        s[H_SABT] -= dt
+        if s[H_SABT] <= 0.0 {
+            base_spawn_saboteurs(mut s)
+            s[H_SABT] = base_sab_interval(mut s)
+        }
+    }
+}
+/// A saboteur is as tough as six shamblers.
+fn base_sab_hp(wave: f32) -> f32 { 6.0 * z_hp(0, wave) }
+/// Seconds to the next saboteur group: 45 to 70 at first, shorter every wave, never under 30.
+fn base_sab_interval(mut s: [f32]) -> f32 {
+    (45.0 + 25.0 * rnd(mut s) - (base_wave(s) - 1.0)).max(30.0)
+}
+/// How many saboteurs come at once: 1 + one per 8 waves, at most 3.
+fn base_sab_count(s: [f32]) -> u64 {
+    imin(1 + (base_wave(s) / 8.0).floor().to_u64(), 3)
+}
+fn base_spawn_saboteurs(mut s: [f32]) {
+    let gx: f32 = s[GB + BG_PADX]
+    let gz: f32 = s[GB + BG_PADZ]
+    let n: u64 = base_sab_count(s)
+    for k in 0..n {
+        // a spawn site far from the generator: look a few times, keep the last
+        let (x, z) = pick_spawn(mut s, false)
+        let tries: u64 = 0
+        while tries < 8 && (x - gx) * (x - gx) + (z - gz) * (z - gz) < 196.0 {
+            let (nx, nz) = pick_spawn(mut s, false)
+            x = nx
+            z = nz
+            tries += 1
+        }
+        spawn_at(mut s, 4, x, z)
+    }
+    emit(mut s, E_SABOT, gx, gz, n.to_f32(), 0.0, 0.0)
+}
+/// The free cell nearest the generator, where the saboteurs head for (the generator's own cells are blocked).
+fn base_fd2_start(s: [f32]) -> u64 {
+    let gx: f32 = s[GB + BG_PADX]
+    let gz: f32 = s[GB + BG_PADZ]
+    let c0: u64 = cell_of(gx, gz)
+    let best: u64 = c0
+    let bd: f32 = 99999.0
+    let cx0: u64 = c0 % GW
+    let cz0: u64 = c0 / GW
+    for a in 0..9 {
+        for b in 0..9 {
+            let nx1: u64 = cx0 + a
+            let nz1: u64 = cz0 + b
+            if nx1 >= 4 && nx1 < GW + 4 && nz1 >= 4 && nz1 < GH + 4 {
+                let n: u64 = (nz1 - 4) * GW + (nx1 - 4)
+                if s[FB0 + n] < 0.5 {
+                    let dx: f32 = cell_cx(n) - gx
+                    let dz: f32 = cell_cz(n) - gz
+                    let d: f32 = dx * dx + dz * dz
+                    if d < bd { bd = d; best = n }
+                }
+            }
+        }
+    }
+    best
+}
+/// The map changed (props, zones): the distance map to the generator must be rebuilt.
+fn base_flow_dirty(mut s: [f32]) {
+    s[GB + BG_FD2] = 0.0
+}
+/// Rebuilds FD2 when it is out of date and a generator stands.
+fn base_flow(mut s: [f32]) {
+    if s[GB + BG_FD2] < 0.5 && s[H_GEN] > 1.5 {
+        flow_bfs(mut s, FB0, FD2, base_fd2_start(s))
+        s[GB + BG_FD2] = 1.0
+    }
+}
+
+// ---------------------------------------------------------------- buying and using
+/// Standing at a turret with the use key: wire it, or load an ammo crate. Placed turrets are not in the interactable table.
+/// `best` is the squared distance of the nearest table item, so whichever is nearer gets the prompt. Returns true when a turret has been handled.
+fn base_near_turret(mut s: [f32], press: bool, best: f32) -> bool {
+    let bt: u64 = TN
+    let bd: f32 = best
+    for t in 0..TN {
+        let o: u64 = TB + t * TS
+        if s[o] > 0.5 {
+            let dx: f32 = s[H_PX] - s[o + 1]
+            let dz: f32 = s[H_PZ] - s[o + 2]
+            let d2: f32 = dx * dx + dz * dz
+            if d2 < bd { bd = d2; bt = t }
+        }
+    }
+    if bt == TN { return false }
+    let o: u64 = TB + bt * TS
+    let wire: bool = s[o + 7] < 0.5 && s[H_GEN] > 1.5
+    let load: bool = s[H_TAMMO] >= 1.0 && s[o + 5] < s[o + 6]
+    if !wire && !load { return false }
+    s[H_NEAR] = 10.0
+    s[H_NEARID] = if wire { 0.0 } else { 1.0 }
+    s[H_NEARPRICE] = 0.0
+    s[H_NEARFLAG] = 1.0
+    if press {
+        if wire {
+            s[o + 7] = 1.0
+            emit(mut s, E_TWIRE, s[o + 1], s[o + 2], bt.to_f32(), 0.0, 0.0)
+        } else {
+            s[H_TAMMO] -= 1.0
+            s[o + 5] = (s[o + 5] + B_T_AMMO).min(s[o + 6])
+            emit(mut s, E_TLOAD, s[o + 1], s[o + 2], bt.to_f32(), s[o + 5], 0.0)
+        }
+    }
+    true
+}
 /// The nearest interactable is of kind 6, 7, 8 or 9. Set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt, and act on press.
-fn base_shop(mut s: [f32], o: u64, press: bool) { }
-/// Placed turrets are not in the interactable table. Return true when a turret is the nearest thing and has been handled (prompt set, action done on press).
-fn base_near_turret(mut s: [f32], press: bool) -> bool { false }
+fn base_shop(mut s: [f32], o: u64, press: bool) {
+    let kind: u64 = s[o].to_u64()
+    let x: f32 = s[o + 1]
+    let z: f32 = s[o + 2]
+    if kind == 6 {
+        // the turret dispenser: kits and placed turrets together are at most four
+        let total: f32 = s[H_KITS] + base_turret_count(s).to_f32()
+        let maxed: bool = total >= B_T_TOTAL
+        let afford: bool = s[H_COINS] >= B_KIT && !maxed
+        s[H_NEAR] = 6.0
+        s[H_NEARID] = s[H_KITS]
+        s[H_NEARPRICE] = B_KIT
+        s[H_NEARFLAG] = (if afford { 1.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+        if press {
+            if maxed {
+                emit(mut s, E_NEED, x, z, 1.0, total, 0.0)
+            } else if !afford {
+                emit(mut s, E_DENY, s[H_PX], s[H_PZ], 6.0, 0.0, B_KIT)
+            } else {
+                s[H_COINS] -= B_KIT
+                s[H_KITS] += 1.0
+                emit(mut s, E_KITBUY, x, z, s[H_KITS], B_KIT, 0.0)
+            }
+        }
+    } else if kind == 7 {
+        let maxed: bool = s[H_TAMMO] >= B_CRATES_MAX
+        let afford: bool = s[H_COINS] >= B_CRATE && !maxed
+        s[H_NEAR] = 7.0
+        s[H_NEARID] = s[H_TAMMO]
+        s[H_NEARPRICE] = B_CRATE
+        s[H_NEARFLAG] = (if afford { 1.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+        if press {
+            if maxed {
+                emit(mut s, E_NEED, x, z, 3.0, s[H_TAMMO], 0.0)
+            } else if !afford {
+                emit(mut s, E_DENY, s[H_PX], s[H_PZ], 7.0, 0.0, B_CRATE)
+            } else {
+                s[H_COINS] -= B_CRATE
+                s[H_TAMMO] += 1.0
+                emit(mut s, E_CRATEBUY, x, z, s[H_TAMMO], B_CRATE, 0.0)
+            }
+        }
+    } else if kind == 8 {
+        // the workbench: nothing to do once the generator exists
+        if s[H_GEN] < 0.5 {
+            let n: u64 = base_part_count(s)
+            let ready: bool = n == 4
+            s[H_NEAR] = 8.0
+            s[H_NEARID] = n.to_f32()
+            s[H_NEARPRICE] = 0.0
+            s[H_NEARFLAG] = if ready { 1.0 } else { 0.0 }
+            if press {
+                if ready {
+                    s[H_GEN] = 1.0
+                    s[H_PARTS] = 0.0
+                    emit(mut s, E_GBUILD, x, z, 0.0, 0.0, 0.0)
+                } else {
+                    emit(mut s, E_NEED, x, z, 2.0, n.to_f32(), 0.0)
+                }
+            }
+        }
+    } else if kind == 9 {
+        base_pad_shop(mut s, o, press)
+    }
+}
+/// The generator pad: install the built generator (once), or rebuild a broken one for 15 scrap or 2,000 coins (scrap first).
+fn base_pad_shop(mut s: [f32], o: u64, press: bool) {
+    let x: f32 = s[o + 1]
+    let z: f32 = s[o + 2]
+    let gen: f32 = s[H_GEN]
+    if gen < 0.5 {
+        s[H_NEAR] = 9.0
+        s[H_NEARID] = 0.0
+        s[H_NEARPRICE] = 0.0
+        s[H_NEARFLAG] = 0.0
+        if press { emit(mut s, E_NEED, x, z, 4.0, 0.0, 0.0) }
+    } else if gen < 1.5 {
+        s[H_NEAR] = 9.0
+        s[H_NEARID] = 1.0
+        s[H_NEARPRICE] = 0.0
+        s[H_NEARFLAG] = 1.0
+        if press {
+            s[H_GEN] = 2.0
+            s[H_GENHP] = B_GEN_HP
+            s[H_GENMAX] = B_GEN_HP
+            s[GB + BG_PADX] = x
+            s[GB + BG_PADZ] = z
+            s[GB + BG_COL] = base_col_alloc(mut s, x, z, 0.85, 0.45).to_f32()
+            s[GB + BG_FD2] = 0.0
+            s[H_SABT] = 45.0 + 25.0 * rnd(mut s)
+            emit(mut s, E_GINSTALL, x, z, 0.0, 0.0, 0.0)
+        }
+    } else if gen > 2.5 {
+        let with_scrap: bool = s[H_SCRAP] >= B_FIX_SCRAP
+        let with_coins: bool = s[H_COINS] >= B_FIX_COINS
+        let afford: bool = with_scrap || with_coins
+        s[H_NEAR] = 9.0
+        s[H_NEARID] = 2.0
+        s[H_NEARPRICE] = B_FIX_COINS
+        s[H_NEARFLAG] = if afford { 1.0 } else { 0.0 }
+        if press {
+            if !afford {
+                emit(mut s, E_DENY, s[H_PX], s[H_PZ], 9.0, 2.0, B_FIX_COINS)
+            } else {
+                if with_scrap {
+                    s[H_SCRAP] -= B_FIX_SCRAP
+                    emit(mut s, E_GFIX, x, z, 0.0, B_FIX_SCRAP, 0.0)
+                } else {
+                    s[H_COINS] -= B_FIX_COINS
+                    emit(mut s, E_GFIX, x, z, 1.0, B_FIX_COINS, 0.0)
+                }
+                s[H_GEN] = 2.0
+                s[H_GENHP] = s[H_GENMAX]
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- tests
+/// The four things the shell lists on the south wall: dispenser (-15, 7.9), ammo crate (2, 7.9), workbench (-12, 7.9) and the generator pad (7.5, 6.3).
+fn base_world(mut s: [f32]) {
+    let k: [f32; 4] = [6.0, 7.0, 8.0, 9.0]
+    let px: [f32; 4] = [-15.0, 2.0, -12.0, 7.5]
+    let pz: [f32; 4] = [7.9, 7.9, 7.9, 6.3]
+    for i in 0..4 {
+        let o: u64 = IB + (30 + i) * IS
+        s[o] = k[i]
+        s[o + 1] = px[i]
+        s[o + 2] = pz[i]
+    }
+}
+fn base_evn(s: [f32], kind: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == kind { n += 1 }
+    }
+    n
+}
+fn base_press_e(mut s: [f32]) {
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016)
+    s[H_EVN] = 0.0
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016)
+    s[H_IN_USE] = 0.0
+}
+fn base_arena(mut s: [f32]) {
+    quiet_arena(mut s)
+    base_world(mut s)
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+}
+/// A turret by hand: slot t at (x, z), wired or not.
+fn base_put_turret(mut s: [f32], t: u64, x: f32, z: f32, wired: bool) {
+    let o: u64 = TB + t * TS
+    s[o] = 1.0
+    s[o + 1] = x
+    s[o + 2] = z
+    s[o + 3] = B_T_HP
+    s[o + 4] = B_T_HP
+    s[o + 5] = B_T_AMMO
+    s[o + 6] = B_T_MAXAMMO
+    s[o + 7] = if wired { 1.0 } else { 0.0 }
+}
+/// A running generator at the pad, as if installed.
+fn base_running(mut s: [f32]) {
+    s[H_GEN] = 2.0
+    s[H_GENHP] = B_GEN_HP
+    s[H_GENMAX] = B_GEN_HP
+    s[H_SABT] = 9999.0
+    s[GB + BG_PADX] = 7.5
+    s[GB + BG_PADZ] = 6.3
+}
+/// A zombie that stays where it is.
+fn base_still(mut s: [f32], kind: u64, x: f32, z: f32, hp: f32) -> u64 {
+    spawn_at(mut s, kind, x, z)
+    let slot: u64 = ZN
+    for i in 0..ZN {
+        if s[ZB + i * ZS] != 0.0 && s[ZB + i * ZS + 2] == x && s[ZB + i * ZS + 3] == z { slot = i }
+    }
+    let o: u64 = ZB + slot * ZS
+    s[o + 9] = 0.0
+    s[o + 6] = hp
+    s[o + 12] = hp
+    slot
+}
+fn base_count_part(s: [f32], id: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 && s[o + 4] == id.to_f32() { n += 1 }
+    }
+    n
+}
+test "part drops never repeat, and the whole set can be found" {
+    let s = new_state()
+    init(mut s, 31)
+    base_arena(mut s)
+    s[H_PX] = 20.0
+    s[H_PZ] = 0.0
+    let kills: u64 = 0
+    for i in 0..3000 {
+        if s[H_PARTS] < 14.5 {
+            base_on_kill(mut s, 0, 20.0, 0.0)
+            kills += 1
+            for id in 0..4 {
+                // at most one of each on the ground, and never one that is already in the bag
+                assert base_count_part(s, id) <= 1
+                assert !(base_count_part(s, id) == 1 && base_has_part(s, id))
+            }
+            base_collect_parts(mut s)
+        }
+    }
+    assert s[H_PARTS] == 15.0
+    // a few dozen kills, not thousands: 4% a kill for each of four parts
+    assert kills < 1500
+    // with all four in the bag nothing more drops
+    for i in 0..400 { base_on_kill(mut s, 0, 20.0, 0.0) }
+    for id in 0..4 { assert base_count_part(s, id) == 0 }
+}
+test "the boss always drops the first missing part, brutes drop more often than the rest" {
+    let s = new_state()
+    init(mut s, 32)
+    base_arena(mut s)
+    s[H_PX] = -12.0
+    for k in 0..4 {
+        base_on_kill(mut s, 3, 20.0, 0.0)
+        assert base_count_part(s, k) == 1
+    }
+    // all four lie on the ground: another boss kill adds nothing
+    base_on_kill(mut s, 3, 20.0, 0.0)
+    for k in 0..4 { assert base_count_part(s, k) == 1 }
+    // the second part in the bag: the boss drops the first of the rest
+    let t = new_state()
+    init(mut t, 33)
+    base_arena(mut t)
+    t[H_PARTS] = 1.0
+    base_on_kill(mut t, 3, 20.0, 0.0)
+    assert base_count_part(t, 0) == 0
+    assert base_count_part(t, 1) == 1
+    // brutes: about a quarter, shamblers about four in a hundred
+    let u = new_state()
+    init(mut u, 34)
+    base_arena(mut u)
+    let brute: u64 = 0
+    let shambler: u64 = 0
+    for i in 0..2000 {
+        for k in 0..PN { u[PB + k * PS] = 0.0 }
+        u[H_PARTS] = 0.0
+        base_on_kill(mut u, 2, 20.0, 0.0)
+        if base_count_part(u, 0) + base_count_part(u, 1) + base_count_part(u, 2) + base_count_part(u, 3) > 0 { brute += 1 }
+        for k in 0..PN { u[PB + k * PS] = 0.0 }
+        base_on_kill(mut u, 0, 20.0, 0.0)
+        if base_count_part(u, 0) + base_count_part(u, 1) + base_count_part(u, 2) + base_count_part(u, 3) > 0 { shambler += 1 }
+    }
+    assert brute > 400 && brute < 600
+    assert shambler > 40 && shambler < 130
+    // no parts once the generator is built
+    for k in 0..PN { u[PB + k * PS] = 0.0 }
+    u[H_GEN] = 1.0
+    for i in 0..300 { base_on_kill(mut u, 3, 20.0, 0.0) }
+    assert base_count_part(u, 0) + base_count_part(u, 1) + base_count_part(u, 2) + base_count_part(u, 3) == 0
+}
+test "a part is picked up by walking over it, and the pickup does not hand out a gun" {
+    let s = new_state()
+    init(mut s, 35)
+    base_arena(mut s)
+    base_part_drop(mut s, 2, -12.0, 0.4)
+    s[H_EVN] = 0.0
+    step(mut s, 0.016)
+    assert base_has_part(s, 2)
+    assert s[H_PARTS] == 4.0
+    assert base_count_part(s, 2) == 0
+    assert base_evn(s, E_PART) == 1
+    assert s[H_TLEFT] == 0.0
+}
+test "the workbench builds the generator only with all four parts" {
+    let s = new_state()
+    init(mut s, 36)
+    base_arena(mut s)
+    s[H_PX] = -12.0
+    s[H_PZ] = 7.0
+    s[H_PARTS] = 7.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 0.0
+    assert s[H_NEAR] == 8.0
+    assert s[H_NEARID] == 3.0
+    assert base_evn(s, E_NEED) == 1
+    s[H_PARTS] = 15.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 1.0
+    assert s[H_PARTS] == 0.0
+    assert base_evn(s, E_GBUILD) == 1
+    // built once: the bench no longer offers anything
+    base_press_e(mut s)
+    assert s[H_GEN] == 1.0
+    assert s[H_NEAR] == 0.0
+}
+test "the generator installs once, on the pad, and puts a collider and a distance map in the world" {
+    let s = new_state()
+    init(mut s, 37)
+    base_arena(mut s)
+    // nothing built yet: the pad only says so
+    s[H_PX] = 7.5
+    s[H_PZ] = 4.5
+    base_press_e(mut s)
+    assert s[H_GEN] == 0.0
+    assert s[H_NEAR] == 9.0
+    assert s[H_NEARID] == 0.0
+    s[H_GEN] = 1.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 2.0
+    assert s[H_GENHP] == 300.0
+    assert s[H_GENMAX] == 300.0
+    assert base_evn(s, E_GINSTALL) == 1
+    assert s[H_SABT] >= 45.0 && s[H_SABT] <= 70.0
+    let slot: u64 = s[GB + BG_COL].to_u64()
+    assert slot > 0
+    assert s[CB + (slot - 1) * CS + 2] > 0.0
+    // one time only: pressing again changes nothing, damage is not healed
+    s[H_GENHP] = 100.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 2.0
+    assert s[H_GENHP] == 100.0
+    assert s[H_NEAR] == 0.0
+    // the walkers' map now blocks the generator's cells, and FD2 reaches the rest of the street from the cell in front of it
+    for i in 0..10 { step(mut s, 0.016) }
+    assert s[GB + BG_FD2] == 1.0
+    assert s[FB0 + cell_of(7.5, 6.3)] > 0.5
+    assert s[FD2 + cell_of(-12.0, 0.0)] < 9000.0
+    assert s[FD2 + cell_of(16.0, 0.0)] < 9000.0
+    assert s[FD2 + cell_of(-8.0, -5.0)] < 9000.0
+    assert s[FD2 + cell_of(7.5, 5.0)] < 3.0
+}
+test "a broken generator is rebuilt for 15 scrap or 2,000 coins, scrap first, and the wiring stays" {
+    let s = new_state()
+    init(mut s, 38)
+    base_arena(mut s)
+    base_running(mut s)
+    base_put_turret(mut s, 0, -12.0, 3.0, true)
+    s[H_GEN] = 3.0
+    s[H_GENHP] = 0.0
+    s[H_PX] = 7.5
+    s[H_PZ] = 4.5
+    // short of both
+    s[H_SCRAP] = 14.0
+    s[H_COINS] = 1999.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 3.0
+    assert s[H_COINS] == 1999.0
+    assert s[H_SCRAP] == 14.0
+    assert base_evn(s, E_DENY) == 1
+    assert s[H_NEARFLAG] == 0.0
+    // scrap is spent first
+    s[H_SCRAP] = 15.0
+    s[H_COINS] = 5000.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 2.0
+    assert s[H_GENHP] == 300.0
+    assert s[H_SCRAP] == 0.0
+    assert s[H_COINS] == 5000.0
+    assert s[TB + 7] == 1.0
+    // then coins
+    s[H_GEN] = 3.0
+    s[H_GENHP] = 0.0
+    s[H_SCRAP] = 14.0
+    s[H_COINS] = 2000.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 2.0
+    assert s[H_COINS] == 0.0
+    assert s[H_SCRAP] == 14.0
+    assert s[TB + 7] == 1.0
+    // a running generator offers no rebuild
+    base_press_e(mut s)
+    assert s[H_COINS] == 0.0
+}
+test "a turret goes where the rules allow, and says why when it cannot" {
+    let s = new_state()
+    init(mut s, 39)
+    base_arena(mut s)
+    s[H_KITS] = 2.0
+    s[H_PLACE] = 1.0
+    // where it stands is judged every step so the shell can colour the ghost
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 3.0
+    step(mut s, 0.016)
+    assert s[H_PLACEOK] == 1.0
+    assert s[H_PLACEWHY] == 0.0
+    // too far (more than 9 m)
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 9.5
+    step(mut s, 0.016)
+    assert s[H_PLACEOK] == 0.0
+    assert s[H_PLACEWHY] == 2.0
+    s[H_EVN] = 0.0
+    s[H_IN_PLACE] = 1.0
+    step(mut s, 0.016)
+    assert s[H_KITS] == 2.0
+    assert base_evn(s, E_NOPLACE) == 1
+    assert base_evn(s, E_DENY) == 1
+    assert base_turret_count(s) == 0
+    // inside a prop (the crates at -14, -7)
+    s[H_PZ] = -3.0
+    assert base_place_why(s, -14.0, -7.0) == 3
+    // outside the open zones: past the south edge, and past the gate wall
+    s[H_PZ] = 8.0
+    assert base_place_why(s, -12.0, 10.4) == 4
+    s[H_PX] = 19.0
+    s[H_PZ] = 6.0
+    assert base_place_why(s, 20.6, 6.0) == 4
+    // too close to the hero
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    assert base_place_why(s, -12.3, 0.3) == 6
+    // on the pad
+    s[H_PX] = 5.0
+    s[H_PZ] = 4.0
+    assert base_place_why(s, 7.0, 5.0) == 7
+    // a good spot: the turret is made, the kit is used, the placing mode ends
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    s[H_PLACE] = 1.0
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 3.0
+    s[H_EVN] = 0.0
+    s[H_IN_PLACE] = 1.0
+    step(mut s, 0.016)
+    assert s[H_KITS] == 1.0
+    assert s[H_PLACE] == 0.0
+    assert s[H_TNUM] == 1.0
+    assert s[TB] == 1.0
+    assert s[TB + 1] == -12.0
+    assert s[TB + 2] == 3.0
+    assert s[TB + 3] == 120.0
+    assert s[TB + 4] == 120.0
+    assert s[TB + 5] == 60.0
+    assert s[TB + 7] == 0.0
+    assert base_evn(s, E_TPLACE) == 1
+    assert s[H_IN_PLACE] == 0.0
+    let slot: u64 = s[TB + 13].to_u64()
+    assert slot > 0
+    assert s[CB + (slot - 1) * CS] == -12.0
+    // another one 2.5 m away is too close, 3.5 m away is fine
+    assert base_place_why(s, -12.0, 5.5) == 5
+    assert base_place_why(s, -12.0, 6.5) == 0
+    // no kit, no turret
+    s[H_KITS] = 0.0
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 6.5
+    s[H_IN_PLACE] = 1.0
+    step(mut s, 0.016)
+    assert base_turret_count(s) == 1
+}
+test "a turret is solid: the hero walks round it" {
+    let s = new_state()
+    init(mut s, 40)
+    base_arena(mut s)
+    s[H_KITS] = 1.0
+    s[H_PLACEX] = -9.0
+    s[H_PLACEZ] = -3.0
+    s[H_IN_PLACE] = 1.0
+    step(mut s, 0.016)
+    assert base_turret_count(s) == 1
+    s[H_PX] = -12.0
+    s[H_PZ] = -3.0
+    s[H_IN_MX] = 1.0
+    for i in 0..200 { step(mut s, 0.016) }
+    assert s[H_PX] < -9.0 - 0.45 - 0.4
+}
+test "an unwired turret, or one with the generator off, does nothing; wired and powered it shoots" {
+    let s = new_state()
+    init(mut s, 41)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -12.0, 3.0, false)
+    base_still(mut s, 0, -12.0, 8.0, 50.0)
+    base_running(mut s)
+    for i in 0..120 { step(mut s, 0.016) }
+    // installed but not wired
+    assert s[TB + 5] == 60.0
+    assert s[TB + 8] == 0.0
+    // wired, generator broken
+    s[TB + 7] = 1.0
+    s[H_GEN] = 3.0
+    for i in 0..120 { step(mut s, 0.016) }
+    assert s[TB + 5] == 60.0
+    assert s[TB + 8] == 0.0
+    // wired and running
+    s[H_GEN] = 2.0
+    for i in 0..120 { step(mut s, 0.016) }
+    assert s[TB + 5] < 60.0
+    assert s[TB + 8] == 1.0
+    // the generator is lost again: it stops
+    s[H_GEN] = 3.0
+    let left: f32 = s[TB + 5]
+    for i in 0..120 { step(mut s, 0.016) }
+    assert s[TB + 5] == left
+}
+test "a turret fires every 0.22 s with a bullet of 1.5 damage at wave 1, more as the waves climb, and stops when it is empty" {
+    let s = new_state()
+    init(mut s, 42)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -12.0, 3.0, true)
+    base_still(mut s, 0, -12.0, 8.0, 9999.0)
+    base_running(mut s)
+    s[H_EVN] = 0.0
+    step(mut s, 0.016)
+    // the first bullet: owner 1, 1.5 damage
+    let found: u64 = 0
+    for i in 0..BN {
+        let o: u64 = BB + i * BS
+        if s[o] != 0.0 && s[o + 9] == 1.0 { found += 1; assert s[o + 6] == 1.5 }
+    }
+    assert found == 1
+    assert base_evn(s, E_TFIRE) == 1
+    // two seconds: about nine more
+    let shots: u64 = 1
+    for i in 0..125 {
+        s[H_EVN] = 0.0
+        step(mut s, 0.016)
+        shots += base_evn(s, E_TFIRE)
+    }
+    assert shots >= 9 && shots <= 11
+    assert s[TB + 5] == 60.0 - shots.to_f32()
+    // wave 31 and later: 1.5 x 2.5 = 3.75
+    let t = new_state()
+    init(mut t, 43)
+    base_arena(mut t)
+    t[H_WAVE] = 31.0
+    base_put_turret(mut t, 0, -12.0, 3.0, true)
+    base_still(mut t, 0, -12.0, 8.0, 9999.0)
+    base_running(mut t)
+    step(mut t, 0.016)
+    let big: f32 = 0.0
+    for i in 0..BN { if t[BB + i * BS] != 0.0 { big = t[BB + i * BS + 6] } }
+    assert big == 3.75
+    t[H_WAVE] = 500.0
+    t[TB + 9] = 0.0
+    step(mut t, 0.016)
+    for i in 0..BN { if t[BB + i * BS] != 0.0 { assert t[BB + i * BS + 6] <= 3.75 } }
+    // empty: three rounds, three shots, one click, then nothing
+    let u = new_state()
+    init(mut u, 44)
+    base_arena(mut u)
+    base_put_turret(mut u, 0, -12.0, 3.0, true)
+    u[TB + 5] = 3.0
+    base_still(mut u, 0, -12.0, 8.0, 9999.0)
+    base_running(mut u)
+    let clicks: u64 = 0
+    let fired: u64 = 0
+    for i in 0..200 {
+        u[H_EVN] = 0.0
+        step(mut u, 0.016)
+        clicks += base_evn(u, E_TEMPTY)
+        fired += base_evn(u, E_TFIRE)
+    }
+    assert fired == 3
+    assert clicks == 1
+    assert u[TB + 5] == 0.0
+}
+test "a crate loads 60 rounds into the turret you stand at, up to its limit, and is not wasted on a full one" {
+    let s = new_state()
+    init(mut s, 45)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -12.0, 2.0, true)
+    base_running(mut s)
+    s[TB + 5] = 0.0
+    s[H_TAMMO] = 3.0
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    base_press_e(mut s)
+    assert s[TB + 5] == 60.0
+    assert s[H_TAMMO] == 2.0
+    assert s[H_NEAR] == 10.0
+    assert s[H_NEARID] == 1.0
+    assert base_evn(s, E_TLOAD) == 1
+    base_press_e(mut s)
+    assert s[TB + 5] == 120.0
+    assert s[H_TAMMO] == 1.0
+    // full: no prompt, the crate stays in the bag
+    base_press_e(mut s)
+    assert s[TB + 5] == 120.0
+    assert s[H_TAMMO] == 1.0
+    assert s[H_NEAR] == 0.0
+    // part full: topped up to the limit, one crate used
+    s[TB + 5] = 100.0
+    base_press_e(mut s)
+    assert s[TB + 5] == 120.0
+    assert s[H_TAMMO] == 0.0
+    // no crates, no prompt
+    s[TB + 5] = 10.0
+    base_press_e(mut s)
+    assert s[TB + 5] == 10.0
+}
+test "standing at an unwired turret the use key wires it, but only once a generator is installed" {
+    let s = new_state()
+    init(mut s, 46)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -12.0, 2.0, false)
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    // no generator yet
+    base_press_e(mut s)
+    assert s[TB + 7] == 0.0
+    assert s[H_NEAR] == 0.0
+    base_running(mut s)
+    base_press_e(mut s)
+    assert s[TB + 7] == 1.0
+    assert s[H_NEAR] == 10.0
+    assert s[H_NEARID] == 0.0
+    assert base_evn(s, E_TWIRE) == 1
+    // wired once: it stays wired when the generator breaks
+    s[H_GEN] = 3.0
+    base_press_e(mut s)
+    assert s[TB + 7] == 1.0
+    // a table item that is nearer wins over the turret, and the turret wins when it is nearer
+    let t = new_state()
+    init(mut t, 65)
+    base_arena(mut t)
+    base_running(mut t)
+    base_put_turret(mut t, 0, 2.0, 5.5, false)
+    t[H_COINS] = 1000.0
+    t[H_PX] = 2.0
+    t[H_PZ] = 7.0
+    base_press_e(mut t)
+    assert t[H_TAMMO] == 1.0
+    assert t[H_COINS] == 650.0
+    assert t[TB + 7] == 0.0
+    t[H_PZ] = 6.0
+    base_press_e(mut t)
+    assert t[TB + 7] == 1.0
+    assert t[H_COINS] == 650.0
+}
+test "turrets kill what is in range with a clear line, and leave the rest" {
+    let s = new_state()
+    init(mut s, 47)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -18.0, -2.0, true)
+    base_running(mut s)
+    let near: u64 = base_still(mut s, 0, -18.0, 4.0, 3.0)
+    let far: u64 = base_still(mut s, 0, -6.5, -2.0, 3.0)
+    let kills0: f32 = s[H_KILLS]
+    for i in 0..200 { step(mut s, 0.016); s[H_EVN] = 0.0 }
+    assert s[ZB + near * ZS] == 0.0
+    assert s[H_KILLS] == kills0 + 1.0
+    // 11.5 m is out of range: that one stands untouched
+    assert s[ZB + far * ZS] == 1.0
+    assert s[ZB + far * ZS + 6] == 3.0
+    // behind a prop there is no line: it is skipped, and the next one with a clear line is shot
+    let t = new_state()
+    init(mut t, 48)
+    base_arena(mut t)
+    base_put_turret(mut t, 0, -12.0, 0.0, true)
+    base_running(mut t)
+    let o: u64 = CB + 70 * CS
+    t[o] = -12.0
+    t[o + 1] = 3.0
+    t[o + 2] = 1.0
+    t[o + 3] = 0.5
+    t[o + 5] = 1.0
+    t[H_FLOWOK] = 0.0
+    let hidden: u64 = base_still(mut t, 0, -12.0, 6.0, 3.0)
+    let open: u64 = base_still(mut t, 0, -16.0, 6.0, 3.0)
+    for i in 0..60 { step(mut t, 0.016); t[H_EVN] = 0.0 }
+    assert t[ZB + hidden * ZS] == 1.0
+    assert t[ZB + open * ZS] == 0.0
+}
+test "turret kills pay the player, like any kill" {
+    let s = new_state()
+    init(mut s, 49)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -12.0, 0.0, true)
+    base_running(mut s)
+    let z: u64 = base_still(mut s, 0, -12.0, 5.0, 3.0)
+    for i in 0..120 { step(mut s, 0.016) }
+    assert s[ZB + z * ZS] == 0.0
+    assert s[H_SCORE] > 0.0
+    let coins: u64 = 0
+    for i in 0..PN { if s[PB + i * PS] != 0.0 && s[PB + i * PS + 1] == 0.0 { coins += 1 } }
+    assert coins == 1
+}
+test "zombies near a turret and farther from the hero attack it until it is gone; the hero is left alone" {
+    let s = new_state()
+    init(mut s, 50)
+    base_arena(mut s)
+    s[H_PX] = -18.0
+    s[H_PZ] = 8.0
+    base_put_turret(mut s, 0, -6.0, 0.0, false)
+    let col: u64 = base_col_alloc(mut s, -6.0, 0.0, 0.45, -1.0)
+    s[TB + 13] = col.to_f32()
+    s[H_TNUM] = 1.0
+    let z: u64 = base_still(mut s, 0, -4.0, 0.0, 9999.0)
+    // let it walk
+    s[ZB + z * ZS + 9] = 1.9
+    let hp0: f32 = s[H_HP]
+    let t0: f32 = s[TB + 3]
+    for i in 0..300 { step(mut s, 0.016) }
+    assert s[TB + 3] < t0
+    assert s[ZB + z * ZS + 18] == 1.0
+    assert s[H_HP] == hp0
+    s[H_EVN] = 0.0
+    for i in 0..1100 { step(mut s, 0.016) }
+    assert s[TB] == 0.0
+    assert s[H_TNUM] == 0.0
+    assert s[CB + (col - 1) * CS + 2] == 0.0
+    // its kit is lost: the hero's kits did not come back
+    assert s[H_KITS] == 0.0
+    // and the zombie goes back to the hero
+    for i in 0..60 { step(mut s, 0.016) }
+    assert s[ZB + z * ZS + 18] == 0.0
+}
+test "a turret destroyed raises event 42 once, and the zombie's hit lands every 0.8 s" {
+    let s = new_state()
+    init(mut s, 51)
+    base_arena(mut s)
+    s[H_PX] = -18.0
+    s[H_PZ] = 8.0
+    base_put_turret(mut s, 0, -6.0, 0.0, false)
+    s[H_TNUM] = 1.0
+    // a brute stands next to it: 20 damage x 1.015 a hit
+    base_still(mut s, 2, -5.2, 0.0, 9999.0)
+    let hits: u64 = 0
+    let broke: u64 = 0
+    let last: f32 = s[TB + 3]
+    let t: f32 = 0.0
+    for i in 0..1200 {
+        s[H_EVN] = 0.0
+        step(mut s, 0.016)
+        t += 0.016
+        if s[TB + 3] < last { hits += 1; last = s[TB + 3] }
+        broke += base_evn(s, E_TBREAK)
+    }
+    assert broke == 1
+    // 120 hp in hits of about 20.3: six hits, about 0.8 s apart
+    assert hits >= 5 && hits <= 7
+}
+test "normal zombies still go for the hero when the hero is nearer" {
+    let s = new_state()
+    init(mut s, 52)
+    base_arena(mut s)
+    base_put_turret(mut s, 0, -6.0, 0.0, false)
+    s[H_TNUM] = 1.0
+    s[H_PX] = -3.5
+    s[H_PZ] = 0.0
+    let z: u64 = base_still(mut s, 0, -4.0, 0.0, 9999.0)
+    s[ZB + z * ZS + 9] = 1.9
+    let t0: f32 = s[TB + 3]
+    for i in 0..200 { step(mut s, 0.016) }
+    assert s[ZB + z * ZS + 18] == 0.0
+    assert s[TB + 3] == t0
+    // 3 m is the limit: a turret farther than that is ignored
+    let t = new_state()
+    init(mut t, 53)
+    base_arena(mut t)
+    base_put_turret(mut t, 0, -6.0, 0.0, false)
+    t[H_TNUM] = 1.0
+    t[H_PX] = -18.0
+    t[H_PZ] = 8.0
+    let w: u64 = base_still(mut t, 0, -2.0, 0.0, 9999.0)
+    t[ZB + w * ZS + 9] = 1.9
+    step(mut t, 0.016)
+    assert t[ZB + w * ZS + 18] == 0.0
+    // a boss ignores turrets
+    let u = new_state()
+    init(mut u, 54)
+    base_arena(mut u)
+    base_put_turret(mut u, 0, -6.0, 0.0, false)
+    u[H_TNUM] = 1.0
+    u[H_PX] = -18.0
+    u[H_PZ] = 8.0
+    let b: u64 = base_still(mut u, 3, -5.0, 0.0, 9999.0)
+    step(mut u, 0.016)
+    assert u[ZB + b * ZS + 18] == 0.0
+}
+test "the saboteur is a kind of its own: not a boss, six shamblers tough, quick, and worth 400 coins and two scrap" {
+    assert z_rad(4) == z_rad(0)
+    assert z_coin(4) == 400.0
+    assert z_pts(4) < z_pts(3)
+    assert base_sab_hp(1.0) == 6.0 * z_hp(0, 1.0)
+    let s = new_state()
+    init(mut s, 55)
+    base_arena(mut s)
+    let z: u64 = base_still(mut s, 4, -11.3, -9.9, 18.0)
+    let o: u64 = ZB + z * ZS
+    assert s[o + 1] == 4.0
+    assert s[H_BIDX] == 0.0
+    assert s[H_BOSSHP] == 0.0
+    // spawn_at sets the speed from 2.6 (we set it to 0 to hold it still); check the formula by spawning another
+    spawn_at(mut s, 4, -4.3, -9.9)
+    let speed: f32 = 0.0
+    for i in 0..ZN { if s[ZB + i * ZS] != 0.0 && s[ZB + i * ZS + 2] == -4.3 { speed = s[ZB + i * ZS + 9] } }
+    assert speed > 2.6 * 0.85 * 1.02 && speed < 2.6 * 1.2 * 1.03
+    // killing it: a coin pickup worth 400, two scrap
+    s[H_EVN] = 0.0
+    kill_zombie(mut s, o, 0.0, 1.0)
+    let scrap: u64 = 0
+    let rich: u64 = 0
+    for i in 0..PN {
+        let p: u64 = PB + i * PS
+        if s[p] != 0.0 && s[p + 1] == 7.0 && s[p + 4] == 1.0 { scrap += 1 }
+        if s[p] != 0.0 && s[p + 1] == 0.0 && s[p + 4] == 400.0 { rich += 1 }
+    }
+    assert scrap == 2
+    assert rich == 1
+    assert base_evn(s, E_SABKILL) == 1
+}
+test "a saboteur follows the generator's map across the street and breaks the generator, ignoring the hero" {
+    let s = new_state()
+    init(mut s, 56)
+    base_arena(mut s)
+    s[H_PX] = -9.5
+    s[H_PZ] = -8.0
+    base_running(mut s)
+    s[GB + BG_COL] = base_col_alloc(mut s, 7.5, 6.3, 0.85, 0.45).to_f32()
+    // from the far north-west window
+    let z: u64 = base_still(mut s, 4, -11.3, -9.9, 9999.0)
+    let o: u64 = ZB + z * ZS
+    s[o + 9] = 2.6
+    let hp0: f32 = s[H_HP]
+    let broke: f32 = -1.0
+    let hits: u64 = 0
+    for i in 0..4000 {
+        s[H_EVN] = 0.0
+        step(mut s, 0.016)
+        hits += base_evn(s, E_GHIT)
+        if s[H_GEN] == 3.0 && broke < 0.0 { broke = s[H_T] }
+    }
+    // it did not touch the hero standing beside its start, and nobody told it to fight
+    assert s[H_HP] == hp0
+    assert s[o + 18] == 9.0
+    assert s[H_GEN] == 3.0
+    assert s[H_GENHP] == 0.0
+    // walking about 25 m at 2.6 m/s, then 300 hp at 25 a second: well under 30 s, and not at once
+    assert broke > 12.0 && broke < 40.0
+    // the hits are throttled to about three a second
+    assert hits >= 10 && hits <= 60
+}
+test "a group of saboteurs marches through the arena's props to the generator, from different windows" {
+    let s = new_state()
+    init(mut s, 57)
+    base_arena(mut s)
+    s[H_PX] = -17.0
+    s[H_PZ] = 9.0
+    base_running(mut s)
+    s[GB + BG_COL] = base_col_alloc(mut s, 7.5, 6.3, 0.85, 0.45).to_f32()
+    s[H_GENHP] = 9999.0
+    s[H_GENMAX] = 9999.0
+    let xs: [f32; 3] = [-11.3, 9.7, -18.9]
+    let zs: [f32; 3] = [-9.9, -9.9, 2.0]
+    for i in 0..3 { base_still(mut s, 4, xs[i], zs[i], 9999.0); }
+    for k in 0..ZN { if s[ZB + k * ZS] != 0.0 { s[ZB + k * ZS + 9] = 3.0 } }
+    for i in 0..2500 { step(mut s, 0.016); s[H_EVN] = 0.0 }
+    // all three are standing at the generator within its reach
+    let near: u64 = 0
+    for k in 0..ZN {
+        let o: u64 = ZB + k * ZS
+        if s[o] != 0.0 {
+            let dx: f32 = s[o + 2] - 7.5
+            let dz: f32 = s[o + 3] - 6.3
+            if dx * dx + dz * dz < B_GEN_REACH * B_GEN_REACH { near += 1 }
+        }
+    }
+    assert near == 3
+    assert s[H_TELE] < 0.5
+}
+test "saboteur groups come every 45 to 70 seconds early on, never under 30, in numbers that grow to three" {
+    let s = new_state()
+    init(mut s, 58)
+    base_arena(mut s)
+    base_running(mut s)
+    s[H_WAVE] = 1.0
+    let lo: f32 = 999.0
+    let hi: f32 = 0.0
+    for i in 0..300 {
+        let v: f32 = base_sab_interval(mut s)
+        if v < lo { lo = v }
+        if v > hi { hi = v }
+    }
+    assert lo >= 45.0 && hi <= 70.0
+    s[H_WAVE] = 20.0
+    lo = 999.0
+    for i in 0..300 { let v: f32 = base_sab_interval(mut s); if v < lo { lo = v } }
+    assert lo >= 30.0 && lo < 45.0
+    s[H_WAVE] = 400.0
+    for i in 0..50 { assert base_sab_interval(mut s) == 30.0 }
+    // 1 + one per eight waves, at most three
+    s[H_WAVE] = 1.0
+    assert base_sab_count(s) == 1
+    s[H_WAVE] = 7.0
+    assert base_sab_count(s) == 1
+    s[H_WAVE] = 8.0
+    assert base_sab_count(s) == 2
+    s[H_WAVE] = 16.0
+    assert base_sab_count(s) == 3
+    s[H_WAVE] = 99.0
+    assert base_sab_count(s) == 3
+    // the timer runs only while the generator runs; at zero a group arrives, far from the pad, and the timer starts again
+    let t = new_state()
+    init(mut t, 59)
+    base_arena(mut t)
+    base_running(mut t)
+    t[H_WAVE] = 8.0
+    t[H_SABT] = 0.05
+    t[H_PX] = -17.0
+    t[H_PZ] = 9.0
+    t[H_GENHP] = 9999.0
+    t[H_GENMAX] = 9999.0
+    for i in 0..6 { step(mut t, 0.016) }
+    assert t[H_SABN] == 2.0
+    assert base_evn(t, E_SABOT) <= 1
+    assert t[H_SABT] >= 30.0 && t[H_SABT] <= 70.0
+    for k in 0..ZN {
+        let o: u64 = ZB + k * ZS
+        if t[o] != 0.0 && t[o + 1] == 4.0 {
+            let dx: f32 = t[o + 2] - 7.5
+            let dz: f32 = t[o + 3] - 6.3
+            assert dx * dx + dz * dz > 100.0
+        }
+    }
+    // a broken generator brings no more
+    let u = new_state()
+    init(mut u, 60)
+    base_arena(mut u)
+    base_running(mut u)
+    u[H_GEN] = 3.0
+    u[H_SABT] = 0.05
+    for i in 0..10 { step(mut u, 0.016) }
+    assert u[H_SABN] == 0.0
+    // and before the generator exists, none either
+    let v = new_state()
+    init(mut v, 61)
+    base_arena(mut v)
+    v[H_SABT] = 0.0
+    for i in 0..10 { step(mut v, 0.016) }
+    assert v[H_SABN] == 0.0
+}
+test "the turret dispenser and the ammo crate: prices, and the limits of four turrets in all and six crates" {
+    let s = new_state()
+    init(mut s, 62)
+    base_arena(mut s)
+    s[H_COINS] = 20000.0
+    s[H_PX] = -15.0
+    s[H_PZ] = 7.0
+    base_press_e(mut s)
+    assert s[H_KITS] == 1.0
+    assert s[H_COINS] == 18500.0
+    assert s[H_NEAR] == 6.0
+    assert s[H_NEARPRICE] == 1500.0
+    assert base_evn(s, E_KITBUY) == 1
+    base_press_e(mut s)
+    base_press_e(mut s)
+    base_press_e(mut s)
+    assert s[H_KITS] == 4.0
+    assert s[H_COINS] == 14000.0
+    // the fifth is refused: no coins taken, flagged as maxed
+    base_press_e(mut s)
+    assert s[H_KITS] == 4.0
+    assert s[H_COINS] == 14000.0
+    assert s[H_NEARFLAG] == 4.0
+    // kits and standing turrets count together
+    s[H_KITS] = 2.0
+    base_put_turret(mut s, 0, -12.0, 3.0, false)
+    base_put_turret(mut s, 1, -12.0, 6.5, false)
+    base_press_e(mut s)
+    assert s[H_KITS] == 2.0
+    s[H_KITS] = 1.0
+    base_press_e(mut s)
+    assert s[H_KITS] == 2.0
+    // too poor
+    s[H_KITS] = 0.0
+    s[H_COINS] = 1499.0
+    base_press_e(mut s)
+    assert s[H_KITS] == 0.0
+    assert base_evn(s, E_DENY) == 1
+    // ammo crates: 350 each, six at most
+    s[H_COINS] = 5000.0
+    s[H_PX] = 2.0
+    s[H_PZ] = 7.0
+    for i in 0..6 { base_press_e(mut s) }
+    assert s[H_TAMMO] == 6.0
+    assert s[H_COINS] == 5000.0 - 6.0 * 350.0
+    base_press_e(mut s)
+    assert s[H_TAMMO] == 6.0
+    assert s[H_COINS] == 5000.0 - 6.0 * 350.0
+    assert s[H_NEARFLAG] == 4.0
+    s[H_TAMMO] = 0.0
+    s[H_COINS] = 349.0
+    base_press_e(mut s)
+    assert s[H_TAMMO] == 0.0
+}
+test "the base state starts empty and a new run clears it" {
+    let s = new_state()
+    init(mut s, 63)
+    base_arena(mut s)
+    base_running(mut s)
+    s[H_KITS] = 3.0
+    s[H_TAMMO] = 2.0
+    base_put_turret(mut s, 2, -12.0, 3.0, true)
+    init(mut s, 64)
+    assert s[H_GEN] == 0.0
+    assert s[H_PARTS] == 0.0
+    assert s[H_KITS] == 0.0
+    assert s[H_TAMMO] == 0.0
+    assert s[H_PLACE] == 0.0
+    assert base_turret_count(s) == 0
+    assert s[H_SABN] == 0.0
+}
