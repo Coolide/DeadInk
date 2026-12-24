@@ -6,7 +6,7 @@ import { loadBlood } from '../web/src/sim.js';
 import { TRACK_NAMES } from '../web/src/audio.js';
 const wasm = await readFile(new URL('../web/wasm/deadink.wasm', import.meta.url));
 globalThis.fetch = async () => ({ arrayBuffer: async () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
-const SR = 48000, BARS = [24, 16, 16, 24, 24, 16, 24, 12], b = await loadBlood('x'), sc = b.scratch(4400000);
+const SR = 48000, BARS = [24, 16, 16, 24, 24, 16, 24, 12, 22, 14, 11, 22, 28], b = await loadBlood('x'), sc = b.scratch(4400000);
 const arg = process.argv[2] ?? '0', list = arg === 'all' ? Object.keys(TRACK_NAMES).map(Number) : [+arg || 0];
 const bands = [[20, 80], [80, 150], [150, 400], [400, 1200], [1200, 2500], [2500, 5000], [5000, 24000]];
 let total = 0;
