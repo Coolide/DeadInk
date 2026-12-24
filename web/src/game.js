@@ -70,7 +70,7 @@ function padTex(label, col, sub) {
     g.strokeStyle = css(col, 1.1, .95); g.lineWidth = 6; g.beginPath(); g.arc(128, 128, 96, 0, 6.3); g.stroke(); g.lineWidth = 3; g.setLineDash([10, 9]); g.beginPath(); g.arc(128, 128, 78, 0, 6.3); g.stroke(); g.setLineDash([]);
     words(g, label, 128, 122, 74, '#fff6dc', { glow: css(col), max: 130 }); if (sub) words(g, sub, 128, 176, 22, css(col, 1.25), { max: 120 }); }, { cap: 192 });
 }
-const gateX = GATE_X, padX = [-4.6, 17.7, 33.6, 46.7, 71.7], gatePads = [];   // gates 4 and 5 (freight yard, foundry) are built and animated by world.zones
+const gateX = GATE_X, padX = [-4.6, 17.7, 33.6, 47.3, 71.9], gatePads = [];   // gates 4 and 5 (freight yard, foundry) are built and animated by world.zones
 function makePads(x, z, label, sub, size) { const mk = (c) => decal(stage, padTex(label, c, sub), x, z, size, size, 0, { glow: .5, opacity: 1 }); const r = mk('#98a0c8'), gr = mk('#ffd800'); const show = (m, on) => { m.position.y = on ? .03 : -60; }; return { r, g: gr, set(open, afford) { show(r, !open && !afford); show(gr, !open && afford); } }; }
 const fmt = (n) => Math.floor(n).toLocaleString('en');
 const f0 = blood.view();

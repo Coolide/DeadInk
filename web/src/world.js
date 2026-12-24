@@ -4,6 +4,8 @@ import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, c
 import { crate, barrel, barrier, press, roll, dumpster, cone, woodT } from './props.js';
 import { machine as makeMachine, wallBoard, coinGeo, coinMat, stackGeo, cashGeo, cashMat, noteMat } from './items.js';
 import { WIN_X, WEST_Z, HOLE_X } from './layout.js';
+import { zoneColliders } from './zonemap.js';
+import { buildZones } from './zones.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -80,11 +82,10 @@ export function buildWorld(stage) {
   neon(city, LAMPS, 'ZONE 3', 20.2, 5.6, 0, 3.4, 1.3, 0xffd23a, { face: 'x', range: 12, power: 1.4 });
 
   // ---- buildings: north row, west end, thin dividing wall with the gate, east end, low wall to the south
-  let i = 0; for (let x = -34; x < 56; x += 14, i++) building(city, LAMPS, x + 7, -17.5, 14, 13, 11 + [4, 12, 7, 2, 9][i % 5], WL[i % 4], { s: shopSets[i % 4] }, { faces: 's', uo: i * .25 });
+  let i = 0; for (let x = -34; x < 50; x += 14, i++) building(city, LAMPS, x + 7, -17.5, 14, 13, 11 + [4, 12, 7, 2, 9][i % 5], WL[i % 4], { s: shopSets[i % 4] }, { faces: 's', uo: i * .25 });
   building(city, LAMPS, -27, 0, 14, 24, 14, WL[2], { e: [SH.shoe, SH.wash] }, { faces: 'e' });
   for (const zc of [-7.5, 7.5]) building(city, LAMPS, 20.6, zc, 1.4, 7, 6.5, WL[0], {}, { faces: 'we' });
   new Build().ink('#5a5070').box(1.5, 2.9, 8.2, 20.6, 5.05, 0).ink('#8c90ac').box(1.7, .3, 8.4, 20.6, 3.62, 0).mesh(BAKED_PLAIN, city, { lamps: LAMPS });   // lintel over the gate
-  building(city, LAMPS, 56, 0, 14, 24, 14, WL[3], { w: [SH.shut, SH.hw] }, { faces: 'w' });
   building(city, LAMPS, 15, 12.1, 70, 1.2, 1.1, WL[1], {}, { faces: 'n', trim: '#4a4460' });
   stage.dry.push(new Build().ink('#262238').quad([-140, -.04, 90], [160, -.04, 90], [160, -.04, -90], [-140, -.04, -90]).mesh(mat({}), scene));   // dry: the wet ground must not mirror it
 
@@ -149,7 +150,7 @@ export function buildWorld(stage) {
   wallGun('shotgun', 'SHOTGUN', 3, 900, 4.65, -10.88, 0);
   wallGun('revolver', 'REVOLVER', 6, 1200, 11.65, -10.88, 0);
   wallGun('rifle', 'RIFLE', 2, 1500, 25.65, -10.88, 0);
-  wallGun('raygun', 'RAY GUN', 7, 3500, 46.65, -10.88, 0);
+  wallGun('raygun', 'RAY GUN', 7, 3500, 95.65, -10.88, 0);   // in the last-stand arena of zone 6
 
   // ---- where the dead break in: broken-glass overlays on the shop windows (hidden until used), shard decals under them, and manholes
   const brokenT = [0, 1].map((v) => tex(128, 112, (g) => {
@@ -172,7 +173,10 @@ export function buildWorld(stage) {
   const coverT = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#3a3846'; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill(); g.fillStyle = '#8a8898'; g.beginPath(); g.arc(32, 32, 27, 0, 6.3); g.fill(); g.strokeStyle = '#55536a'; g.lineWidth = 2.5; for (const r of [22, 14]) { g.beginPath(); g.arc(32, 32, r, 0, 6.3); g.stroke(); } for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832; g.beginPath(); g.moveTo(32 + Math.cos(a) * 6, 32 + Math.sin(a) * 6); g.lineTo(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26); g.stroke(); } g.fillStyle = '#b8b6c8'; g.beginPath(); g.arc(32, 32, 7, 0, 6.3); g.fill(); words(g, 'INK', 32, 32, 8, '#3a3848'); g.strokeStyle = '#25232e'; g.lineWidth = 3; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.stroke(); speckle(g, 0, 0, 64, 64, 80, .25, .12, 1); }, { cap: 64 });
   const holeT = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 6, 32, 32, 30); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(.8, 'rgba(6,4,10,.95)'); q.addColorStop(1, 'rgba(6,4,10,0)'); g.fillStyle = q; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill(); g.strokeStyle = '#6a6878'; g.lineWidth = 3; g.beginPath(); g.arc(32, 32, 26, 0, 6.3); g.stroke(); }, { cap: 64 });
   const holes = HOLE_X.map((x) => { const cover = decal(stage, coverT, x, 7.4, 1.5, 1.5, rnd() * 6, { glow: .1, y: .035 }), hole = decal(stage, holeT, x, 7.4, 1.9, 1.9, 0, { glow: .05, y: .036 }); hole.visible = false; return { x, z: 7.4, cover, hole }; });
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, windows, holes, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
+  // ---- zones 5 and 6 (web/src/zones.js): their props are solid too, the same list the sim tests walk
+  colliders.push(...zoneColliders());
+  const zones = buildZones(stage, { scene, LAMPS, city, SH, decal });
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, windows, holes, zones, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced

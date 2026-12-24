@@ -33,7 +33,8 @@ export const ZONE5 = [
 export const ZONE6 = [
   P('gatewall', 74.4, -6.9, 0, .8, 3.3, { gate: 5 }), P('gatewall', 74.4, 6.9, 0, .8, 3.3, { gate: 5 }),
   P('furnace', 85.5, -4.25, 0, 5.9, 1.75, { n: 0 }), P('furnace', 85.5, 4.25, 0, 5.9, 1.75, { n: 1 }),
-  P('ingots', 96.0, -4.0, 0, 1.1, .7), P('ingots', 96.0, 4.0, 0, 1.1, .7),
+  P('ladle', 96.5, 0, 0, 1.4, -1),                                    // the casting pit: a ladle on its stand, a pillar to run round in the last-stand arena
+  P('slagpot', 98.2, -5.8, 0, .9, -1), P('slagpot', 98.2, 5.8, 0, .9, -1),
 ];
 export const ZONE_PROPS = [...ZONE5, ...ZONE6];
 
