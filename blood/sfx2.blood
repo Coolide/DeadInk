@@ -1,4 +1,837 @@
 namespace deadink
-// Round 5 sound effects, ids 60 and up. Owner: the sfx work package. sound.blood's `sfx` hands every id from 60 up to `sfx2`.
-// Round 5 base: stub (renders nothing). Keep ids 0 to 59 untouched: they must stay byte-identical.
-pub fn sfx2(id: u32, mut out: [f32]) -> u32 { 0 }
+// Round 5 sound effects, ids 60 and up: "plastic brick" sounds for the small satisfying moments (a hold that fills up, a machine powering on, a perk drink,
+// Pack-a-Punch, building, buying, picking things up). Owner: the sfx work package. sound.blood's `sfx` hands every id from 60 up to `sfx2`.
+// Ids 0 to 59 live in sound.blood and must stay byte-identical. Every helper here is prefixed `s2_` (names are package-wide).
+//
+// What a brick sounds like, as built here (all mono, 48 kHz, nothing recorded):
+//   tick   a 5 ms burst of band-limited noise (about 1.5 to 4 kHz): the dry plastic click
+//   mode   a damped sine, the hollow body of a brick (decays in 3 to 25 ms): the "tock"
+//   snap   a tick, a hollow body and a second, weaker "seat" click 6 ms later (a stud pressed home)
+//   clack  a brighter, drier tick with a short body (two bricks knocking)
+//   bar    a tuned hollow tone with a marimba overtone (x3.97): a brick click that has a pitch
+//   ding   a toy xylophone bar: a sine with two quiet inharmonic overtones
+// Ids (names in web/src/sfxmap.js carry the prefix lg_):
+//   60-67 tick0..7 and 68-75 tick0b..7b: hold progress, the notes of a C major scale (C5 to C6), two variants each
+//   76-77 hold_start, 78 hold_cancel, 79 hold_hit
+//   80-85 powered0..5 (0 fire rate, 1 juggernog, 2 stamina, 3 quick reload, 4 pack-a-punch, 5 workbench), 86 powered_ta (the rare "ta-da")
+//   87-90 drink0..3 (one per perk colour)   91-93 pap1..3 (one per Pack-a-Punch level)
+//   94-95 buy, 96-97 clip, 98-99 deny, 100-102 switch, 103 heal, 104 rageup, 105 gunup, 106 reload_out, 107 reload_in
+//   108 wave, 109 clear, 110 gate, 111 combo, 112-113 toast
+//   114-116 scrap, 117 upgrade, 118 special, 119 cycle, 120 discard
+//   121 place, 122 wire, 123-124 tload, 125 gbuild, 126 ginstall, 127 gfix, 128-129 part, 130 partdrop, 131 kit, 132 crate, 133-134 scatter
+
+// ---------------------------------------------------------------- building blocks (times in ms, added into out)
+
+/// A damped sine: one resonance of a plastic body. `decay` is per second (it falls to 1/e after 1000 / decay ms), `att_ms` is a linear fade-in.
+priv fn s2_mode(mut out: [f32], ms: f32, hz: f32, decay: f32, vel: f32, att_ms: f32) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (7.0 / decay * SR).to_u64()
+    let w: f32 = 6.2831855 * hz / SR
+    let ph: f32 = 0.0
+    let env: f32 = 1.0
+    let de: f32 = dk(decay)
+    let att: f32 = att_ms * 48.0 + 1.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        ph += w
+        let a: f32 = if k.to_f32() < att { k.to_f32() / att } else { 1.0 }
+        out[start + k] += ph.sin() * env * vel * a
+        env *= de
+        k += 1
+    }
+}
+
+/// The dry click of ABS plastic: a very short burst of band-limited noise. hp and lp are the nburst coefficients (0.16 is about 1.3 kHz, 0.4 about 3.5 kHz).
+priv fn s2_tick(mut out: [f32], ms: f32, vel: f32, hp: f32, lp: f32, seed: u64) {
+    nburst(mut out, ms, 6.0, 900.0, hp, lp, vel * 4.5, 0.12, 0.0, seed)
+}
+
+/// A tuned hollow tone, like a wood block: a sine and a quieter overtone at x3.97 that dies four times faster.
+priv fn s2_bar(mut out: [f32], ms: f32, hz: f32, decay: f32, vel: f32) {
+    s2_mode(mut out, ms, hz, decay, vel, 0.25)
+    s2_mode(mut out, ms, hz * 3.97, decay * 4.2, vel * 0.3, 0.2)
+}
+
+/// A toy xylophone or glockenspiel bar: a sine, a quiet overtone at x2.76 and a fainter one at x5.4 (both die faster than the fundamental).
+priv fn s2_ding(mut out: [f32], ms: f32, hz: f32, decay: f32, vel: f32) {
+    s2_mode(mut out, ms, hz, decay, vel, 0.7)
+    s2_mode(mut out, ms, hz * 2.76, decay * 2.8, vel * 0.18, 0.5)
+    s2_mode(mut out, ms, hz * 5.4, decay * 6.0, vel * 0.06, 0.4)
+}
+
+/// Two bricks pressed together: a tick, a hollow body (hz about 900 to 1400), and a weaker second click 6.5 ms later as the studs seat.
+priv fn s2_snap(mut out: [f32], ms: f32, hz: f32, vel: f32, seed: u64) {
+    s2_tick(mut out, ms, vel * 0.9, 0.16, 0.42, seed)
+    s2_mode(mut out, ms, hz, 230.0, vel * 0.9, 0.15)
+    s2_mode(mut out, ms, hz * 2.31, 430.0, vel * 0.3, 0.12)
+    s2_mode(mut out, ms, 3300.0 + 130.0 * (seed % 7).to_f32(), 750.0, vel * 0.2, 0.05)
+    s2_tick(mut out, ms + 6.5, vel * 0.35, 0.14, 0.36, seed + 5)
+    s2_mode(mut out, ms + 6.5, hz * 0.82, 280.0, vel * 0.4, 0.12)
+}
+
+/// Two bricks knocking: a brighter, drier tick and a short body.
+priv fn s2_clack(mut out: [f32], ms: f32, hz: f32, vel: f32, seed: u64) {
+    s2_tick(mut out, ms, vel * 0.9, 0.2, 0.55, seed)
+    s2_mode(mut out, ms, hz, 320.0, vel * 0.8, 0.1)
+    s2_mode(mut out, ms, hz * 1.87, 560.0, vel * 0.35, 0.1)
+    s2_mode(mut out, ms, 3600.0 + 110.0 * (seed % 7).to_f32(), 800.0, vel * 0.2, 0.05)
+}
+
+/// A big hollow brick (a baseplate or a long beam) set down: a soft low tick, a body at `hz` (about 200 to 500), its overtone and a sub octave.
+priv fn s2_tock(mut out: [f32], ms: f32, hz: f32, vel: f32, seed: u64) {
+    s2_tick(mut out, ms, vel * 0.6, 0.05, 0.26, seed)
+    s2_mode(mut out, ms, hz, 90.0, vel, 0.3)
+    s2_mode(mut out, ms, hz * 2.2, 200.0, vel * 0.3, 0.25)
+    s2_mode(mut out, ms, hz * 0.5, 60.0, vel * 0.45, 0.5)
+}
+
+/// A glass bottle touched by something hard: two partials, the upper one quiet and short. About 2600 Hz, never above 6 kHz.
+priv fn s2_clink(mut out: [f32], ms: f32, hz: f32, vel: f32) {
+    s2_mode(mut out, ms, hz, 75.0, vel, 0.1)
+    s2_mode(mut out, ms, hz * 2.32, 130.0, vel * 0.3, 0.1)
+}
+
+/// One swallow: a bubble that rises in pitch under a smooth bell-shaped envelope, with its second harmonic and a little liquid noise.
+priv fn s2_gulp(mut out: [f32], ms: f32, dur_ms: f32, f0: f32, f1: f32, vel: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let ph: f32 = 0.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let u: f32 = k.to_f32() / len.to_f32()
+        let f: f32 = f0 + (f1 - f0) * (u * (2.0 - u))
+        ph += 6.2831855 * f / SR
+        let s: f32 = (u * 3.1415927).sin()
+        out[start + k] += (ph.sin() + 0.45 * (ph * 2.0).sin()) * s * s * vel
+        k += 1
+    }
+    sband(mut out, ms, dur_ms * 0.9, 18.0, f0 * 3.2, f1 * 4.0, 12.0, 2.5, vel * 0.5, dur_ms * 0.3, seed)
+}
+
+/// `n` clacks spread over dur_ms, dense at first and thinning out, each quieter than the last, each with a low hollow body: bricks falling out of a tub.
+priv fn s2_tumble(mut out: [f32], ms: f32, dur_ms: f32, n: u64, vel: f32, seed: u64, lo: f32, hi: f32) {
+    let st: u64 = seed
+    for j in 0..n {
+        st = noise_next(st)
+        let u: f32 = (j.to_f32() + rnd01(st)) / n.to_f32()
+        st = noise_next(st)
+        let hz: f32 = lo + (hi - lo) * rnd01(st)
+        st = noise_next(st)
+        let am: f32 = vel * (1.0 - 0.75 * u) * (0.45 + 0.55 * rnd01(st))
+        let at: f32 = ms + dur_ms * (0.3 * u + 0.7 * u * u)
+        s2_clack(mut out, at, hz, am, seed + 17 * j)
+        s2_mode(mut out, at, 150.0 + 140.0 * rnd01(st), 85.0, am * 0.35, 0.4)
+    }
+}
+
+/// A wind-up of clicks that speed up (r0 to r1 clicks per second), climb in pitch (f0 to f1) and grow (v0 to v1): a plastic ratchet, a spinner.
+priv fn s2_ratchet(mut out: [f32], ms: f32, dur_ms: f32, r0: f32, r1: f32, f0: f32, f1: f32, v0: f32, v1: f32, seed: u64) {
+    let t: f32 = 0.0
+    let j: u64 = 0
+    while t < dur_ms {
+        let u: f32 = t / dur_ms
+        let v: f32 = v0 + (v1 - v0) * u
+        s2_tick(mut out, ms + t, v, 0.16, 0.38, seed + j * 13)
+        s2_mode(mut out, ms + t, f0 + (f1 - f0) * u, 330.0, v * 0.8, 0.12)
+        t += 1000.0 / (r0 + (r1 - r0) * u * u)
+        j += 1
+    }
+}
+
+/// A plastic pop (a bubble or a stud pulled out): a sine that sweeps from f0 to f1 and dies fast.
+priv fn s2_pop(mut out: [f32], ms: f32, f0: f32, f1: f32, vel: f32) {
+    sbody(mut out, ms, f0, f1, 220.0, 70.0, vel, 0.0)
+    s2_tick(mut out, ms, vel * 0.3, 0.1, 0.3, 7771)
+}
+
+/// The same clean-up for every effect here: drop the rumble under 70 Hz, round the top at `cut`, soften peaks with `drive`, set the peak to 0.8.
+priv fn s2_fin(mut out: [f32], n: u64, cut: f32, drive: f32) {
+    finish2(mut out, n, 70.0, drive, cut, 0.8)
+}
+
+// ---------------------------------------------------------------- group 1: stations (hold, power on)
+
+/// ids 60-75. Hold progress: a brick click with a pitch. k 0..7 is C5 D5 E5 F5 G5 A5 B5 C6 (a major scale), so a full hold climbs a scale and ends on the tonic.
+/// v 0 is one clean snap, v 1 adds the weaker seating click, so two holds in a row are not identical.
+priv fn s2_tickn(mut out: [f32], k: u64, v: u64) {
+    let notes: [f32; 8] = [72.0, 74.0, 76.0, 77.0, 79.0, 81.0, 83.0, 84.0]
+    let hz: f32 = hz_of(notes[k])
+    let seed: u64 = 7000 + k * 31 + v * 101
+    s2_tick(mut out, 0.0, 0.9, 0.17, 0.4, seed)
+    s2_bar(mut out, 0.0, hz, 40.0 + k.to_f32() * 2.0, 0.8)
+    if v == 1 {
+        s2_tick(mut out, 5.5, 0.35, 0.14, 0.36, seed + 9)
+        s2_mode(mut out, 5.5, hz * 0.8, 260.0, 0.25, 0.12)
+    }
+}
+
+/// ids 76-77. A hold starts: a big brick pressed down, low and soft.
+priv fn s2_hold_start(mut out: [f32], v: u64) {
+    s2_tock(mut out, 0.0, 400.0 + v.to_f32() * 45.0, 0.9, 7050 + v * 11)
+}
+
+/// id 78. The hold is let go: two falling taps, quiet.
+priv fn s2_hold_cancel(mut out: [f32]) {
+    s2_tick(mut out, 0.0, 0.5, 0.15, 0.35, 7060)
+    s2_mode(mut out, 0.0, 880.0, 150.0, 0.8, 0.15)
+    s2_tick(mut out, 38.0, 0.35, 0.15, 0.32, 7061)
+    s2_mode(mut out, 38.0, 640.0, 170.0, 0.6, 0.15)
+}
+
+/// id 79. A zombie broke the hold: bricks scatter and a dull knock.
+priv fn s2_hold_hit(mut out: [f32]) {
+    s2_tumble(mut out, 0.0, 200.0, 11, 0.9, 7900, 650.0, 2500.0)
+    s2_tock(mut out, 0.0, 340.0, 0.9, 7901)
+}
+
+/// ids 80-86. A station is powered: six snaps run up a pentatonic scale (each station starts one note further up, its own colour), one big hollow brick
+/// seats with a bright click, and a major chord of toy-xylophone bars is strummed on top. `ta` is the rare version: a longer ring and a run of sparkles.
+priv fn s2_powered(mut out: [f32], k: u64, ta: bool) {
+    let pent: [f32; 10] = [72.0, 74.0, 76.0, 79.0, 81.0, 84.0, 86.0, 88.0, 91.0, 93.0]
+    let rot: [u64; 6] = [0, 3, 1, 2, 4, 2]
+    let r: u64 = rot[k]
+    for j in 0..6 {
+        let jf: f32 = j.to_f32()
+        s2_snap(mut out, jf * 24.0, hz_of(pent[r + j]) * 0.75, 0.55 + 0.07 * jf, 7100 + j * 29 + k * 7)
+    }
+    sbody(mut out, 150.0, 210.0, 96.0, 50.0, 40.0, 0.75, 0.0)
+    s2_tick(mut out, 150.0, 0.8, 0.12, 0.4, 7140 + k)
+    s2_tick(mut out, 156.0, 0.4, 0.14, 0.36, 7150 + k)
+    let ch: [f32; 24] = [84.0, 88.0, 91.0, 96.0, 79.0, 84.0, 88.0, 91.0, 76.0, 84.0, 91.0, 96.0, 84.0, 88.0, 91.0, 93.0, 72.0, 79.0, 84.0, 88.0, 79.0, 84.0, 88.0, 96.0]
+    let dec: f32 = if ta { 5.4 } else { 8.5 }
+    for i in 0..4 {
+        let m: f32 = ch[k * 4 + i]
+        s2_ding(mut out, 168.0 + i.to_f32() * 8.0, hz_of(m), dec, 0.5 - 0.05 * i.to_f32())
+    }
+    if k == 4 { s2_ding(mut out, 168.0, hz_of(60.0), 8.0, 0.4) }
+    if ta {
+        let run: [f32; 5] = [96.0, 98.0, 100.0, 103.0, 108.0]
+        for i in 0..5 {
+            s2_ding(mut out, 330.0 + i.to_f32() * 52.0, hz_of(run[i]), 11.0, 0.28 - 0.03 * i.to_f32())
+        }
+    }
+}
+
+// ---------------------------------------------------------------- group 2: perks and Pack-a-Punch
+
+/// ids 87-90. Drinking a perk: a glass clink, three swallows, then a brick seats and a bell rings in the colour of the perk
+/// (0 amber G5, 1 red C6, 2 green E6, 3 blue G6).
+priv fn s2_drink(mut out: [f32], k: u64) {
+    let kf: f32 = k.to_f32()
+    s2_clink(mut out, 0.0, 2500.0 + 140.0 * kf, 0.55)
+    s2_tick(mut out, 2.0, 0.4, 0.2, 0.45, 8700 + k)
+    s2_gulp(mut out, 75.0, 60.0, 190.0, 340.0, 0.8, 8710 + k)
+    s2_gulp(mut out, 190.0, 55.0, 175.0, 320.0, 0.75, 8720 + k)
+    s2_gulp(mut out, 295.0, 75.0, 150.0, 270.0, 0.6, 8730 + k)
+    s2_snap(mut out, 430.0, 1000.0 + 90.0 * kf, 1.0, 8740 + k)
+    let notes: [f32; 4] = [79.0, 84.0, 88.0, 91.0]
+    s2_ding(mut out, 436.0, hz_of(notes[k]), 12.0, 0.75)
+    s2_ding(mut out, 452.0, hz_of(notes[k] + 12.0), 18.0, 0.22)
+    s2_tick(mut out, 462.0, 0.3, 0.2, 0.45, 8750 + k)
+}
+
+/// ids 91-93. Pack-a-Punch at level lv (1 to 3): a ratchet speeds up and climbs, a punch lands (a dull low thud and a big hollow knock),
+/// bricks snap onto the gun (one per level) and bells ring (one note at level 1, two at 2, three at 3).
+priv fn s2_pap(mut out: [f32], lv: u64) {
+    s2_ratchet(mut out, 0.0, 420.0, 9.0, 62.0, 600.0, 2100.0, 0.14, 0.55, 9100)
+    sband(mut out, 0.0, 430.0, 0.0, 420.0, 2300.0, 0.0, 2.0, 0.5, 380.0, 9101)
+    sbody(mut out, 440.0, 175.0, 58.0, 38.0, 20.0, 1.3, 1.2)
+    nburst(mut out, 440.0, 22.0, 170.0, 0.02, 0.12, 3.0, 0.4, 0.0, 9102)
+    s2_clack(mut out, 440.0, 520.0, 1.1, 9103)
+    s2_tock(mut out, 446.0, 260.0, 0.7, 9104)
+    for j in 0..lv {
+        s2_snap(mut out, 520.0 + j.to_f32() * 62.0, 1150.0 + j.to_f32() * 120.0, 0.7, 9110 + j * 5)
+    }
+    let notes: [f32; 4] = [91.0, 96.0, 100.0, 103.0]
+    for j in 0..lv {
+        let t: f32 = 540.0 + j.to_f32() * 90.0
+        s2_ding(mut out, t, hz_of(notes[j]), 9.0, 0.6)
+        s2_ding(mut out, t + 3.0, hz_of(notes[j] + 12.0), 13.0, 0.14)
+    }
+}
+
+// ---------------------------------------------------------------- group 3: shop, pickups and small moments
+
+/// ids 94-95. A gun is bought at the wall: a brick snaps on and two bells climb a fifth (v 0 from C6, v 1 from D6).
+priv fn s2_buy(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s2_snap(mut out, 0.0, 1050.0 + 110.0 * vf, 1.0, 9400 + v * 3)
+    s2_ding(mut out, 14.0, hz_of(84.0 + 2.0 * vf), 15.0, 0.7)
+    s2_ding(mut out, 82.0, hz_of(91.0 + 2.0 * vf), 15.0, 0.6)
+}
+
+/// ids 96-97. A magazine goes in, or a box of ammo is picked up: a clack, a snap and a faint high bell.
+priv fn s2_clip(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s2_clack(mut out, 0.0, 820.0 + 90.0 * vf, 0.8, 9600 + v)
+    s2_snap(mut out, 22.0, 1150.0 + 80.0 * vf, 0.9, 9610 + v)
+    s2_ding(mut out, 26.0, hz_of(91.0 + 2.0 * vf), 20.0, 0.28)
+}
+
+/// ids 98-99. Not allowed: two soft hollow taps, the second lower (a "nope").
+priv fn s2_deny(mut out: [f32], v: u64) {
+    let f: f32 = 540.0 - 50.0 * v.to_f32()
+    s2_tick(mut out, 0.0, 0.4, 0.08, 0.3, 9800 + v)
+    s2_mode(mut out, 0.0, f, 130.0, 0.9, 0.2)
+    s2_mode(mut out, 0.0, f * 2.2, 260.0, 0.25, 0.2)
+    s2_tick(mut out, 88.0, 0.4, 0.08, 0.3, 9810 + v)
+    s2_mode(mut out, 88.0, f * 0.79, 120.0, 1.0, 0.2)
+    s2_mode(mut out, 88.0, f * 1.74, 240.0, 0.25, 0.2)
+}
+
+/// ids 100-102. A tiny click: switching guns.
+priv fn s2_switch(mut out: [f32], v: u64) {
+    s2_tick(mut out, 0.0, 0.8, 0.17, 0.45, 10000 + v * 3)
+    s2_mode(mut out, 0.0, 1250.0 + 110.0 * v.to_f32(), 330.0, 0.8, 0.12)
+    s2_mode(mut out, 0.0, 3200.0 + 150.0 * v.to_f32(), 800.0, 0.16, 0.05)
+}
+
+/// id 103. Health: a soft snap and three bells climbing a major triad (G5 C6 E6).
+priv fn s2_heal(mut out: [f32]) {
+    s2_snap(mut out, 0.0, 950.0, 0.6, 10300)
+    s2_ding(mut out, 4.0, hz_of(79.0), 14.0, 0.6)
+    s2_ding(mut out, 80.0, hz_of(84.0), 14.0, 0.6)
+    s2_ding(mut out, 160.0, hz_of(88.0), 14.0, 0.65)
+}
+
+/// id 104. Rage: a ratchet speeds up, a low knock, then a bell.
+priv fn s2_rageup(mut out: [f32]) {
+    s2_ratchet(mut out, 0.0, 220.0, 20.0, 75.0, 500.0, 1700.0, 0.3, 0.8, 10400)
+    s2_tock(mut out, 232.0, 260.0, 1.1, 10410)
+    s2_snap(mut out, 236.0, 1200.0, 0.9, 10411)
+    s2_ding(mut out, 240.0, hz_of(91.0), 15.0, 0.6)
+}
+
+/// id 105. A timed gun (shotgun, flamer, minigun) is picked up: two clacks, a hollow knock and a bell on G5.
+priv fn s2_gunup(mut out: [f32]) {
+    s2_clack(mut out, 0.0, 900.0, 0.9, 10500)
+    s2_clack(mut out, 34.0, 1100.0, 0.8, 10501)
+    s2_tock(mut out, 60.0, 330.0, 0.8, 10502)
+    s2_ding(mut out, 64.0, hz_of(79.0), 14.0, 0.55)
+    s2_ding(mut out, 120.0, hz_of(86.0), 16.0, 0.4)
+}
+
+/// id 106. A magazine comes out: a low clack and a short slide.
+priv fn s2_reload_out(mut out: [f32]) {
+    s2_clack(mut out, 0.0, 700.0, 0.9, 10600)
+    sband(mut out, 14.0, 40.0, 70.0, 1800.0, 900.0, 40.0, 1.6, 0.35, 6.0, 10601)
+}
+
+/// id 107. The reload is done: a slide, a snap that seats the magazine and a faint bell.
+priv fn s2_reload_in(mut out: [f32]) {
+    sband(mut out, 0.0, 34.0, 70.0, 900.0, 2000.0, 40.0, 1.6, 0.35, 6.0, 10700)
+    s2_snap(mut out, 30.0, 1100.0, 1.0, 10701)
+    s2_ding(mut out, 38.0, hz_of(91.0), 36.0, 0.3)
+}
+
+/// id 108. A wave starts: four small bells on G5 C6 E6 G6 (a rising triad), quiet.
+priv fn s2_wave(mut out: [f32]) {
+    let m: [f32; 4] = [79.0, 84.0, 88.0, 91.0]
+    for i in 0..4 { s2_ding(mut out, i.to_f32() * 85.0, hz_of(m[i]), 12.0, 0.6) }
+}
+
+/// id 109. A wave is cleared: a snap, then a rising arpeggio of bells (E6 G6 C7) and a ring of the chord.
+priv fn s2_clear(mut out: [f32]) {
+    s2_snap(mut out, 0.0, 1100.0, 0.9, 10900)
+    s2_ding(mut out, 10.0, hz_of(88.0), 10.0, 0.6)
+    s2_ding(mut out, 80.0, hz_of(91.0), 10.0, 0.6)
+    s2_ding(mut out, 150.0, hz_of(96.0), 9.0, 0.65)
+    s2_ding(mut out, 150.0, hz_of(84.0), 9.0, 0.35)
+}
+
+/// id 110. A gate opens: the stack of bricks that closed the street tips over and tumbles. A heavy hollow knock, then a cascade of clacks that thins out.
+priv fn s2_gate(mut out: [f32]) {
+    s2_tock(mut out, 0.0, 220.0, 1.1, 11002)
+    s2_tumble(mut out, 10.0, 640.0, 34, 1.0, 11000, 600.0, 2800.0)
+    s2_tumble(mut out, 260.0, 800.0, 16, 0.5, 11001, 500.0, 2200.0)
+    sband(mut out, 0.0, 330.0, 9.0, 1300.0, 600.0, 4.0, 1.4, 0.3, 14.0, 11003)
+    s2_clack(mut out, 1010.0, 1500.0, 0.2, 11010)
+    s2_clack(mut out, 1090.0, 1800.0, 0.14, 11011)
+}
+
+/// id 111. A combo step: one small bell on G5 (the shell raises it with the playback rate as the chain grows).
+priv fn s2_combo(mut out: [f32]) {
+    s2_tick(mut out, 0.0, 0.4, 0.17, 0.4, 11100)
+    s2_ding(mut out, 0.0, hz_of(79.0), 16.0, 0.9)
+}
+
+/// ids 112-113. A message pops up: a soft bubble that rises, with a faint tick.
+priv fn s2_toast(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s2_pop(mut out, 0.0, 460.0 + 70.0 * vf, 820.0 + 110.0 * vf, 0.9)
+    if v == 1 { s2_mode(mut out, 36.0, 1230.0, 180.0, 0.3, 0.3) }
+}
+
+// ---------------------------------------------------------------- group 4: combat
+
+/// ids 114-116. A small plastic piece skips on the ground: a high clack and two quieter bounces.
+priv fn s2_scrap(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s2_clack(mut out, 0.0, 1500.0 + 170.0 * vf, 0.8, 11400 + v * 3)
+    s2_mode(mut out, 0.0, 2300.0 + 220.0 * vf, 260.0, 0.4, 0.1)
+    s2_clack(mut out, 48.0 + 8.0 * vf, 1250.0 + 150.0 * vf, 0.4, 11410 + v)
+    s2_clack(mut out, 82.0 + 10.0 * vf, 1400.0 + 120.0 * vf, 0.2, 11420 + v)
+}
+
+/// id 117. An upgrade is bought: a snap and four bells climbing C6 E6 G6 C7.
+priv fn s2_upgrade(mut out: [f32]) {
+    s2_snap(mut out, 0.0, 1100.0, 0.9, 11700)
+    let m: [f32; 4] = [84.0, 88.0, 91.0, 96.0]
+    for i in 0..4 { s2_ding(mut out, 8.0 + i.to_f32() * 62.0, hz_of(m[i]), 10.0, 0.6) }
+}
+
+/// id 118. Special ammo is bought: rounds rattle in a box, a snap, and a bell pair on A5 and C6.
+priv fn s2_special(mut out: [f32]) {
+    s2_tumble(mut out, 0.0, 120.0, 7, 0.6, 11800, 900.0, 2400.0)
+    s2_snap(mut out, 135.0, 1050.0, 1.0, 11801)
+    s2_ding(mut out, 140.0, hz_of(81.0), 14.0, 0.55)
+    s2_ding(mut out, 200.0, hz_of(84.0), 17.0, 0.5)
+}
+
+/// id 119. The ammo type is cycled (key X): a tiny dial click.
+priv fn s2_cycle(mut out: [f32]) {
+    s2_clack(mut out, 0.0, 1000.0, 0.8, 11900)
+    s2_mode(mut out, 0.0, 1900.0, 420.0, 0.3, 0.1)
+}
+
+/// id 120. A timed gun is dropped: a stud is pulled out (a falling pop) and three bricks clatter away.
+priv fn s2_discard(mut out: [f32]) {
+    sbody(mut out, 0.0, 950.0, 380.0, 130.0, 55.0, 0.9, 0.0)
+    s2_tick(mut out, 0.0, 0.5, 0.12, 0.35, 12000)
+    s2_clack(mut out, 70.0, 1300.0, 0.6, 12001)
+    s2_clack(mut out, 150.0, 1700.0, 0.4, 12002)
+    s2_clack(mut out, 215.0, 1500.0, 0.25, 12003)
+}
+
+// ---------------------------------------------------------------- group 5: the base
+
+/// id 121. A turret is set down: a big hollow brick lands, two snaps seat it and a bell rings.
+priv fn s2_place(mut out: [f32]) {
+    s2_tock(mut out, 0.0, 240.0, 1.0, 12100)
+    s2_snap(mut out, 34.0, 900.0, 0.9, 12101)
+    s2_snap(mut out, 78.0, 1150.0, 0.8, 12102)
+    s2_ding(mut out, 112.0, hz_of(79.0), 15.0, 0.5)
+}
+
+/// id 122. A turret is wired: four connectors snap on (G5 A5 C6 E6) and two bells ring.
+priv fn s2_wire(mut out: [f32]) {
+    let m: [f32; 4] = [79.0, 81.0, 84.0, 88.0]
+    for i in 0..4 { s2_snap(mut out, i.to_f32() * 34.0, hz_of(m[i]) * 1.2, 0.7 + 0.08 * i.to_f32(), 12200 + i * 7) }
+    s2_ding(mut out, 112.0, hz_of(88.0), 15.0, 0.55)
+    s2_ding(mut out, 122.0, hz_of(96.0), 18.0, 0.3)
+}
+
+/// ids 123-124. A turret is loaded: a short slide, a clack and a snap.
+priv fn s2_tload(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    sband(mut out, 0.0, 30.0, 80.0, 1000.0 + 120.0 * vf, 2000.0, 40.0, 1.6, 0.35, 5.0, 12300 + v)
+    s2_clack(mut out, 30.0, 780.0 + 90.0 * vf, 0.8, 12310 + v)
+    s2_snap(mut out, 68.0, 1100.0 + 60.0 * vf, 0.9, 12320 + v)
+}
+
+/// id 125. The generator is built: five snaps get louder and higher as it goes together, a big brick seats and a major chord is strummed.
+priv fn s2_gbuild(mut out: [f32]) {
+    let at: [f32; 5] = [0.0, 85.0, 160.0, 225.0, 280.0]
+    let m: [f32; 5] = [72.0, 76.0, 79.0, 84.0, 88.0]
+    for i in 0..5 { s2_snap(mut out, at[i], hz_of(m[i]) * 1.4, 0.6 + 0.1 * i.to_f32(), 12500 + i * 9) }
+    s2_tock(mut out, 380.0, 230.0, 1.2, 12510)
+    s2_tick(mut out, 380.0, 0.9, 0.12, 0.4, 12511)
+    let c: [f32; 4] = [84.0, 88.0, 91.0, 96.0]
+    for i in 0..4 { s2_ding(mut out, 396.0 + i.to_f32() * 9.0, hz_of(c[i]), 9.0, 0.5) }
+}
+
+/// id 126. The generator is installed: a heavy press (a deep hollow knock and a low thump), two snaps and a bell arpeggio.
+priv fn s2_ginstall(mut out: [f32]) {
+    s2_tock(mut out, 0.0, 190.0, 1.3, 12600)
+    sbody(mut out, 0.0, 150.0, 62.0, 40.0, 20.0, 1.0, 0.0)
+    s2_clack(mut out, 0.0, 600.0, 0.9, 12601)
+    s2_snap(mut out, 44.0, 950.0, 0.9, 12602)
+    s2_snap(mut out, 88.0, 1200.0, 0.8, 12603)
+    let m: [f32; 5] = [79.0, 84.0, 88.0, 91.0, 96.0]
+    for i in 0..5 { s2_ding(mut out, 125.0 + i.to_f32() * 58.0, hz_of(m[i]), 8.0, 0.5) }
+}
+
+/// id 127. The generator is repaired: three snaps going up and two bells.
+priv fn s2_gfix(mut out: [f32]) {
+    for i in 0..3 { s2_snap(mut out, i.to_f32() * 70.0, 950.0 + 140.0 * i.to_f32(), 0.7 + 0.1 * i.to_f32(), 12700 + i * 11) }
+    s2_ding(mut out, 200.0, hz_of(88.0), 13.0, 0.55)
+    s2_ding(mut out, 262.0, hz_of(91.0), 15.0, 0.55)
+}
+
+/// ids 128-129. A generator part is picked up: a click and two bells a fourth apart (the shell raises the pitch with each part found).
+priv fn s2_part(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s2_snap(mut out, 0.0, 1000.0 + 100.0 * vf, 0.8, 12800 + v)
+    s2_ding(mut out, 10.0, hz_of(79.0 + 2.0 * vf), 13.0, 0.6)
+    s2_ding(mut out, 80.0, hz_of(84.0 + 2.0 * vf), 16.0, 0.55)
+}
+
+/// id 130. A part falls out of a zombie: a bubble pop, then three bounces that fade.
+priv fn s2_partdrop(mut out: [f32]) {
+    s2_pop(mut out, 0.0, 300.0, 720.0, 0.8)
+    s2_clack(mut out, 55.0, 1500.0, 0.6, 13000)
+    s2_clack(mut out, 105.0, 1800.0, 0.4, 13001)
+    s2_clack(mut out, 140.0, 2000.0, 0.22, 13002)
+}
+
+/// id 131. A turret kit is bought: a snap and two bright bells.
+priv fn s2_kit(mut out: [f32]) {
+    s2_snap(mut out, 0.0, 1150.0, 1.0, 13100)
+    s2_ding(mut out, 12.0, hz_of(88.0), 13.0, 0.6)
+    s2_ding(mut out, 70.0, hz_of(96.0), 15.0, 0.5)
+    s2_clack(mut out, 150.0, 1800.0, 0.3, 13101)
+}
+
+/// id 132. An ammo crate is bought: a hollow knock, a snap and one low bell.
+priv fn s2_crate(mut out: [f32]) {
+    s2_tock(mut out, 0.0, 300.0, 0.9, 13200)
+    s2_snap(mut out, 40.0, 1000.0, 0.9, 13201)
+    s2_ding(mut out, 46.0, hz_of(79.0), 14.0, 0.55)
+}
+
+/// ids 133-134. Bricks scatter (a turret or the generator breaks, a saboteur is blown apart): a hollow knock and a cascade of clacks.
+priv fn s2_scatter(mut out: [f32], v: u64) {
+    s2_tock(mut out, 0.0, 280.0 - 30.0 * v.to_f32(), 1.0, 13300 + v)
+    s2_tumble(mut out, 6.0, 330.0, 16, 0.9, 13310 + v * 7, 600.0, 2600.0)
+}
+
+// ---------------------------------------------------------------- the effect table
+
+/// Length in ms of effect `id` (60 and up), like `sfx_ms` for the old ones. Every effect has died away well before its end.
+priv fn s2_ms(id: u32) -> f32 {
+    if id >= 60 && id <= 75 { return 170.0 }
+    match id {
+        76 => 150.0, 77 => 150.0, 78 => 160.0, 79 => 360.0,
+        80 => 900.0, 81 => 900.0, 82 => 900.0, 83 => 900.0, 84 => 900.0, 85 => 900.0, 86 => 1300.0,
+        87 => 900.0, 88 => 900.0, 89 => 900.0, 90 => 900.0,
+        91 => 1150.0, 92 => 1250.0, 93 => 1400.0,
+        94 => 420.0, 95 => 420.0, 96 => 240.0, 97 => 240.0, 98 => 280.0, 99 => 280.0,
+        100 => 90.0, 101 => 90.0, 102 => 90.0, 103 => 520.0, 104 => 560.0, 105 => 420.0,
+        106 => 150.0, 107 => 200.0, 108 => 800.0, 109 => 760.0, 110 => 1400.0, 111 => 320.0,
+        112 => 150.0, 113 => 170.0,
+        114 => 190.0, 115 => 190.0, 116 => 190.0, 117 => 700.0, 118 => 520.0, 119 => 110.0, 120 => 460.0,
+        121 => 460.0, 122 => 440.0, 123 => 210.0, 124 => 210.0, 125 => 1000.0, 126 => 1000.0, 127 => 600.0,
+        128 => 460.0, 129 => 460.0, 130 => 320.0, 131 => 420.0, 132 => 420.0, 133 => 560.0, 134 => 560.0,
+        _ => 200.0,
+    }
+}
+
+/// Renders effect `id` (60 and up) into `out` and returns the number of samples. Called from `sfx` in sound.blood.
+pub fn sfx2(id: u32, mut out: [f32]) -> u32 {
+    let n: u64 = umin((s2_ms(id) * 48.0).to_u64(), out.len())
+    for i in 0..out.len() { out[i] = 0.0 }
+    let cut: f32 = 7000.0
+    let drv: f32 = 1.3
+    if id >= 60 && id <= 75 {
+        s2_tickn(mut out, ((id - 60) % 8).to_u64(), ((id - 60) / 8).to_u64())
+        cut = 6500.0
+        drv = 1.2
+    } else if id == 76 || id == 77 {
+        s2_hold_start(mut out, (id - 76).to_u64())
+        cut = 4500.0
+        drv = 1.2
+    } else if id == 78 {
+        s2_hold_cancel(mut out)
+        cut = 5000.0
+        drv = 1.2
+    } else if id == 79 {
+        s2_hold_hit(mut out)
+        cut = 6000.0
+        drv = 1.4
+    } else if id >= 80 && id <= 86 {
+        s2_powered(mut out, if id == 86 { 0 } else { (id - 80).to_u64() }, id == 86)
+        cut = 7500.0
+    } else if id >= 87 && id <= 90 {
+        s2_drink(mut out, (id - 87).to_u64())
+        cut = 6500.0
+    } else if id >= 91 && id <= 93 {
+        s2_pap(mut out, (id - 90).to_u64())
+        cut = 7000.0
+        drv = 1.4
+    } else if id == 94 || id == 95 {
+        s2_buy(mut out, (id - 94).to_u64())
+    } else if id == 96 || id == 97 {
+        s2_clip(mut out, (id - 96).to_u64())
+    } else if id == 98 || id == 99 {
+        s2_deny(mut out, (id - 98).to_u64())
+        cut = 5000.0
+        drv = 1.2
+    } else if id >= 100 && id <= 102 {
+        s2_switch(mut out, (id - 100).to_u64())
+        cut = 6500.0
+        drv = 1.2
+    } else if id == 103 {
+        s2_heal(mut out)
+    } else if id == 104 {
+        s2_rageup(mut out)
+    } else if id == 105 {
+        s2_gunup(mut out)
+    } else if id == 106 {
+        s2_reload_out(mut out)
+        cut = 5500.0
+    } else if id == 107 {
+        s2_reload_in(mut out)
+    } else if id == 108 {
+        s2_wave(mut out)
+    } else if id == 109 {
+        s2_clear(mut out)
+    } else if id == 110 {
+        s2_gate(mut out)
+        cut = 6000.0
+    } else if id == 111 {
+        s2_combo(mut out)
+    } else if id == 112 || id == 113 {
+        s2_toast(mut out, (id - 112).to_u64())
+        cut = 5000.0
+        drv = 1.1
+    } else if id >= 114 && id <= 116 {
+        s2_scrap(mut out, (id - 114).to_u64())
+        cut = 6500.0
+    } else if id == 117 {
+        s2_upgrade(mut out)
+    } else if id == 118 {
+        s2_special(mut out)
+    } else if id == 119 {
+        s2_cycle(mut out)
+        cut = 6000.0
+    } else if id == 120 {
+        s2_discard(mut out)
+        cut = 6000.0
+    } else if id == 121 {
+        s2_place(mut out)
+    } else if id == 122 {
+        s2_wire(mut out)
+    } else if id == 123 || id == 124 {
+        s2_tload(mut out, (id - 123).to_u64())
+    } else if id == 125 {
+        s2_gbuild(mut out)
+    } else if id == 126 {
+        s2_ginstall(mut out)
+    } else if id == 127 {
+        s2_gfix(mut out)
+    } else if id == 128 || id == 129 {
+        s2_part(mut out, (id - 128).to_u64())
+    } else if id == 130 {
+        s2_partdrop(mut out)
+    } else if id == 131 {
+        s2_kit(mut out)
+    } else if id == 132 {
+        s2_crate(mut out)
+    } else if id == 133 || id == 134 {
+        s2_scatter(mut out, (id - 133).to_u64())
+        cut = 6000.0
+    } else {
+        // an id nobody asked for: a single snap, so a wrong id is never silent
+        s2_snap(mut out, 0.0, 1100.0, 1.0, 7)
+    }
+    s2_fin(mut out, n, cut, drv)
+    n.to_u32()
+}
+
+// ---------------------------------------------------------------- tests
+
+/// number of times the signal crosses zero in out[from..to)
+priv fn s2_zc(buf: [f32], from: u64, to: u64) -> u64 {
+    let c: u64 = 0
+    for i in from + 1..to { if (buf[i - 1] < 0.0) != (buf[i] < 0.0) { c += 1 } }
+    c
+}
+/// the sum of the absolute differences of the first 3000 samples of two renders
+priv fn s2_diff(a: [f32], b: [f32]) -> f32 {
+    let d: f32 = 0.0
+    for i in 0..3000 { d += (a[i] - b[i]).abs() }
+    d
+}
+/// How many separate clicks there are in buf[from..to): the signal is cut into 1 ms blocks and a click is a block whose rms of the sample-to-sample
+/// difference (a high-pass) is above 0.02 and more than twice the two blocks before it.
+priv fn s2_clicks(buf: [f32], from: u64, to: u64) -> u64 {
+    let c: u64 = 0
+    let p1: f32 = 0.0
+    let p2: f32 = 0.0
+    let skip: u64 = 0
+    let j: u64 = from / 48
+    while (j + 1) * 48 <= to {
+        let e: f32 = 0.0
+        let lo: u64 = if j * 48 + 1 > from { j * 48 + 1 } else { from + 1 }
+        for i in lo..(j + 1) * 48 {
+            let d: f32 = buf[i] - buf[i - 1]
+            e += d * d
+        }
+        e = (e / 47.0).sqrt()
+        if skip > 0 { skip -= 1 } else if e > 0.02 && e > 2.0 * p1.max(p2) { c += 1; skip = 2 }
+        p2 = p1
+        p1 = e
+        j += 1
+    }
+    c
+}
+
+test "round 5 effects 60 to 134 have the right length, level, a soft start and a clean end" {
+    let buf: Vec<f32> = blank(144000)
+    for id in 60..135 {
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        assert n == (s2_ms(id.to_u32()) * 48.0).to_u64()
+        assert n >= 4000
+        assert n <= 70000
+        let peak: f32 = peak_in(buf, 0, n)
+        assert peak > 0.3
+        assert peak <= 0.81
+        let level: f32 = rms_in(buf, 0, n)
+        assert level > 0.03
+        assert level < 0.3
+        assert buf[0].abs() < 0.05
+        assert buf[n - 1].abs() < 0.02
+        assert peak_in(buf, n - 240, n) < 0.03
+        let mean: f32 = 0.0
+        for i in 0..n { mean += buf[i] }
+        assert (mean / n.to_f32()).abs() < 0.003
+    }
+}
+
+test "an id that does not exist still makes a sound, and every round 5 id has its own branch" {
+    let a: Vec<f32> = blank(144000)
+    let fallback: Vec<f32> = blank(144000)
+    let nf0 = sfx(250, mut fallback)
+    assert nf0 > 0
+    for id in 60..135 {
+        let n = sfx(id.to_u32(), mut a)
+        assert n > 0
+        assert s2_diff(a, fallback) > 5.0
+    }
+}
+
+test "ids 0 to 59 still go to sound.blood and 60 and up go to sfx2" {
+    let a: Vec<f32> = blank(144000)
+    let n59 = sfx(59, mut a)
+    assert n59 == 18240
+    let n60 = sfx(60, mut a)
+    assert n60 == 8160
+}
+
+test "the eight hold ticks climb a C major scale, in both variants" {
+    let buf: Vec<f32> = blank(144000)
+    let want: [f32; 8] = [523.25, 587.33, 659.26, 698.46, 783.99, 880.0, 987.77, 1046.5]
+    for v in 0..2 {
+        let last: u64 = 0
+        for k in 0..8 {
+            sfx(60 + (v * 8 + k).to_u32(), mut buf)
+            let zc: u64 = s2_zc(buf, 576, 4320)
+            // 78 ms of a tone crosses zero twice per cycle
+            let hz: f32 = zc.to_f32() / (2.0 * 0.078)
+            assert hz > want[k] * 0.96
+            assert hz < want[k] * 1.04
+            assert zc > last
+            last = zc
+        }
+    }
+}
+
+test "the variants of a repeated effect are different sounds, and the two variants of a tick are the same note" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    let base: [u32; 14] = [60, 63, 67, 76, 94, 96, 98, 100, 100, 112, 114, 115, 123, 128]
+    let vars: [u32; 14] = [68, 71, 75, 77, 95, 97, 99, 101, 102, 113, 115, 116, 124, 129]
+    for j in 0..14 {
+        sfx(base[j], mut a)
+        sfx(vars[j], mut b)
+        assert s2_diff(a, b) > 3.0
+    }
+    sfx(133, mut a)
+    sfx(134, mut b)
+    assert s2_diff(a, b) > 3.0
+}
+
+test "the same id renders the same samples twice (no hidden state)" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    let ids: [u32; 6] = [64, 82, 89, 92, 110, 125]
+    for j in 0..6 {
+        let na = sfx(ids[j], mut a)
+        let nb = sfx(ids[j], mut b)
+        assert na == nb
+        let d: f32 = 0.0
+        for i in 0..na.to_u64() { d += (a[i] - b[i]).abs() }
+        assert d == 0.0
+    }
+}
+
+test "every brick click reaches half strength in five milliseconds, apart from the ones that lead in with a slide or a ratchet" {
+    let buf: Vec<f32> = blank(144000)
+    for id in 60..135 {
+        // Pack-a-Punch winds up (91-93), rage ratchets (104), the reload and turret load slide first (107, 123, 124), the special ammo rattles (118), the rare ta-da (86) builds
+        let slow: bool = (id >= 91 && id <= 93) || id == 104 || id == 107 || id == 123 || id == 124 || id == 118 || id == 86
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        let peak: f32 = peak_in(buf, 0, n)
+        assert slow || peak_in(buf, 0, 240) > peak * 0.5
+    }
+}
+
+test "powering a station is six snaps, a seat and a ringing chord; the rare ta-da rings longer" {
+    let buf: Vec<f32> = blank(144000)
+    let ta: Vec<f32> = blank(144000)
+    for id in 80..86 {
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        // the six snaps of the cascade are separate clicks in the first 150 ms, and the seat is a seventh
+        assert s2_clicks(buf, 0, 8000) >= 6
+        // the chord is on top of the seat and still ringing a third of a second later
+        assert rms_in(buf, 8400, 24000) > 0.05
+        assert rms_in(buf, 24000, 36000) > 0.008
+        assert peak_in(buf, n - 240, n) < 0.03
+    }
+    sfx(80, mut buf)
+    let n2: u64 = sfx(86, mut ta).to_u64()
+    assert n2 == 62400
+    assert rms_in(ta, 24000, 48000) > rms_in(buf, 24000, 43200)
+}
+
+test "Pack-a-Punch winds up, lands a punch at 440 ms and rings once, twice or three times for the level" {
+    let one: Vec<f32> = blank(144000)
+    let two: Vec<f32> = blank(144000)
+    let three: Vec<f32> = blank(144000)
+    let n1: u64 = sfx(91, mut one).to_u64()
+    let n2: u64 = sfx(92, mut two).to_u64()
+    let n3: u64 = sfx(93, mut three).to_u64()
+    assert n1 < n2
+    assert n2 < n3
+    // the wind-up speeds up and grows: more clicks in its second half than in its first, and it gets louder
+    assert s2_clicks(one, 10560, 20160) > s2_clicks(one, 0, 10560)
+    assert s2_clicks(one, 10560, 20160) >= 5
+    assert rms_in(one, 14400, 19200) > rms_in(one, 0, 4800) * 1.5
+    // the punch is the loudest thing
+    let p: f32 = peak_in(one, 0, n1)
+    assert peak_in(one, 21120, 25000) > p * 0.9
+    // more levels, more bells after the punch
+    assert rms_in(three, 27000, 52000) > rms_in(one, 27000, 52000)
+    assert rms_in(two, 27000, 52000) > rms_in(one, 27000, 52000)
+}
+
+test "the perk drink has a clink, three swallows and a bell, one per perk, all different" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    for k in 0..3 {
+        sfx(87 + k.to_u32(), mut a)
+        sfx(88 + k.to_u32(), mut b)
+        assert s2_diff(a, b) > 3.0
+        // the clink is at the very start, the swallows are low and the bell comes after 430 ms
+        assert peak_in(a, 0, 480) > 0.2
+        assert rms_in(a, 20640, 36000) > 0.03
+    }
+}
+
+test "the gate tumble is a pile of separate clacks that thins out" {
+    let buf: Vec<f32> = blank(144000)
+    let n: u64 = sfx(110, mut buf).to_u64()
+    assert s2_clicks(buf, 0, n) >= 25
+    assert rms_in(buf, 0, 14400) > rms_in(buf, 33600, 48000)
+    assert rms_in(buf, 14400, 33600) > rms_in(buf, 55000, 67000)
+}
+
+test "bricks scatter, the hold breaks and a stack of bricks falls: each is many clicks" {
+    let buf: Vec<f32> = blank(144000)
+    for id in 133..135 {
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        assert s2_clicks(buf, 0, n) >= 10
+    }
+    let n: u64 = sfx(79, mut buf).to_u64()
+    assert s2_clicks(buf, 0, n) >= 8
+}

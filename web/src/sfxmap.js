@@ -1,6 +1,58 @@
-// Round 5 sound effects (ids 60 and up, rendered by blood/sfx2.blood). Owner: the sfx work package.
-// audio.js merges these into its own tables, so the original maps stay untouched.
-export const SFX2 = {};          // name: id
-export const VOL2 = {};          // name: gain
-export const GAP2 = {};          // name: minimum seconds between two plays
-export const VARIANTS2 = {};     // name: [names of renders to pick from at random]
+// Round 5 sound effects (ids 60 and up, rendered by blood/sfx2.blood; the id list is at the top of that file). Owner: the sfx work package.
+// audio.js merges these into its own tables (SFX, VOL, GAP, VARIANTS), so the original maps stay untouched. Every name starts with lg_ ("lego").
+// The lego.js event table (web/src/lego.js) decides when each one is played.
+export const SFX2 = {   // name: id
+  lg_tick0: 60, lg_tick1: 61, lg_tick2: 62, lg_tick3: 63, lg_tick4: 64, lg_tick5: 65,
+  lg_tick6: 66, lg_tick7: 67, lg_tick0b: 68, lg_tick1b: 69, lg_tick2b: 70, lg_tick3b: 71,
+  lg_tick4b: 72, lg_tick5b: 73, lg_tick6b: 74, lg_tick7b: 75, lg_hold_start: 76, lg_hold_start2: 77,
+  lg_hold_cancel: 78, lg_hold_hit: 79, lg_powered0: 80, lg_powered1: 81, lg_powered2: 82, lg_powered3: 83,
+  lg_powered4: 84, lg_powered5: 85, lg_powered_ta: 86, lg_drink0: 87, lg_drink1: 88, lg_drink2: 89,
+  lg_drink3: 90, lg_pap1: 91, lg_pap2: 92, lg_pap3: 93, lg_buy: 94, lg_buy2: 95,
+  lg_clip: 96, lg_clip2: 97, lg_deny: 98, lg_deny2: 99, lg_switch: 100, lg_switch2: 101,
+  lg_switch3: 102, lg_heal: 103, lg_rageup: 104, lg_gunup: 105, lg_reload_out: 106, lg_reload_in: 107,
+  lg_wave: 108, lg_clear: 109, lg_gate: 110, lg_combo: 111, lg_toast: 112, lg_toast2: 113,
+  lg_scrap: 114, lg_scrap2: 115, lg_scrap3: 116, lg_upgrade: 117, lg_special: 118, lg_cycle: 119,
+  lg_discard: 120, lg_place: 121, lg_wire: 122, lg_tload: 123, lg_tload2: 124, lg_gbuild: 125,
+  lg_ginstall: 126, lg_gfix: 127, lg_part: 128, lg_part2: 129, lg_partdrop: 130, lg_kit: 131,
+  lg_crate: 132, lg_scatter: 133, lg_scatter2: 134,
+};
+export const VOL2 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
+  lg_tick0: 0.5, lg_tick1: 0.5, lg_tick2: 0.5, lg_tick3: 0.5, lg_tick4: 0.5, lg_tick5: 0.5,
+  lg_tick6: 0.5, lg_tick7: 0.5, lg_hold_start: 0.55, lg_hold_cancel: 0.4, lg_hold_hit: 0.5, lg_powered0: 0.62,
+  lg_powered1: 0.62, lg_powered2: 0.62, lg_powered3: 0.62, lg_powered4: 0.62, lg_powered5: 0.62, lg_powered_ta: 0.7,
+  lg_drink0: 0.55, lg_drink1: 0.55, lg_drink2: 0.55, lg_drink3: 0.55, lg_pap1: 0.62, lg_pap2: 0.62,
+  lg_pap3: 0.62, lg_buy: 0.5, lg_clip: 0.4, lg_deny: 0.45, lg_switch: 0.3, lg_heal: 0.5,
+  lg_rageup: 0.5, lg_gunup: 0.5, lg_reload_out: 0.3, lg_reload_in: 0.42, lg_wave: 0.4, lg_clear: 0.5,
+  lg_gate: 0.55, lg_combo: 0.3, lg_toast: 0.4, lg_scrap: 0.3, lg_upgrade: 0.55, lg_special: 0.5,
+  lg_cycle: 0.35, lg_discard: 0.5, lg_place: 0.6, lg_wire: 0.55, lg_tload: 0.4, lg_gbuild: 0.6,
+  lg_ginstall: 0.62, lg_gfix: 0.55, lg_part: 0.45, lg_partdrop: 0.4, lg_kit: 0.5, lg_crate: 0.5,
+  lg_scatter: 0.5,
+};
+export const GAP2 = {   // name: minimum seconds between two plays
+  lg_switch: 0.06, lg_clip: 0.06, lg_scrap: 0.045, lg_toast: 0.2, lg_deny: 0.15, lg_hold_start: 0.25,
+  lg_hold_cancel: 0.25, lg_hold_hit: 0.3, lg_cycle: 0.08, lg_reload_out: 0.2, lg_reload_in: 0.2, lg_tload: 0.12,
+  lg_part: 0.15, lg_partdrop: 0.12, lg_combo: 0.07, lg_scatter: 0.15, lg_heal: 0.2, lg_buy: 0.1,
+  lg_tick0: 0.04, lg_tick1: 0.04, lg_tick2: 0.04, lg_tick3: 0.04, lg_tick4: 0.04, lg_tick5: 0.04,
+  lg_tick6: 0.04, lg_tick7: 0.04, lg_wave: 0.5, lg_clear: 0.5, lg_gate: 0.5,
+};
+// name: [names of renders to pick from at random, never the same one twice in a row]. The hold ticks keep their pitch: both renders of a note are the same note.
+export const VARIANTS2 = {
+  lg_tick0: ['lg_tick0', 'lg_tick0b'],
+  lg_tick1: ['lg_tick1', 'lg_tick1b'],
+  lg_tick2: ['lg_tick2', 'lg_tick2b'],
+  lg_tick3: ['lg_tick3', 'lg_tick3b'],
+  lg_tick4: ['lg_tick4', 'lg_tick4b'],
+  lg_tick5: ['lg_tick5', 'lg_tick5b'],
+  lg_tick6: ['lg_tick6', 'lg_tick6b'],
+  lg_tick7: ['lg_tick7', 'lg_tick7b'],
+  lg_hold_start: ['lg_hold_start', 'lg_hold_start2'],
+  lg_buy: ['lg_buy', 'lg_buy2'],
+  lg_clip: ['lg_clip', 'lg_clip2'],
+  lg_deny: ['lg_deny', 'lg_deny2'],
+  lg_switch: ['lg_switch', 'lg_switch2', 'lg_switch3'],
+  lg_toast: ['lg_toast', 'lg_toast2'],
+  lg_scrap: ['lg_scrap', 'lg_scrap2', 'lg_scrap3'],
+  lg_tload: ['lg_tload', 'lg_tload2'],
+  lg_part: ['lg_part', 'lg_part2'],
+  lg_scatter: ['lg_scatter', 'lg_scatter2'],
+};
