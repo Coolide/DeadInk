@@ -60,7 +60,19 @@ G.uEnv.value = tex(128, 128, (g) => {                          // the chrome ref
   shade(g, 0, 0, 128, 60, '#0a0c30', '#4a3c86'); shade(g, 0, 56, 128, 14, '#ff9a4a', '#5a2a50'); shade(g, 0, 70, 128, 58, '#140c22', '#05040c');
   for (const x of [10, 31, 55, 78, 99, 119]) { blot(g, x, 40, 13, 0xffc27a, .9); rect(g, x - 1.5, 26, 3, 26, '#fff2d0'); } blot(g, 44, 62, 18, 0xff3c9a, .8); blot(g, 106, 62, 16, 0x38d8e8, .7);
 });
-const SNAP = `uniform vec2 uSnap; vec4 snapPos(vec4 p){ if (p.w > 0.) p.xy = floor(p.xy / p.w * uSnap + .5) / uSnap * p.w; return p; }\n`;
+// DEADINK (render, round 5): the snap used to move a vertex over the screen and keep its old depth, so every triangle tilted a little out of its own plane, and by a different amount on every frame.
+// Two surfaces 1 to 5 cm apart (a decal on the ground, a sign on a wall, stripes on a barrier) then swapped places from frame to frame: the "images going in and out" flicker.
+// snapPos now slides the vertex along its own surface: after the snap it takes the depth that the plane through the vertex (normal n, view space) has at the pixel it lands on, so all triangles
+// of one surface stay on that surface however they snap and the real gap between two layers is kept. It needs the view-space position v and normal n of the vertex; if the plane is edge-on
+// or the camera is not a perspective one, it falls back to the old behaviour.
+const SNAP = `uniform vec2 uSnap;
+vec4 snapPos(vec4 p, vec3 v, vec3 n){
+  if (p.w <= 0.) return p;
+  vec2 q = floor(p.xy / p.w * uSnap + .5) / uSnap;
+  float s = p.w, e = 0.;
+  if (projectionMatrix[2][3] < -.5) { vec3 D = vec3(q.x / projectionMatrix[0][0], q.y / projectionMatrix[1][1], -1.); e = dot(n, D); if (abs(e) > .12) { float t = dot(n, v) / e; s = clamp(t, p.w * .97, p.w * 1.03); } }
+  return vec4(q * s, projectionMatrix[2][2] * -s + projectionMatrix[3][2], s);
+}\n`;
 const LIGHT = SNAP + `uniform vec3 uAmbT,uAmbB,uKeyD,uKeyC,uFill,uEye; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}]; uniform vec4 uDP[${ND}]; uniform vec3 uDC[${ND}];
 vec3 pt(vec4 P, vec3 C, vec3 w, vec3 n){ vec3 d = P.xyz - w; float r = length(d) + .001, a = max(0., 1. - r / P.w); return C * a * a * (.28 + .72 * max(0., dot(n, d / r))); }
 vec3 flash(vec3 w, vec3 n){ vec3 L = vec3(0.); for (int i = 0; i < ${ND}; i++) L += pt(uDP[i], uDC[i], w, n); return L; }\n`;
@@ -93,7 +105,7 @@ function mat(o = {}) {
         #ifdef USE_INSTANCING_COLOR
         vC *= instanceColor;
         #endif
-        vL = L / (1. + .22 * L * L); vUv = uv + uUvO; vec4 v = viewMatrix * w; vV = v.xyz; vN = mat3(viewMatrix) * n; vD = -v.z; gl_Position = snapPos(projectionMatrix * v); }`,
+        vL = L / (1. + .22 * L * L); vUv = uv + uUvO; vec4 v = viewMatrix * w; vV = v.xyz; vN = mat3(viewMatrix) * n; vD = -v.z; gl_Position = snapPos(projectionMatrix * v, v.xyz, normalize(vN)); }`,
     fragmentShader: `uniform sampler2D map, uEnv; uniform float uGlow, uEnvK, uEnvO, uOp, uNoFog; uniform vec3 uFogC; uniform vec2 uFogR; varying vec2 vUv; varying vec3 vL, vC, vN, vV; varying float vD;
       ${o.glowMap ? 'uniform sampler2D uGlowM;' : ''}
       void main(){ vec4 t = texture2D(map, vUv);
@@ -246,7 +258,7 @@ class Stage {
 // wet ground for a Stage: give it a painted texture (in metres) and it mirrors whatever stands on it, smeared down the screen, strongest in the puddles
 function wetMat(stage, map, o = {}) {
   return new THREE.ShaderMaterial({ vertexColors: true, uniforms: { ...G, ...stage.mirror, map: { value: map }, uM: { value: o.metres || 8 }, uWet: { value: o.wet ?? .75 } },
-    vertexShader: LIGHT + `attribute vec3 bake; uniform mat4 uTM; varying vec4 vR; varying vec3 vL, vW, vC; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vC = color; vL = bake + flash(w.xyz, vec3(0., 1., 0.)); vL = vL / (1. + .22 * vL * vL); vR = uTM * w; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = snapPos(projectionMatrix * v); }`,
+    vertexShader: LIGHT + `attribute vec3 bake; uniform mat4 uTM; varying vec4 vR; varying vec3 vL, vW, vC; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vC = color; vL = bake + flash(w.xyz, vec3(0., 1., 0.)); vL = vL / (1. + .22 * vL * vL); vR = uTM * w; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = snapPos(projectionMatrix * v, v.xyz, normalize(mat3(viewMatrix) * vec3(0., 1., 0.))); }`,
     fragmentShader: `uniform sampler2D map, tM; uniform float uM, uWet; uniform vec3 uFogC, uEye; uniform vec2 uFogR; varying vec4 vR; varying vec3 vL, vW, vC; varying float vD;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       void main(){ vec3 c = texture2D(map, vW.xz / uM).rgb * vC * vL; float pud = smoothstep(.50, .74, n(vW.xz * .42) * .7 + n(vW.xz * 1.3 + 9.) * .3), gr = 1. - abs(normalize(uEye - vW).y), k = uWet * (.20 + .80 * gr * gr) * mix(.55, 1.1, pud);
