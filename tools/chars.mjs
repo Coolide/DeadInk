@@ -65,6 +65,16 @@ for (let i = 0; i < 6; i++) {
     if (k === 'run') await page.keyboard.up('KeyS');
     png(`ch-zoom-${i}-${k}.png`, url); rowShots.push(`shots/ch-zoom-${i}-${k}.png`);
   }
+  // Pack-a-Punch: the gun in this survivor's hands takes the level colour (violet at 1, gold at 3), seen from the real game camera
+  const papT = [];
+  for (const lv of [1, 3]) {
+    await page.evaluate(([HL, HS, HG, HT, lv]) => { const f = window.DEADINK.state(); f[HS] = 0; f[HG] = 0; f[64] = 0; f[HL] = lv; f[73] = lv; f[HT] = 0; }, [H.LEVEL, H.SLOT, H.GUN, H.TLEFT, lv]);
+    await page.mouse.move(1250, 460); await page.waitForTimeout(600);
+    papT.push(await page.evaluate(() => { const D = window.DEADINK, M = D.hero.gun && D.hero.gun.userData.mats; return M && M.metal ? { t: [M.metal.uniforms.uTint.value.x, M.metal.uniforms.uTint.value.y, M.metal.uniforms.uTint.value.z], g: M.metal.uniforms.uGlow.value } : null; }));
+    if (lv === 3) png(`ch-pap-${i}.png`, await page.evaluate(([PX, PZ]) => { const D = window.DEADINK, f = D.state(), [sx, sy] = D.project(f[PX], 1.0, f[PZ]), c = document.getElementById('c'), cx = Math.round(sx / 2), cy = Math.round(sy / 2), W = 48, Hh = 56, o = document.createElement('canvas'); o.width = W * 8; o.height = Hh * 8; const g = o.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, cx - W / 2, cy - Hh / 2 - 4, W, Hh, 0, 0, o.width, o.height); return o.toDataURL(); }, [H.PX, H.PZ]));
+  }
+  check(`${NAMES[i]}: the Pack-a-Punch gun tint shows (level 1 violet, level 3 gold)`, !!papT[0] && !!papT[1] && papT[0].t[2] > 2 && papT[0].t[0] > papT[0].t[1] && papT[1].t[0] > 3 && papT[1].t[2] < 1, JSON.stringify(papT));
+  await page.evaluate(([HL, HS]) => { const f = window.DEADINK.state(); f[HL] = 0; f[73] = 0; f[HS] = 0; }, [H.LEVEL, H.SLOT]); await page.waitForTimeout(200);
   crops.push(rowShots);
   await page.mouse.move(1250, 460);
 }
