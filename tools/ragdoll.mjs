@@ -6,14 +6,16 @@
 //   cap      kills at 6 a second for 15 s: live bodies never over BODY_MAX
 //   blood    a kill leaves blood: a strip of crops at 0.3 4 7 10 12 14 s (vivid red, brown, gone) and the decal count must fall to 0 by about 14 s; a splat far from the hero goes in 2 s
 //   life     one body near the hero: it must start to fade at about 10 s and be gone by about 12 s; a boss body lasts about 20 s; a body left behind (the hero walks 30 m away) is gone in 3 s
-// Usage: node tools/ragdoll.mjs [--tag name] [--only sheets,props,crowd,cap,blood,life] [--guns 0,3,5,7]
+// Usage: node tools/ragdoll.mjs [--tag name] [--only sheets,props,crowd,cap,blood,life] [--guns 0,3,5,7] [--follow] [--last] [--step 80]
+//   --follow  the contact sheet is cut around the flying body (4x zoom, 60 ms) instead of around the whole throw
+//   --last    the kill is the last of a wave (wave 3, nothing left): the body flies further, in slow motion (the step is then 160 ms)
 // Prints PASS/FAIL lines. The contact sheets are the main result: read them.
 import { chromium } from 'playwright';
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const tag = arg('tag', 'run'), only = String(arg('only', 'sheets,props,crowd,cap,blood,life')).split(','), guns = String(arg('guns', '0,3,5,6,7,4')).split(',').map(Number);
+const follow = process.argv.includes('--follow'), lastKill = process.argv.includes('--last'), step = +arg('step', follow ? 60 : lastKill ? 160 : 80), tag = arg('tag', 'run'), only = String(arg('only', 'sheets,props,crowd,cap,blood,life')).split(','), guns = String(arg('guns', '0,3,5,6,7,4')).split(',').map(Number);
 const GUN = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
@@ -38,17 +40,18 @@ const colliders = await page.evaluate(() => { const f = window.DEADINK.state(), 
 // ---- sheets
 if (only.includes('sheets')) for (const g of guns) {
   await reset();
-  const sheet = await page.evaluate(async ([g, name]) => {
-    const D = window.DEADINK, W = 5, Hn = 4, cw = 220, ch = 124, Z = 2, sheet = document.createElement('canvas'); sheet.width = W * cw * Z; sheet.height = Hn * ch * Z; const sg = sheet.getContext('2d'); sg.imageSmoothingEnabled = false; sg.fillStyle = '#000'; sg.fillRect(0, 0, sheet.width, sheet.height);
-    window.__hero = [-4, 0]; window.__gun = g; const zx = 1.5; window.__mk(0, 0, zx, 0, 1); window.__aim = [zx, 0]; window.__fire = true;
+  const sheet = await page.evaluate(async ([g, name, follow, lastKill, step]) => {
+    const D = window.DEADINK, W = 5, Hn = 4, cw = follow ? 110 : 220, ch = follow ? 62 : 124, Z = follow ? 4 : 2, sheet = document.createElement('canvas'); sheet.width = W * cw * Z; sheet.height = Hn * ch * Z; const sg = sheet.getContext('2d'); sg.imageSmoothingEnabled = false; sg.fillStyle = '#000'; sg.fillRect(0, 0, sheet.width, sheet.height);
+    window.__hero = [-4, 0]; window.__gun = g; D.state()[9] = lastKill ? 3 : 0; const zx = 1.5; window.__mk(0, 0, zx, 0, 1); window.__aim = [zx, 0]; window.__fire = true;
     const cv = document.getElementById('c'); let phase = 0, t0 = 0, n = 0, next = 0, cx = 0, cy = 0; const body0 = D.corpseLayer.stats.made, info = [];
     await new Promise((res) => { const tick = () => { if (phase === 0 && D.corpseLayer.stats.made > body0) { phase = 1; t0 = performance.now(); window.__fire = false; const [px, py] = D.project(zx + 3.2, .6, 0); cx = px / 2; cy = py / 2; }
-      if (phase === 1) { const t = performance.now() - t0; if (t >= next && n < W * Hn) { const sx = Math.round(cx - cw / 2), sy = Math.round(cy - ch / 2), X = (n % W) * cw * Z, Y = Math.floor(n / W) * ch * Z; sg.drawImage(cv, sx, sy, cw, ch, X, Y, cw * Z, ch * Z); sg.fillStyle = '#ff0'; sg.font = '16px monospace'; sg.fillText(String(Math.round(t)) + ' ms', X + 6, Y + 18); n++; next += 80; } if (n >= W * Hn) return res(); }
+      if (phase === 1 && follow) { const P = D.corpseLayer.ragPositions(); if (P.length) { const [qx, qy] = D.project(P[0][0], .5, P[0][1]); cx = qx / 2; cy = qy / 2; } }
+      if (phase === 1) { const t = performance.now() - t0; if (t >= next && n < W * Hn) { const sx = Math.round(cx - cw / 2), sy = Math.round(cy - ch / 2), X = (n % W) * cw * Z, Y = Math.floor(n / W) * ch * Z; sg.drawImage(cv, sx, sy, cw, ch, X, Y, cw * Z, ch * Z); sg.fillStyle = '#ff0'; sg.font = '16px monospace'; sg.fillText(String(Math.round(t)) + ' ms', X + 6, Y + 18); n++; next += step; } if (n >= W * Hn) return res(); }
       if (performance.now() - (window.__t00 ||= performance.now()) > 12000 && phase === 0) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const st = D.corpseLayer.stats; return { url: sheet.toDataURL('image/png'), made: st.made - body0, ragdolls: st.ragdolls, frames: n };
-  }, [g, GUN[g]]);
+  }, [g, GUN[g], follow, lastKill, step]);
   await page.evaluate(() => { window.__t00 = 0; });
-  const b64 = sheet.url.split(',')[1]; writeFileSync(join(root, 'shots', `rag-${tag}-${GUN[g]}.png`), Buffer.from(b64, 'base64'));
+  const b64 = sheet.url.split(',')[1]; writeFileSync(join(root, 'shots', `rag-${tag}-${GUN[g]}${follow ? '-zoom' : ''}${lastKill ? '-last' : ''}.png`), Buffer.from(b64, 'base64'));
   verdict(sheet.frames >= 18 && sheet.made >= 1, `${GUN[g]}: killed one zombie, ${sheet.frames} frames captured, ragdolls started ${sheet.ragdolls}`);
 }
 // ---- props

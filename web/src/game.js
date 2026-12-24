@@ -435,18 +435,19 @@ const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Qu
 // the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
 const crowd = createCrowd({ scene, stage });
 const corpseLayer = createCorpseLayer({ scene, stage, crowd, shadows, state: () => blood.view(), decals: (x, z, s, r, d, k) => bloodDecals.add(x, z, s, r, d, k), freeRig: (z) => freeZ(z), rr,
-  land: (x, z, sp, kind) => { const k = Math.min(1.5, sp / 5); for (let i = 0, n = 3 + (k * 5 | 0); i < n; i++) emit(0, x + rr(-.4, .4), .1, z + rr(-.4, .4), rr(-1.4, 1.4), rr(.3, 1), rr(-1.4, 1.4), rr(.35, .6), rr(.3, .6) * (1 + k * .4), .56, .52, .5, 0, -.8); if (sp > 3) bloodDecals.add(x + rr(-.3, .3), z + rr(-.3, .3), rr(.5, 1) * (.7 + k * .4), rr(0, TAU), .8); if (kind >= 2) shake += .22 * k; } });   // a body thrown by a hit lands: dust, a stain, and for the heavy ones a thud
+  land: (x, z, sp, kind) => { const k = Math.min(1.5, sp / 5); for (let i = 0, n = 2 + (k * 3 | 0); i < n; i++) emit(0, x + rr(-.3, .3), .1, z + rr(-.3, .3), rr(-1.2, 1.2), rr(.2, .7), rr(-1.2, 1.2), rr(.25, .45), rr(.18, .34) * (1 + k * .4), .48, .45, .47, 0, -.8); if (sp > 3) bloodDecals.add(x + rr(-.3, .3), z + rr(-.3, .3), rr(.5, 1) * (.7 + k * .4), rr(0, TAU), .8); if (kind >= 2) shake += .22 * k; } });   // a body thrown by a hit lands: dust, a stain, and for the heavy ones a thud
 { const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); for (const z of rigs) z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) hullOf(o.geometry); }); }   // and the red outline shells of every look: they were built the first time each look was aimed at, ~185 of them in the first minute of a run   // every look is built and drawn once while the title is up
 // how hard each gun throws the dead (0 to 1: a minigun bullet drops them, a shotgun blast or the ray gun throws them across the street); a kill by a blast is 1.25 and flies away from the centre
 const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8];
 function hitOf(f, x, z, dx, dz, kind) {
-  let F = THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3, ux = dx, uz = dz;
+  const bullet = dx * dx + dz * dz > .01;   // a kill with no direction (fire, ice) was not a hit: the body only slumps
+  let F = bullet ? THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3 : .12, ux = dx, uz = dz;
   for (let e = 0; e < blastLog.length; e++) { const b = blastLog[e], d = Math.hypot(x - b.x, z - b.z); if (d < b.r + 1.2) { F = 1.25; if (d > .05) { ux = (x - b.x) / d; uz = (z - b.z) / d; } break; } }
   const last = mode === 'play' && f[H.LEFT] < .5 && f[H.WAVE] > 0;   // the last of a wave: it flies further, in slow motion
   return { f: last ? Math.max(F, .95) : F, slow: last ? .4 : 1, ux, uz, last };
 }
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw, hit) {
-  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (hit) { dx = hit.ux; dz = hit.uz; } if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp, hit)) return;
+  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (hit) { dx = hit.ux; dz = hit.uz; if (dx * dx + dz * dz < .01) { dx = -Math.sin(yaw); dz = -Math.cos(yaw); } if (hit.last) freeze = Math.max(freeze, .1); } if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp, hit)) return;
   poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
   if (corpses.length > 20) { const old = corpses.shift(); freeZ(old.z); }
 }
@@ -715,6 +716,6 @@ Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs
   hog.m.uniforms.n.value = n; hog.forEach((q, i) => { q.visible = n > 0 && i < layers; }); }; }
 // what tools/soak.mjs logs on top of perf(): the adaptive-resolution step, the pools and the blood field
 Object.assign(window.DEADINK, { bloodDecals, shadows, air, soak: () => { let meshes = 0, hidden = 0; scene.traverse((o) => { if (o.isMesh) { meshes++; if (!o.visible) hidden++; } });
-  return { hulls: { ...HULL }, adaptive: { ...AD, raw: undefined }, coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.uploads, bloodLive: bloodDecals.stats.live, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
+  return { hulls: { ...HULL }, adaptive: { ...AD, raw: undefined }, ragdolls: corpseLayer.ragdolls(), culled: corpseLayer.stats.culled, bloodLive: bloodDecals.stats.live, coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.uploads, bloodLive: bloodDecals.stats.live, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen

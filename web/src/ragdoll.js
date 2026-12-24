@@ -16,17 +16,17 @@ const KIND_W = [1, 1.15, .5, .14, 1];   // how far a hit throws each kind: a run
 // the joints that flail: [node, component]; nodes are torso, head, left shoulder, left elbow, right shoulder, right elbow, left hip, left knee, right hip, right knee
 const JN = [0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 9], JC = [0, 2, 0, 2, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0], NJ = JN.length, NN = 10;
 const LO = [-.4, -.6, -.7, -.5, -3.1, -1.3, -2.4, -3.1, -1.3, -2.4, -1.7, 0, -1.7, 0], HI = [1.3, .6, .9, .5, .9, 1.3, .1, .9, 1.3, .1, .9, 2.3, .9, 2.3];
-const KICK = [2, 2.5, 4.5, 3, 9, 6, 6, 9, 6, 6, 5.5, 5.5, 5.5, 5.5], LAG = [.15, .1, .32, .1, .22, .1, .12, .22, .1, .12, .14, .06, .14, .06];   // how hard each is kicked, and how much the body's turn drags it
+const KICK = [3, 3.5, 6, 4, 13, 8, 9, 13, 8, 9, 8, 8, 8, 8], LAG = [.15, .1, .32, .1, .22, .1, .12, .22, .1, .12, .14, .06, .14, .06];   // how hard each is kicked, and how much the body's turn drags it
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _v = new THREE.Vector3();
 const smooth01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }, angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const nodesOf = (z) => [z.torso, z.head, z.arm.L.sh, z.arm.L.el, z.arm.R.sh, z.arm.R.el, z.leg.L.hp, z.leg.L.kn, z.leg.R.hp, z.leg.R.kn];
 const rnd = () => Math.random(), sgn = () => (Math.random() < .5 ? -1 : 1);
 function newSlot() {
   return { on: false, c: null, rig: null, nodes: null, t: 0, T: 1, slow: 1, kind: 0, ff: 0, hc: .9, lift: .16, y0: 0, impacts: 0, big: false,
-    cx0: 0, cz0: 0, cx1: 0, cz1: 0, cx: 0, cz: 0, floor: 0, hop: 0, hv: 0, P: 0, Pv: 0, Pf: 0, wP: 1, zP: .6, Y: 0, Yv: 0, Yf: 0, wY: 1, zY: .9, S: 0, Sv: 0, Sf: 0, wS: 1, zS: .8, Pacc: 0,
+    cx0: 0, cz0: 0, cx1: 0, cz1: 0, cx: 0, cz: 0, shRot: 0, shLen: 1, hopNow: 0, floor: 0, hop: 0, hv: 0, P: 0, Pv: 0, Pf: 0, wP: 1, zP: .6, Y: 0, Yv: 0, Yf: 0, wY: 1, zY: .9, S: 0, Sv: 0, Sf: 0, wS: 1, zS: .8, Pacc: 0,
     ang: new Float32Array(NJ), vel: new Float32Array(NJ), rest: new Float32Array(NJ), restAll: new Float32Array(NN * 3), qf: new THREE.Quaternion(), q: new THREE.Quaternion(), ox: 0, oz: 0, oy: 0 };
 }
-export function createRagdolls({ crowd, max = RAG_MAX, land }) {
+export function createRagdolls({ crowd, max = RAG_MAX, land, shadow }) {
   const slots = []; for (let i = 0; i < max; i++) slots.push(newSlot()); let used = 0;
   // the tumble spring of an angle: critically soft, with a start speed; returns the acceleration
   const spring = (x, v, xf, w, z) => w * w * (xf - x) - 2 * z * w * v;
@@ -38,6 +38,7 @@ export function createRagdolls({ crowd, max = RAG_MAX, land }) {
     const sx = 1 - Math.pow(1 - Math.min(1, u), 2.4), hop = s.hop * (1 - w);
     let cx = s.cx0 + (s.cx1 - s.cx0) * sx, cz = s.cz0 + (s.cz1 - s.cz0) * sx, cy = s.y0 * k + s.lift + (s.hc - s.lift) * tilt + hop;
     _v.set(0, s.hc, 0).applyQuaternion(q); const ox = cx - _v.x, oy = cy - _v.y, oz = cz - _v.z;
+    s.shRot = Math.atan2(_v.x, _v.z); s.shLen = Math.max(.3, Math.sqrt(Math.max(0, 1 - tilt * tilt))); s.hopNow = hop;   // _v is the body's axis: where its shadow points and how long it is
     rig.g.position.set(ox, oy, oz); rig.g.quaternion.copy(q); s.ox = ox; s.oz = oz; s.oy = oy; s.cx = cx; s.cz = cz;
     const A = s.ang, R = s.restAll, N = s.nodes;
     for (let n = 0; n < NN; n++) N[n].rotation.set(R[n * 3], R[n * 3 + 1], R[n * 3 + 2]);
@@ -59,7 +60,7 @@ export function createRagdolls({ crowd, max = RAG_MAX, land }) {
     }
     const A = s.ang, V = s.vel, R = s.rest, drag = s.Pacc;
     for (let j = 0; j < NJ; j++) {
-      const k = 70, c = 3.6; let a = A[j], v = V[j]; v += (k * (R[j] - a) - c * v - LAG[j] * drag * (JC[j] === 0 ? 1 : .3)) * h; a += v * h;
+      const k = 50, c = 2.9; let a = A[j], v = V[j]; v += (k * (R[j] - a) - c * v - LAG[j] * drag * (JC[j] === 0 ? 1 : .3)) * h; a += v * h;
       if (a < LO[j]) { a = LO[j]; if (v < 0) v *= -.3; } else if (a > HI[j]) { a = HI[j]; if (v > 0) v *= -.3; } A[j] = a; V[j] = v;
     }
   }
@@ -85,7 +86,7 @@ export function createRagdolls({ crowd, max = RAG_MAX, land }) {
       s.T = Math.max(.78, tair + .32); const tt = Math.max(.34, tair * .8);
       const flips = ff > .85 ? 1 : ff > .6 && rnd() < .4 ? 1 : 0, dirS = sgn();
       s.P = 0; s.Pf = HALF_PI + flips * TAU; s.Pv = 1.2 + 3 * ff; s.zP = flips ? .85 : .6; s.wP = (flips ? 6 : 3.93) / (flips ? Math.max(.5, tair * .95) : tt);
-      s.Y = o.yaw0; s.Yf = o.yaw0 + angDiff(o.yaw0, o.phi + Math.PI) + (ff > 1 && rnd() < .5 ? dirS * TAU : 0); s.Yv = sgn() * rnd() * 2 * ff; s.zY = .9; s.wY = 5 / Math.max(.5, tair);
+      s.Y = o.yaw0; s.Yf = o.yaw0 + angDiff(o.yaw0, o.phi + Math.PI) + (ff > .7 && rnd() < .6 ? dirS * TAU : 0);   // a hard hit spins the body about the vertical too: that is the turn the top-down camera can read s.Yv = sgn() * rnd() * 3 * ff; s.zY = .9; s.wY = 7.5 / Math.max(.5, tair);
       s.S = 0; s.Sf = ff > .75 && rnd() < .5 ? dirS * TAU : 0; s.Sv = sgn() * rnd() * 1.6 * ff; s.zS = .8; s.wS = 4.2 / Math.max(.45, tair);
       // where the centre of mass starts (over the feet) and ends (over the middle of the lying body)
       s.cx0 = o.x0; s.cz0 = o.z0; s.cx1 = o.fx + Math.sin(o.phi) * hc; s.cz1 = o.fz + Math.cos(o.phi) * hc;
@@ -99,7 +100,7 @@ export function createRagdolls({ crowd, max = RAG_MAX, land }) {
         const s = slots[i]; if (!s.on) continue; let rem = dt * s.slow;
         while (rem > 1e-6 && s.t < s.T) { const h = Math.min(STEP, rem, s.T - s.t); advance(s, h); s.t += h; rem -= h; }
         if (s.t >= s.T - 1e-6) { pose(s, s.T); poseZombie(s.rig, 1.3, 2, .35); const c = s.c, rig = s.rig; s.on = false; used--; s.c = null; s.rig = null; done(c, rig); continue; }
-        pose(s, s.t); crowd.add(s.rig);
+        pose(s, s.t); crowd.add(s.rig); if (shadow) shadow(s.cx, s.cz, s.shRot, s.shLen, s.hopNow);
       }
     },
     clear(freeRig) { for (let i = 0; i < max; i++) { const s = slots[i]; if (!s.on) continue; s.on = false; s.c.rag = -1; if (freeRig) freeRig(s.rig); s.c = null; s.rig = null; } used = 0; },

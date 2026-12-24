@@ -35,7 +35,8 @@ function segDist(ax, az, bx, bz, cx, cz, dx, dz) {
 }
 export function createCorpseLayer({ scene, stage, shadows, state, decals, freeRig, rr, crowd, land }) {
   let warm = 0; const shared = new Map(), sets = new Map(), setList = [], list = [], stats = { made: 0, faded: 0, stacked: 0, moved: 0, far: 0, capped: 0, ragdolls: 0, ragSkipped: 0, drawn: 0, culled: 0, removed: 0, handErr: 0, handN: 0 }; let serial = 0, live = 0;
-  const rag = createRagdolls({ crowd, max: RAG_MAX, land: (c, x, z, sp) => { if (land) land(x, z, sp, c.kind); } });
+  const rag = createRagdolls({ crowd, max: RAG_MAX, land: (c, x, z, sp) => { if (land) land(x, z, sp, c.kind); },
+    shadow: (x, z, rot, len, hop) => { const k = 1 / (1 + hop * 1.3); shadows.body(x, z, rot, BODY * 1.1 * len * k, .85 * k); } });   // a flying body keeps its shadow on the ground, smaller and fainter the higher it is
   function setOf(rig) {
     const key = rig.kind + ':' + ((rig.variant | 0) % 6); let s = sets.get(key); if (s !== undefined) return s;
     const proto = protoOf(rig); if (!proto) { sets.set(key, null); return null; }
