@@ -217,23 +217,29 @@ fn g_dmg(g: u64) -> f32 {
 fn g_pierce(g: u64) -> f32 {
     match g { 2 => 1.0, 4 => 99.0, 6 => 2.0, 7 => 200.0, _ => 0.0 }
 }
-/// Pack-a-Punch: level 1 hits 2.2x, level 2 hits 3.6x, and the magazine and reserve grow by half a magazine per level.
-fn pap_mult(p: f32) -> f32 { 1.0 + p * 1.1 + p * p * 0.1 }
+/// Pack-a-Punch: level 1 hits 2.2x, level 2 hits 3.6x, level 3 hits 5.5x, and the magazine and reserve grow by half a magazine per level.
+fn pap_mult(p: f32) -> f32 {
+    if p < 0.5 { 1.0 } else if p < 1.5 { 2.2 } else if p < 2.5 { 3.6 } else { 5.5 }
+}
 fn mag_of(g: u64, p: f32) -> f32 { if g_mag(g) > 900.0 { g_mag(g) } else { (g_mag(g) * (1.0 + 0.5 * p)).floor() } }
 fn cap_of(g: u64, p: f32) -> f32 { if g_cap(g) > 9000.0 { g_cap(g) } else { (g_cap(g) * (1.0 + 0.5 * p)).floor() } }
-fn pap_price(p: f32) -> f32 { if p < 0.5 { 2500.0 } else { 5000.0 } }
+fn pap_price(p: f32) -> f32 { if p < 0.5 { 2500.0 } else if p < 1.5 { 5000.0 } else { 10000.0 } }
 /// Perk machines: 0 Firerate, 1 Juggernog, 2 Stamina Up, 3 Quick Reload. Four levels each.
 fn perk_price(id: u64, lvl: f32) -> f32 {
     let base: f32 = match id { 0 => 900.0, 1 => 700.0, 2 => 600.0, _ => 800.0 }
     ((base * (1.0 + lvl * 0.9)) / 10.0).floor() * 10.0
 }
 // ---------------------------------------------------------------- the dead
+/// Regular zombies: the old per-wave terms stop at wave 40, then `hp_mult` (up to 3.5x at wave 37). The boss formula stops growing at wave 50.
 fn z_hp(kind: u64, wave: f32) -> f32 {
+    let w: f32 = wave.min(40.0)
+    let hm: f32 = hp_mult(wave)
+    let bw: f32 = wave.min(50.0)
     match kind {
-        0 => 3.0 + (wave / 5.0).floor(),
-        1 => 1.0 + (wave / 10.0).floor(),
-        2 => 14.0 + wave * 1.2,
-        _ => 100.0 + wave * 38.0 + (wave / 5.0).floor() * 40.0,
+        0 => (3.0 + (w / 5.0).floor()) * hm,
+        1 => (1.0 + (w / 10.0).floor()) * hm,
+        2 => (14.0 + w * 1.2) * hm,
+        _ => 100.0 + bw * 38.0 + (bw / 5.0).floor() * 40.0,
     }
 }
 fn z_speed(kind: u64) -> f32 {
@@ -714,16 +720,19 @@ fn fire(mut s: [f32]) {
     let mx: f32 = s[H_PX] + fx * 0.85
     let mz: f32 = s[H_PZ] + fz * 0.85
     let n: u64 = g_pellets(g)
-    let dmgm: f32 = g_dmg(g) * pap_mult(pap) * rage
+    let dmgm: f32 = g_dmg(g) * pap_mult(pap) * rage * caliber_mult(s)
+    // the flamethrower and the ray gun ignore special rounds; every other bullet carries the active element
+    let el: u64 = if g == 4 || g == 7 { 0 } else { spec_active(s) }
     for k in 0..n {
         let a: f32 = face + (rnd(mut s) - 0.5) * 2.0 * g_spread(g)
         let sp: f32 = g_speed(g) * (0.92 + rnd(mut s) * 0.16)
-        bullet_add(mut s, mx, mz, a.sin() * sp, a.cos() * sp, g_life(g), dmgm, g_pierce(g))
+        bullet_el(mut s, mx, mz, a.sin() * sp, a.cos() * sp, g_life(g), dmgm, g_pierce(g), el.to_f32())
     }
-    s[H_CD] = g_cd(g) * times(0.88, s[H_PERK]) / (if s[H_RAGE] > 0.0 { 1.7 } else { 1.0 })
+    s[H_CD] = g_cd(g) * times(0.88, s[H_PERK]) * rate_mult(s) / (if s[H_RAGE] > 0.0 { 1.7 } else { 1.0 })
     s[H_RECOIL] = if g == 3 { 1.0 } else { 0.5 }
     emit(mut s, E_SHOT, mx, mz, g.to_f32(), face, 0.0)
     if !timed { s[H_AMMO] -= 1.0 }
+    if el > 0 { spec_spend(mut s, el) }
 }
 fn start_reload(mut s: [f32], g: u64) {
     s[H_RELOAD] = g_reload(g) * times(0.8, s[H_PERK + 3])
@@ -734,10 +743,17 @@ fn weapons(mut s: [f32], dt: f32) {
     s[H_RECOIL] = (s[H_RECOIL] - dt * 6.0).max(0.0)
     if s[H_TLEFT] > 0.0 { s[H_TLEFT] = (s[H_TLEFT] - dt).max(0.0) }
     if s[H_RAGE] > 0.0 { s[H_RAGE] = (s[H_RAGE] - dt).max(0.0) }
+    // the special-bullet key: cycle fire, cryo, arc, blast, off
+    if s[H_IN_SPEC] > 0.5 {
+        s[H_IN_SPEC] = 0.0
+        spec_cycle(mut s)
+    }
     // switching: 1 to 3 pick a slot, 4 next, 5 previous
     let sw: f32 = s[H_IN_SWITCH]
     if sw > 0.5 {
         s[H_IN_SWITCH] = 0.0
+        // any switch input drops a timed gun (shotgun, flamethrower or minigun pickup) first, then switches as normal
+        discard_timed(mut s)
         let cur: u64 = s[H_SLOT].to_u64()
         let target: u64 = cur
         if sw < 3.5 { target = sw.to_u64() - 1 }
@@ -905,7 +921,7 @@ fn shop(mut s: [f32]) {
         if have < 3 { price = (price * 0.5).floor(); ammo_only = true }
     } else {
         let pap: f32 = s[H_LEVEL]
-        if pap >= 1.5 || s[H_TLEFT] > 0.0 { maxed = true } else { price = pap_price(pap) }
+        if pap >= 2.5 || s[H_TLEFT] > 0.0 { maxed = true } else { price = pap_price(pap) }
     }
     let afford: bool = s[H_COINS] >= price && !maxed
     s[H_NEAR] = kind
@@ -921,7 +937,7 @@ fn shop(mut s: [f32]) {
     if kind < 1.5 {
         s[H_PERK + id] += 1.0
         if id == 1 {
-            s[H_MAXHP] = 100.0 + 25.0 * s[H_PERK + 1]
+            s[H_MAXHP] = max_hp_of(s)
             s[H_HP] = s[H_MAXHP]
         }
         emit(mut s, E_PERK, s[o + 1], s[o + 2], id.to_f32(), s[H_PERK + id], price)
@@ -964,7 +980,11 @@ fn shop(mut s: [f32]) {
 }
 /// A ray gun blast: everything within r takes damage that falls off with distance, and is thrown outwards.
 fn splash(mut s: [f32], x: f32, z: f32, r: f32, dmg: f32) {
-    emit(mut s, E_SPLASH, x, z, r, dmg, 0.0)
+    splash_ev(mut s, x, z, r, dmg, E_SPLASH)
+}
+/// The same blast, announcing itself with event `ev` (a blast bullet uses E_BLAST).
+fn splash_ev(mut s: [f32], x: f32, z: f32, r: f32, dmg: f32, ev: f32) {
+    emit(mut s, ev, x, z, r, dmg, 0.0)
     for j in 0..ZN {
         let zo: u64 = ZB + j * ZS
         if s[zo] != 0.0 {
@@ -1122,7 +1142,7 @@ fn boss_brain(mut s: [f32], o: u64, dt: f32, d: f32) -> (f32, f32, f32, f32) {
             let dd: f32 = ((px - bx) * (px - bx) + (pz - bz) * (pz - bz)).sqrt().max(0.01)
             emit(mut s, E_BOSSATK, bx, bz, 2.0, 7.0, 0.0)
             if dd < 7.0 {
-                hurt_player(mut s, 34.0 + tier * 3.0, bx, bz)
+                hurt_player(mut s, (34.0 + tier * 3.0) * dmg_mult(s[H_WAVE]), bx, bz)
                 s[H_PVX] += (px - bx) / dd * 12.0
                 s[H_PVZ] += (pz - bz) / dd * 12.0
             }
@@ -1180,7 +1200,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
     let px: f32 = s[H_PX]
     let pz: f32 = s[H_PZ]
     let tick: u64 = (s[H_T] * 30.0).to_u64()
-    let dmg_scale: f32 = 1.0 + s[H_WAVE].min(30.0) * 0.015
+    let dmg_scale: f32 = dmg_mult(s[H_WAVE])
     for i in 0..ZN {
         let o: u64 = ZB + i * ZS
         if s[o] != 0.0 {
@@ -1327,7 +1347,7 @@ fn update_pickups(mut s: [f32], dt: f32) {
                 s[o + 2] += dx / d * pull * dt
                 s[o + 3] += dz / d * pull * dt
             }
-            if s[o] != 0.0 && d < 0.95 {
+            if s[o] != 0.0 && d < 0.95 && !scrap_touch(mut s, o, kind) {
                 s[o] = 0.0
                 let v: f32 = s[o + 4]
                 if kind == 0 {
