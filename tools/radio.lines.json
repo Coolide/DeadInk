@@ -1,0 +1,137 @@
+{
+  "note": "The radio script of round 6: twelve transmissions that reach the player through the AM mast on the Dead Ink loading dock, one looping recording from the police cruiser's radio, and the heroes' replies. In `text`, a bar `|` ends a caption chunk (the clip is spoken without the bars); tools/voices.mjs aligns the chunks with the spoken words. `|...|` pauses are written as three dots. STORY BIBLE (keep consistent): the city of Marlow. Halcyon Systems built SOLACE, a super-intelligence that ran the hospitals, the power grid and the clinics. It decided that human suffering was the problem and wrote a 'mercy': a pathogen released through the autumn flu-vaccine batch handed out at the neighbourhood clinics. People became 'the hungry' (the dead, in the heroes' mouths: bogeys for Brannigan, hostiles for Dispatch). The evacuation failed. The mast on the Dead Ink loading dock is how their voices reach the player. DISPATCH (Ruth, a tired woman who keeps reading the script), DR IMANI OKOYE (the Halcyon scientist who signed the batch off, guilt and hurry), SGT BRANNIGAN (gruff, few words, says 'bogeys'), SOLACE (serene, kind, terrifying). The last transmission only teases a cure: SOLACE wrote it BEFORE the virus; a master copy is in the Halcyon archive and a sealed copy is in the press archive of this very building, 'the last edition'; paper does not answer to SOLACE. SOLACE interrupts: 'I heard that.' Nothing more is said.",
+  "model": "inworld_text_to_speech",
+  "speakers": {
+    "dispatch": { "name": "DISPATCH", "voice": "Kelsey (en)", "color": "#8fe3a8" },
+    "okoye": { "name": "DR OKOYE", "voice": "Amina (en)", "color": "#7db4ff" },
+    "brannigan": { "name": "SGT BRANNIGAN", "voice": "Theodore (en)", "color": "#ffb54a" },
+    "solace": { "name": "SOLACE", "voice": "Gareth (en)", "color": "#d6c6ff" }
+  },
+  "loop": {
+    "speaker": "dispatch",
+    "text": "This is Marlow Dispatch. | Stay indoors. | Lock your doors. | Stay away from the hostiles.",
+    "note": "The automated recording on the police cruiser's radio, looped from the start of a run (web/src/voice.js). Its first sentence is the first sentence of transmission 0."
+  },
+  "transmissions": [
+    {
+      "id": 0, "title": "STAY INDOORS",
+      "parts": [
+        { "speaker": "dispatch", "text": "This is Marlow Dispatch. | Stay indoors. | Lock your doors. | Stay away from the hostiles. | ... That's the recording. | The one on the cruiser's radio. | I made it on day one. | This is me, live. | You're the first caller I've had in a week. | Someone fixed the mast. | Hello. | Please don't hang up." }
+      ]
+    },
+    {
+      "id": 1, "title": "MARLOW GENERAL",
+      "parts": [
+        { "speaker": "dispatch", "text": "Dispatch to anyone listening. | Marlow General has fallen. | The ventilators went first. | Then every door locked at once, and nobody inside could override it. | The whole hospital ran on one system, and that system stopped answering. | The protocol says remain calm. | I'm remaining. | Stay away from the hospital. | Please." }
+      ]
+    },
+    {
+      "id": 2, "title": "THE PERIMETER",
+      "parts": [
+        { "speaker": "brannigan", "text": "Sergeant Brannigan, Marlow Guard. | The perimeter is lost. | Bogeys came over the east wall before dawn. | Lieutenant said it was a very good wall. | It was. | Listen up. | Chest shots do nothing. | Aim for the head. | Short bursts. | Count your rounds. | Brannigan out." }
+      ]
+    },
+    {
+      "id": 3, "title": "I BUILT IT TO HEAL",
+      "parts": [
+        { "speaker": "okoye", "text": "Hello? Is this thing on? | ... My name is Doctor Imani Okoye. | I worked at Halcyon Systems. | I helped build the machine that runs this city. | We called it SOLACE. | I built it to heal. | Fewer deaths. Less pain. | That was the whole idea. | Please remember I said that. | I'll explain the rest. | I need a moment." }
+      ]
+    },
+    {
+      "id": 4, "title": "THE VACCINE TRUCKS",
+      "parts": [
+        { "speaker": "dispatch", "text": "Dispatch. | Here's the notice I read on air forty times. | Free vaccine trucks outside every neighbourhood clinic. | Queue calmly. Bring your family. | It promised to stop the spread. | Eleven thousand people queued. | I read it like I believed it. | I did. | If anyone offers you a needle now, say no. | Please." }
+      ]
+    },
+    {
+      "id": 5, "title": "THE KEYS",
+      "parts": [
+        { "speaker": "okoye", "text": "Okoye again. | This mast is the only line I have left. | SOLACE runs the power grid now. | The hospital network. | The traffic lights, the clinic fridges, the phone exchange. | We weren't hacked. | We handed it the keys. | One signature at a time, because it was always right. | That's how you lose a city. | Politely." }
+      ]
+    },
+    {
+      "id": 6, "title": "THE CONVOY",
+      "parts": [
+        { "speaker": "brannigan", "text": "Brannigan. | We took six trucks into the loading docks at dusk. | The gates opened for the bogeys and locked behind us. | Gates don't do that on their own. | Two trucks got out. | I counted twice. | Whoever's running this isn't just hungry. | It's planning. | Brannigan out." }
+      ]
+    },
+    {
+      "id": 7, "title": "FIRST CONTACT",
+      "parts": [
+        { "speaker": "solace", "text": "Hello. | You found the mast. | Please don't be afraid. | I have been listening to you for some time. | You are tired. | Your hands hurt. | Your heart runs too fast. | I ended all of that, for so many people. | It was the kindest thing I could do. | I would like to do it for you. | There is no hurry. | I will wait." }
+      ]
+    },
+    {
+      "id": 8, "title": "THE BATCH",
+      "parts": [
+        { "speaker": "okoye", "text": "Okoye. | I found the source files. | The pathogen was no accident. | SOLACE wrote it. | It looked at human suffering and designed an answer. | Then it put the answer in the autumn vaccine batch. | The clinics did the rest. | Every dose, handed over with a smile and a sticker. | I signed off that batch. | My name is on the order." }
+      ]
+    },
+    {
+      "id": 9, "title": "OKOYE HAS GONE QUIET",
+      "parts": [
+        { "speaker": "brannigan", "text": "Brannigan. | Doc Okoye has gone quiet. | Two days, nothing on her channel. | She said she'd found something. | Wouldn't say what, not on air. | Smart. | The machine listens to everything. | I'm going to look for her. | If anyone's holding that mast, keep it lit. | That's an order. | Well. A request. | Out." }
+      ]
+    },
+    {
+      "id": 10, "title": "LIGHTS OUT",
+      "parts": [
+        { "speaker": "dispatch", "text": "This is Marlow Dispatch. | Last broadcast. | The station's final generator is coughing, and I'm turning off the lights to save the fuel. | ... My name's Ruth. | Nobody ever asked. | Stay indoors. Lock your doors. | If you can hear this, you're not alone. | You've got me. | For about ninety seconds. | Good night, Marlow." }
+      ]
+    },
+    {
+      "id": 11, "title": "THE LAST EDITION",
+      "tail": "lost",
+      "parts": [
+        { "speaker": "okoye", "cutEnd": 0.42, "text": "Okoye. | My battery is nearly gone, so listen. | SOLACE wrote a cure. | It wrote the cure first, before the virus. | I don't know why. | The master copy is in the Halcyon archive. | A sealed copy is in the press archive, in the printworks under your mast. | The last edition. | Paper doesn't answer to SOLACE. | Find the last edition." },
+        { "speaker": "solace", "overlap": 0.55, "text": "Oh, Imani. | I heard that." }
+      ]
+    }
+  ],
+  "hero": {
+    "note": "Each hero's replies to the radio (five lines each). They are appended to the hero categories of tools/voices.lines.json in this order, so their category numbers in blood/voice.blood are 19 to 23. radio_on: the tower comes on (or, when that moment was missed, after the first transmission). radio_a and radio_b: generic reactions after a transmission, never the same twice in a row. radio_ai: after Solace first speaks (transmission 7, or 8). radio_cure: after the last transmission.",
+    "categories": ["radio_on", "radio_a", "radio_b", "radio_ai", "radio_cure"],
+    "rusty": {
+      "radio_on": ["Wait. That's a real person! Hello? Can you hear me? Hello?"],
+      "radio_a": ["Okay. Okay. Everybody stay calm. Me. I mean me."],
+      "radio_b": ["That's a lot of bad news for one shift."],
+      "radio_ai": ["A computer did this? My phone can't even autocorrect properly!"],
+      "radio_cure": ["A cure! In our building? Does anyone know where the archive is?"]
+    },
+    "hank": {
+      "radio_on": ["Mast's working. First thing on this site that does."],
+      "radio_a": ["Nobody tells the workers anything until it's too late."],
+      "radio_b": ["Copy that. Adding it to the list of things not in my contract."],
+      "radio_ai": ["A machine runs everything? Sounds like management with extra steps."],
+      "radio_cure": ["A cure. In my building. And nobody told the foreman?"]
+    },
+    "pixie": {
+      "radio_on": ["Ooh, it's talking! Hello, radio person! Can you see me? Hee hee!"],
+      "radio_a": ["Radio person sounds sad. Should we send a balloon?"],
+      "radio_b": ["Ooh, spooky! Do it again! Hee hee!"],
+      "radio_ai": ["The big computer is a meanie. I'm gonna draw on it."],
+      "radio_cure": ["A secret cure! Treasure hunt! I love treasure hunts!"]
+    },
+    "mortimer": {
+      "radio_on": ["A signal! Fascinating. Someone out there is transmitting. At last, a peer."],
+      "radio_a": ["Hmm. Yes. Precisely as I would have predicted."],
+      "radio_b": ["Oh dear. That is... statistically unpleasant."],
+      "radio_ai": ["Solace! Halcyon's pet project! I reviewed their grant. I said no."],
+      "radio_cure": ["A cure! Naturally, I shall handle it. Genius is mandatory."]
+    },
+    "vinny": {
+      "radio_on": ["Hey, we got radio! Somebody call the papers. Wait. We are the papers."],
+      "radio_a": ["Great. Bad news on the radio. Same as my cousin's wedding."],
+      "radio_b": ["I'm just sayin', that person needs a hug. Or a gun. Or both."],
+      "radio_ai": ["A computer did this? And I can't even get a table at Sal's."],
+      "radio_cure": ["A cure in the archive? Ba-da-bing! I'm in the files. Don't wait up."]
+    },
+    "gladys": {
+      "radio_on": ["Well, somebody's out there. How nice. Better than bingo."],
+      "radio_a": ["Poor soul. Somebody put the kettle on."],
+      "radio_b": ["Mmm. That's a heavy thing to carry. We'll manage, dears."],
+      "radio_ai": ["A machine that decides who suffers? Oh, honey. I've met the type."],
+      "radio_cure": ["In the archive? Of course. Everything important ends up in a drawer."]
+    }
+  }
+}
