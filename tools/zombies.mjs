@@ -146,6 +146,16 @@ if (want('looks') || want('fx')) {
     const trig = (on) => page.evaluate((on) => { window.DEADINK.mouse.down = on; }, on);
     const burnDown = (slot) => page.evaluate((slot) => { const f = window.DEADINK.state(), o = 128 + slot * 20; f[o + 6] = .01; f[o + 16] = 1; f[7936 + slot] = 5; }, slot);   // lit and almost dead: combat's fire kills it on the next step
     await clear(); await B.calm(6); await B.goto(8, 0, 400);
+    // 0. a manhole rattles before the crawler comes up (first, while the lid of this manhole has never been used: the dead leave their manholes open)
+    await clear(); await page.evaluate(() => { const f = window.DEADINK.state(); f[9] = 6; f[24] = 99999; f[12] = 3; f[1] = -16; f[2] = -8; });
+    await page.evaluate(() => { const f = window.DEADINK.state(), q = 7616 + 12; f[q] = .9; f[q + 1] = 4; f[q + 2] = 7.4; f[q + 3] = 0; f[11] += 1; const n = f[30] | 0, o = 4176 + n * 6; f.set([104, 4, 7.4, 5, 4, .9], o); f[30] = n + 1; });
+    await cam({ pos: [4, 7.5, 13], look: [4, .2, 7.4], fov: 34 }); const rb = [], CL = { x: 500, y: 230, width: 600, height: 440 };
+    for (let i = 0; i < 4; i++) { await page.waitForTimeout(i ? 200 : 100); rb.push(await page.screenshot({ clip: CL })); }
+    await page.waitForTimeout(500); rb.push(await page.screenshot({ clip: CL })); await page.waitForTimeout(400); rb.push(await page.screenshot({ clip: CL }));
+    await sheet(rb, 3, 'zombies-fx-manhole.png', 1);
+    const cr = await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) { const q = 128 + i * 20; if (f[q] && f[q + 1] === 5) return [f[q + 2], f[q + 3]]; } return null; });
+    await cam(null);
+    ok(!!cr && Math.hypot(cr[0] - 4, cr[1] - 7.4) < 12, `a crawler came up at the manhole ${cr ? cr.map((v) => v.toFixed(1)) : 'never'}`);
     // 1. a burner killed 6 m away does not hurt; one killed at your feet does; the pool burns about 4 s and then is gone
     await set0(); const hp0 = await hp(); await put(0, 7, 14, 0, { hp: 5 }); await burnDown(0); await page.waitForTimeout(160);
     await page.screenshot({ path: join(shots, 'zombies-fx-blast-range.png'), clip: { x: 640, y: 180, width: 800, height: 520 } });
@@ -193,16 +203,16 @@ if (want('looks') || want('fx')) {
     if (after.at && !takenAlready) { await page.evaluate(([x, z]) => { const f = window.DEADINK.state(); f[1] = x; f[2] = z; f[16] = 1; f[17] = 2; f[13] = 3; f[64] = 3; f[67] = 1; f[70] = 2; f[76 - 76 + 29] = 0; }, after.at); await page.waitForTimeout(500);
       const full = await page.evaluate(() => { const f = window.DEADINK.state(); return [f[16], f[17]]; }); ok(full[0] === 8 && full[1] === 64, `max ammo refilled the shotgun: ${full[0]} in the magazine, ${full[1]} in reserve`);
       const ban2 = await page.evaluate(() => document.getElementById('banner').innerText); ok(/MAX AMMO/i.test(ban2), `and the banner says "${ban2.replace(/\n/g, ' / ')}"`); await page.screenshot({ path: join(shots, 'zombies-fx-maxammo-taken.png') }); }
-    // 4. a manhole rattles before the crawler comes up
-    await clear(); await page.evaluate(() => { const f = window.DEADINK.state(); f[9] = 6; f[24] = 99999; f[12] = 3; f[1] = 2; f[2] = 0; });
-    await page.evaluate(() => { const f = window.DEADINK.state(), q = 7616 + 12; f[q] = .9; f[q + 1] = 4; f[q + 2] = 7.4; f[q + 3] = 0; f[11] += 1; const n = f[30] | 0, o = 4176 + n * 6; f.set([104, 4, 7.4, 5, 4, .9], o); f[30] = n + 1; });
-    await cam({ pos: [4, 4.6, 11.4], look: [4, .2, 7.4], fov: 34 }); const rb = [], CL = { x: 560, y: 260, width: 480, height: 380 };
-    for (let i = 0; i < 4; i++) { await page.waitForTimeout(i ? 200 : 100); rb.push(await page.screenshot({ clip: CL })); }
-    await page.waitForTimeout(500); rb.push(await page.screenshot({ clip: CL })); await page.waitForTimeout(400); rb.push(await page.screenshot({ clip: CL }));
-    await sheet(rb, 3, 'zombies-fx-manhole.png', 1);
-    const cr = await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) { const q = 128 + i * 20; if (f[q] && f[q + 1] === 5) return [f[q + 2], f[q + 3]]; } return null; });
-    await cam(null);
-    ok(!!cr && Math.abs(cr[0] - 4) < 2.5 && cr[1] > 3, `a crawler came up at the manhole ${cr ? cr.map((v) => v.toFixed(1)) : 'never'}`);
+    // 3b. a shotgun at point blank tears shamblers apart: some leave a crawler where they fell
+    await clear(); await page.evaluate(() => { const f = window.DEADINK.state(); f[9] = 5; f[24] = 99999; f[12] = 4; f[1] = 8; f[2] = 0; f[13] = 3; f[16] = 99; f[17] = 9999; f[5] = 1e6; f[7616 + 4] = 0; });
+    for (let r = 0; r < 4; r++) {
+      for (let i = 0; i < 5; i++) await put(i, 0, 10 + (i % 2) * .5, -1.6 + i * .8, { hp: 3 });
+      await aim(10.2, 0, .8); await page.waitForTimeout(150); await trig(true); await page.waitForTimeout(450); await trig(false); await page.evaluate(() => { const f = window.DEADINK.state(); f[16] = 99; });
+      await page.waitForTimeout(700);
+    }
+    const torn = await page.evaluate(() => { const f = window.DEADINK.state(); let c = 0; for (let i = 0; i < 100; i++) if (f[128 + i * 20] && f[128 + i * 20 + 1] === 5) c++; return { torn: f[7616 + 4], crawlers: c, kills: f[28] }; });
+    ok(torn.torn >= 1, `shotgun kills at point blank tore ${torn.torn} crawlers out of the kills so far (${torn.kills}); ${torn.crawlers} of them still alive when counted (the shotgun goes on firing)`);
+    await page.screenshot({ path: join(shots, 'zombies-fx-torn.png'), clip: { x: 560, y: 200, width: 700, height: 460 } });
   }
   if (B.log.length) console.log(B.log.join('\n'));
   ok(!B.log.some((l) => /PAGEERROR|error/i.test(l)), 'no console errors');

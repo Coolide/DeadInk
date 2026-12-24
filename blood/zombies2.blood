@@ -369,10 +369,14 @@ fn z2_max_ammo(mut s: [f32]) {
     }
     emit(mut s, E_ZSPECIAL, s[H_PX], s[H_PZ], 6.0, 7.0, guns)
 }
-/// A shambler that took far more than it had (a shotgun at point blank, the ray gun, a blast) can leave a crawler: from wave 3, 40 percent, never in a dog round, with 14 free slots, and six crawlers at most.
+/// A shambler that is blown apart can leave a crawler: one that took far more than it had (the ray gun, a revolver or a sniper round, a blast, Pack-a-Punched guns), or one that fell to a shotgun held
+/// within 3.5 m (its pellets do 1 each, so they never overkill). From wave 3, 40 percent, never in a dog round, with 14 free slots, and six crawlers at most.
 fn z2_maybe_tear(mut s: [f32], o: u64, x: f32, z: f32) {
     if s[H_WAVE] < 3.0 || s[XZ + Z2_DOG] > 0.5 { return }
-    if s[o + 6] + s[o + 12] * 0.5 + 1.0 > 0.0 { return }
+    let hx: f32 = s[H_PX] - x
+    let hz: f32 = s[H_PZ] - z
+    let point_blank: bool = gun_now(s) == 3 && hx * hx + hz * hz < 12.25
+    if !point_blank && s[o + 6] + s[o + 12] * 0.5 + 1.0 > 0.0 { return }
     if z2_free_slots(s) < 14 || z2_alive_of(s, 5) + z2_queued(s) >= 6 { return }
     if rnd(mut s) > 0.4 { return }
     if z2_queue_crawler(mut s, x, z, 0.6, 1.0) { s[XZ + Z2_TORN] += 1.0 }
@@ -965,6 +969,50 @@ test "a mixed crowd of all the kinds runs clean: no stuck ones, the count matche
     assert alive.to_f32() == s[H_ALIVE]
     // a hound is at the hero's feet inside 10 s, and the hero is bitten
     assert s[H_HP] < s[H_MAXHP]
+}
+test "a shambler that falls to a shotgun within 3.5 m can be torn apart too, one that falls to a shotgun far off or to a pistol cannot" {
+    let s = new_state()
+    init(mut s, 41)
+    z2_lab(mut s, 2.0, 1.0)
+    s[H_WAVE] = 5.0
+    s[H_EVN] = 0.0
+    // a pistol at point blank: nothing
+    s[H_GUN] = 0.0
+    for i in 0..60 {
+        let a: u64 = base_still(mut s, 0, 0.0, 0.0, 3.0)
+        s[ZB + a * ZS + 6] = -0.2
+        kill_zombie(mut s, ZB + a * ZS, 1.0, 0.0)
+    }
+    assert s[XZ + Z2_TORN] == 0.0
+    // a shotgun 8 m away: nothing
+    s[H_GUN] = 3.0
+    s[H_PX] = 8.0
+    for i in 0..60 {
+        let a: u64 = base_still(mut s, 0, 0.0, 0.0, 3.0)
+        s[ZB + a * ZS + 6] = -0.2
+        kill_zombie(mut s, ZB + a * ZS, 1.0, 0.0)
+    }
+    assert s[XZ + Z2_TORN] == 0.0
+    // a shotgun 2 m away: some of them (the timed shotgun pickup counts as well)
+    s[H_PX] = 2.0
+    for i in 0..60 {
+        let a: u64 = base_still(mut s, 0, 0.0, 0.0, 3.0)
+        s[ZB + a * ZS + 6] = -0.2
+        kill_zombie(mut s, ZB + a * ZS, 1.0, 0.0)
+    }
+    assert s[XZ + Z2_TORN] >= 1.0
+    assert z2_queued(s) == s[XZ + Z2_TORN].to_u64()
+    z2_ticks(mut s, 60)
+    s[H_GUN] = 0.0
+    s[H_TGUN] = 3.0
+    s[H_TLEFT] = 20.0
+    let before: f32 = s[XZ + Z2_TORN]
+    for i in 0..60 {
+        let a: u64 = base_still(mut s, 0, 0.0, 0.0, 3.0)
+        s[ZB + a * ZS + 6] = -0.2
+        kill_zombie(mut s, ZB + a * ZS, 1.0, 0.0)
+    }
+    assert s[XZ + Z2_TORN] > before || z2_alive_of(s, 5) >= 6
 }
 test "a kill of a new kind pays its own points and coins, and the burner and the crawler may leave scrap" {
     let s = new_state()
