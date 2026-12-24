@@ -7,6 +7,8 @@ import { WIN_X, WEST_Z, HOLE_X } from './layout.js';
 import { zoneColliders } from './zonemap.js';
 import { buildZones } from './zones.js';
 import { groundKit, dressGround } from './ground.js';
+import { makeDress } from './dress.js';
+import { dressZones } from './zonedress.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -129,7 +131,7 @@ export function buildWorld(stage) {
   const stripe = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = 'rgba(232,184,60,.9)'; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * .85})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 4, 1 + rnd() * 3); } });
   const white = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = 'rgba(218,212,226,.82)'; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * .85})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 4, 1 + rnd() * 3); } });
   // parking bays, centre dashes, stains, cracks, puddles, litter and the story pieces of zones 1 to 4: one merged mesh (ground.js)
-  const gk = groundKit({ scene, stage, LAMPS }); dressGround(gk, { WIN_X, HOLE_X }); gk.finish();
+  const gk = groundKit({ scene, stage, LAMPS }); dressGround(gk, { WIN_X, HOLE_X });   // (gk.finish() runs after the 3D dressing below, which lays its contact shadows into the same mesh)
   const hazard = tex(128, 128, (g) => { rect(g, 0, 0, 128, 128, 'rgba(0,0,0,0)'); g.clearRect(0, 0, 128, 128); g.save(); g.beginPath(); g.rect(0, 0, 128, 128); g.clip(); for (let k = -4; k < 12; k++) { g.fillStyle = k % 2 ? 'rgba(20,16,30,.92)' : 'rgba(236,190,40,.92)'; g.beginPath(); g.moveTo(k * 22, 0); g.lineTo(k * 22 + 22, 0); g.lineTo(k * 22 - 40, 128); g.lineTo(k * 22 - 62, 128); g.fill(); } g.restore(); });
   decal(stage, hazard, 20.6, 0, 1.6, 8.4, 0, { glow: .12, opacity: .95 });                                                   // threshold
   decal(stage, hazard, 36, 0, 2.2, 9, 0, { glow: .08, opacity: .8 });
@@ -156,6 +158,9 @@ export function buildWorld(stage) {
   put(press(props), 30, -6, 0); col(30, -6, 2.2, 1.1, 0); put(press(props), 41, 5.4, .2); col(41, 5.4, 2.2, 1.1, .2); put(press(props), 31, 6.6, -.15); col(31, 6.6, 2.2, 1.1, -.15);
   [[44, -3], [44, -1.2], [44, 0.6]].forEach(([x, z], k) => { put(roll(props, .9, 1.6, k), x, z, .5); col(x, z, .9, .85, .5); });
   for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
+
+  // ---- low 3D dressing of zones 1 to 4 (dress.js, zonedress.js): no colliders, nothing above the shin inside the playfield; and the ground decals it shares a mesh with
+  const dress = makeDress(props, gk); dressZones(dress, gk, { WIN_X, HOLE_X }); dress.finish(); gk.finish();
 
   // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.
   // Everything stands on the north wall facing the camera, in front of a shop door or shutter (between the window panes the dead break out of).

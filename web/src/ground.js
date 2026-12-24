@@ -67,7 +67,6 @@ export function dressGround(g, o = {}) {
   // ================================================================ zone 1: the plaza, what is left of the night market
   function zone1() {
     // the stall the wreck ploughed into (north-west): its awning, its fruit, its lanterns, a chalkboard, the splinters of its crates
-    add('tarp', -11.7, -4.6, .5);
     ring(['orange', 'orange', 'apple'], 14, -12.4, -4.6, 1.9); ring(['leaf'], 6, -12.8, -4.4, 2.2); add('lantern', -10.6, -3.5, .3); add('lantern', -9.0, -5.2, 1.2); add('lantern', -13.4, -2.6, 2.2);
     add('chalk', -8.2, -3.6, -.5); for (const [x, z, r] of [[-15.3, -5.0, .6], [-11.6, -6.2, 1.9], [-14.0, -4.5, .1], [-12.4, -8.6, 1.3]]) add('plank', x, z, r);
     // the car: skid arcs, scorch, oil under the hood, glass
