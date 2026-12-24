@@ -7,7 +7,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
-import { H, HR5, STATE_LEN, ZB, ZN, ZS } from '../web/src/layout.js';
+import { H, HR5, STATE_LEN, ZB, ZN, ZS, EB, EN, ES } from '../web/src/layout.js';
 const NAMES = ['RUSTY', 'HANK', 'PIXIE', 'PROF. MORTIMER', 'VINNY', 'GLADYS'];
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
@@ -102,8 +102,8 @@ await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 100; });
 
 // ---------------------------------------------------------------- 4. identical gameplay: the same seed and inputs give the same state for all six (only the character slot differs)
 const p2 = await ctx.newPage(); p2.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); await p2.goto(`${base}/web/game.html?q=1`); await p2.waitForFunction(() => window.DEADINK && window.DEADINK.card, null, { timeout: 90000 }); await p2.waitForTimeout(600);
-const sums = await p2.evaluate(([N, CH, H, ZB, ZN, ZS]) => { const b = window.DEADINK.blood, out = []; for (let c = 0; c < 6; c++) { b.init(4242); let f = b.view(); f[CH] = c; for (let s = 0; s < 2400; s++) { f = b.view(); f[H.HP] = Math.max(f[H.HP], 40); f[H.IN_MX] = Math.floor(s / 150) % 2 ? 1 : -1; f[H.IN_MZ] = Math.floor(s / 230) % 2 ? .5 : -.5; let best = 1e9, ax = f[1] + 4, az = f[2]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { const d = (f[o + 2] - f[1]) ** 2 + (f[o + 3] - f[2]) ** 2; if (d < best) { best = d; ax = f[o + 2]; az = f[o + 3]; } } } f[H.IN_AX] = ax; f[H.IN_AZ] = az; f[H.IN_FIRE] = 1; b.step(1 / 60); }
-  f = b.view(); let h = 0; for (let k = 0; k < N; k++) { if (k >= CH && k <= CH + 11) continue; h = (Math.imul(h, 31) + (Math.round(f[k] * 1000) | 0)) | 0; } out.push(h + ':kills ' + f[H.KILLS] + ' coins ' + f[H.COINS] + ' wave ' + f[H.WAVE] + ' hp ' + f[H.HP].toFixed(1)); } return out; }, [STATE_LEN, HR5.CHAR, H, ZB, ZN, ZS]);
+const sums = await p2.evaluate(([N, CH, H, ZB, ZN, ZS, EB, EN, ES]) => { const b = window.DEADINK.blood, out = []; for (let c = 0; c < 6; c++) { b.init(4242); let f = b.view(); f[CH] = c; for (let s = 0; s < 2400; s++) { f = b.view(); f[H.HP] = Math.max(f[H.HP], 40); f[H.IN_MX] = Math.floor(s / 150) % 2 ? 1 : -1; f[H.IN_MZ] = Math.floor(s / 230) % 2 ? .5 : -.5; let best = 1e9, ax = f[1] + 4, az = f[2]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { const d = (f[o + 2] - f[1]) ** 2 + (f[o + 3] - f[2]) ** 2; if (d < best) { best = d; ax = f[o + 2]; az = f[o + 3]; } } } f[H.IN_AX] = ax; f[H.IN_AZ] = az; f[H.IN_FIRE] = 1; b.step(1 / 60); }
+  f = b.view(); let h = 0; for (let k = 0; k < N; k++) { if (k >= CH && k <= CH + 11) continue; if (k >= EB && k < EB + EN * ES) continue;   /* the event queue carries the character inside voice events (E_QUIP) */ h = (Math.imul(h, 31) + (Math.round(f[k] * 1000) | 0)) | 0; } out.push(h + ':kills ' + f[H.KILLS] + ' coins ' + f[H.COINS] + ' wave ' + f[H.WAVE] + ' hp ' + f[H.HP].toFixed(1)); } return out; }, [STATE_LEN, HR5.CHAR, H, ZB, ZN, ZS, EB, EN, ES]);
 check('gameplay is identical for all six (state hash after 40 s of fighting, character slots left out)', new Set(sums.map((s) => s.split(':')[0])).size === 1 && /kills [1-9]/.test(sums[0]), sums[0].replace(/^-?\d+:/, '') + ' | hashes ' + new Set(sums.map((s) => s.split(':')[0])).size); await p2.close();
 
 console.log(log.length ? 'LOG:\n  ' + [...new Set(log)].join('\n  ') : 'no console errors'); if (log.length) fails.push('console');
