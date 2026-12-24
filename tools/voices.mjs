@@ -24,9 +24,9 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LINES = join(root, 'tools/voices.lines.json'), MANIFEST = join(root, 'tools/voices.manifest.json'), OUT = join(root, 'web/voice'), RAW = join(root, 'shots/voice-raw'), BLOOD = join(root, 'blood/voice.blood');
 const MAX_CLIPS = 194, BASE_ATTEMPTS = 84, ROUND_CAP = 110, CREDITS_EACH = 2, MAX_BYTES = 3000000, PEAK_DB = -6, TARGET_LUFS = -22, MP3_KBPS = 48, MP3_HZ = 24000;
-// How a clip is encoded: the 84 clips of round 5 are 48 kbps at 24 kHz; the new hero lines are 40 kbps at 24 kHz; the radio clips are 16 kbps at 16 kHz (the radio chain in the browser band-limits them to 300 to 3400 Hz anyway; speech recognition hears the same words at 16 as at 24 kbps) and keep their pauses up to 0.7 s.
+// How a clip is encoded: the 84 clips of round 5 are 48 kbps at 24 kHz; the new hero lines are 24 kbps at 16 kHz; the radio clips are 16 kbps at 16 kHz (the radio chain in the browser band-limits them to 300 to 3400 Hz anyway; speech recognition hears the same words at 16 as at 24 kbps) and keep their pauses up to 0.7 s.
 // The sizes are what lets web/voice stay under MAX_BYTES with the radio script in it.
-const ENC = { old: { kbps: 48, hz: 24000, pause: 0.15, keep: 0.14 }, hero: { kbps: 40, hz: 24000, pause: 0.15, keep: 0.14 }, radio: { kbps: 16, hz: 16000, pause: 0.9, keep: 0.7 } };
+const ENC = { old: { kbps: 48, hz: 24000, pause: 0.15, keep: 0.14 }, hero: { kbps: 24, hz: 16000, pause: 0.15, keep: 0.14 }, radio: { kbps: 16, hz: 16000, pause: 0.9, keep: 0.7 } };
 const args = process.argv.slice(2), flag = (n) => args.includes('--' + n), opt = (n, d = '') => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
 const DRY = flag('dry'), FORCE = flag('force'), REPROCESS = flag('reprocess'), INDEX_ONLY = flag('index'), ALIGN = flag('align');
 const only = opt('only'), skip = opt('skip').split(',').filter(Boolean), limit = +opt('limit', '1e9'), conc = Math.max(1, Math.min(4, +opt('concurrency', '2')));
@@ -56,6 +56,7 @@ const byKey = new Map(ledger.rows.map((r) => [`${r.character}/${r.category}/${r.
 const rows = wanted.map((w) => {
   const old = byKey.get(`${w.character}/${w.category}/${w.index}`); if (!old) return w;
   const stale = old.status === 'generated' && (old.text !== w.text || old.voice !== w.voice);   // the table changed after the clip was made: keep the clip, say so
+  if (!stale) delete old.staleVs;   // the line matches its clip again
   return { ...old, text: stale ? old.text : w.text, voice: stale ? old.voice : w.voice, file: w.file, ...(w.radio ? { radio: true, part: w.part } : {}), ...(stale ? { staleVs: w.text } : {}) };
 });
 for (const r of rows) if (r.staleVs && r.staleVs === r.text) delete r.staleVs;
@@ -123,6 +124,7 @@ for (const r of rows) {
   if (REPROCESS) { if (hasRaw(r)) reprocess.push(r); continue; }
   if (INDEX_ONLY) continue;
   if (onDisk(r) && !FORCE) continue;   // exists: never again
+  if (FORCE && r.staleVs) { r.text = r.staleVs; delete r.staleVs; }   // regenerating a clip whose line was rewritten: say the new line
   if (hasRaw(r) && !FORCE) { reprocess.push(r); continue; }   // paid for already: only the ffmpeg step is missing
   todo.push(r);
 }

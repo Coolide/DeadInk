@@ -69,10 +69,10 @@
           "A hundred! Mum said printing was safe."
         ],
         "start": [
-          "Something's rattling in that police car's trunk. Please be a sandwich."
+          "Rattling trunk. Please, please be a sandwich."
         ],
         "h_scrap": [
-          "Scrap metal! Somebody with a workbench would love this. Not me. Somebody."
+          "Scrap! A workbench would love this."
         ],
         "h_part": [
           "That's a piece of a generator! Where's the rest? Please be somewhere safe."
@@ -134,22 +134,22 @@
           "A hundred. Decent day's work."
         ],
         "start": [
-          "Dented trunk on a cop car. Taxpayers paid for whatever's in there."
+          "Dented cop trunk. Taxpayers paid for that."
         ],
         "h_scrap": [
-          "Scrap steel. A decent workbench turns that into something useful."
+          "Scrap steel. A workbench would love that."
         ],
         "h_part": [
-          "Generator part. Union rules say there's three more somewhere."
+          "Generator part. Union says there's three more."
         ],
         "h_radio": [
           "Radio part. Bet whoever's on the other end is management."
         ],
         "h_board": [
-          "Planks. Nail them across a window, they'll think twice. Maybe once."
+          "Planks. Nail 'em over windows. Problem solved."
         ],
         "h_trunk": [
-          "Pistol. Standard issue. Finally, somebody invests in my safety."
+          "Pistol. Standard issue. About time."
         ]
       }
     },
@@ -199,22 +199,22 @@
           "One hundred! Tattooing that on my elbow!"
         ],
         "start": [
-          "Ooh, a dented trunk! Something's in there. I smell secrets! Hee hee!"
+          "Ooh, a dented trunk! Secrets! Hee hee!"
         ],
         "h_scrap": [
-          "Shiny junk! Somebody could build something with this. Not me. Okay, me!"
+          "Shiny junk! Somebody could build stuff!"
         ],
         "h_part": [
-          "A machine bit! Where are the other bits? Collect them all! Hee hee!"
+          "A machine bit! Find the others!"
         ],
         "h_radio": [
-          "A talky thing! If I fix it, will it talk back? Hee hee!"
+          "Talky thing! Fix it, it talks back!"
         ],
         "h_board": [
-          "Wood and nails! Let's give the windows a great big wooden hug!"
+          "Wood and nails! Big wooden window hugs!"
         ],
         "h_trunk": [
-          "A boom stick! It's a boom stick! Can I keep it forever?"
+          "A boom stick! Can I keep it?"
         ]
       }
     },
@@ -264,22 +264,22 @@
           "One hundred specimens! Grant secured!"
         ],
         "start": [
-          "A dented police trunk. Something inside objects to its confinement. Fascinating."
+          "Dented trunk. Something objects to confinement. Fascinating."
         ],
         "h_scrap": [
-          "Scrap metal! Raw material, precisely when I need it. A workbench awaits."
+          "Scrap metal! A workbench awaits my genius."
         ],
         "h_part": [
-          "A generator component. Obviously one of several. Assembly will, naturally, be mine."
+          "A generator component. Obviously one of several."
         ],
         "h_radio": [
-          "Radio components! Somewhere, surely, someone is transmitting. Probably about me."
+          "Radio parts! Someone, somewhere, is listening."
         ],
         "h_board": [
-          "Timber. Properly fixed over a window, an effective barrier. Physics!"
+          "Timber over windows. Physics, applied. Magnificent."
         ],
         "h_trunk": [
-          "Aha! A pistol. Hypothesis confirmed: trunks contain things."
+          "A pistol! Trunks contain things. Confirmed."
         ]
       }
     },
@@ -332,19 +332,19 @@
           "Somebody roughed up that trunk. Wonder what it owes."
         ],
         "h_scrap": [
-          "Scrap metal. Put that on a workbench, it turns into money. I'm just sayin'."
+          "Scrap metal. Workbench turns that into money."
         ],
         "h_part": [
-          "Generator part. Where's the rest? Time to shake down the neighborhood."
+          "Generator part. Where's the rest? Let's shake somebody down."
         ],
         "h_radio": [
-          "Radio part. Fix it up, who calls? My agent. Finally."
+          "Radio part. Fix it, who calls? My agent."
         ],
         "h_board": [
-          "Boards! Nail 'em over a window. Nobody comes in without knockin'."
+          "Boards! Nail 'em over a window. No walk-ins."
         ],
         "h_trunk": [
-          "Look at that! A piece! Ma always said, check the trunk."
+          "A piece! Ma always said, check the trunk."
         ]
       }
     },
@@ -394,22 +394,22 @@
           "A hundred! I'll knit that on a pillow."
         ],
         "start": [
-          "Dented trunk on that police car. I wonder what's tucked inside, dears."
+          "A dented trunk. What's inside, dears?"
         ],
         "h_scrap": [
-          "Scrap metal. Lovely. Someone with a good workbench could do wonders."
+          "Scrap metal. A good workbench could do wonders."
         ],
         "h_part": [
-          "That's a generator part, dear. Keep your eyes open for the rest."
+          "A generator part, dear. There'll be more."
         ],
         "h_radio": [
-          "A little radio part. Wonder who's out there, listening for company."
+          "A radio part. Wonder who's out there listening."
         ],
         "h_board": [
-          "Boards and nails. A window shut is a window nobody climbs through."
+          "Boards and nails. A shut window stays shut."
         ],
         "h_trunk": [
-          "Well, look at that. A pistol. Handle it gently, dears. It's sensitive."
+          "A pistol. Handle it gently, dears. It's sensitive."
         ]
       }
     }
