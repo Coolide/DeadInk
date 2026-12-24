@@ -45,6 +45,9 @@ const H_LEFT: u64 = 34
 const H_MAXHP: u64 = 35
 const H_SLOT: u64 = 36
 const H_REGEN: u64 = 37
+// 38 and 39 are inputs the shell writes for one frame: cycle the special bullet (combat) and place a turret (base)
+const H_IN_SPEC: u64 = 38
+const H_IN_PLACE: u64 = 39
 const H_IN_MX: u64 = 40
 const H_IN_MZ: u64 = 41
 const H_IN_AX: u64 = 42
