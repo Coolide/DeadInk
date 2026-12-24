@@ -104,6 +104,15 @@ await page.waitForTimeout(800); await shot('b27-rebuilt.png');
 // 12. back to full action: turrets firing after the rebuild
 await goto(5.5, 4.0, {}, 300); for (let i = 0; i < 4; i++) await zomb(i, 0, 15 + i * .8, i * 1.5 - 1, 6, 1.9); await page.waitForTimeout(1500); await shot('b28-fire-after-rebuild.png'); g = await get();
 check('turrets fire again after the rebuild', g.tur.some((t) => t[5] < 60 || t[12] > 0), JSON.stringify(g.tur.map((t) => t[5])));
+// the left column with perk shields and a saboteur alert: the base panel sits under the shields
+await set({ 76: 3, 77: 2, 78: 1, 79: 2, 109: .05 }); await goto(5.5, 3.5, {}, 700); await page.waitForTimeout(1500); await shot('b29-hud-with-perks.png');
+// the sound names this package calls: the sound package adds them, so in this branch most do not exist yet. Calling any of them must be silent, not an error.
+const SND = ['turret', 'turret_empty', 'place', 'wire', 'bench', 'part', 'gen_start', 'gen_hit', 'gen_break', 'gen_fix', 'saboteur', 'turret_break'];
+const sn = await page.evaluate((names) => { const s = window.DEADINK.sound, miss = names.filter((n) => !s.bufs[n]); let err = null; try { for (const n of names) s.play(n, { pan: .2 }); } catch (e) { err = String(e); } return { ready: s.ready, missing: miss.length, of: names.length, err }; }, SND);
+check('playing sound names that do not exist is harmless', sn.err === null, JSON.stringify(sn));
+// every event id 40 to 59 goes through the shell handler without an error, and ids outside that range are left alone
+const evs = await page.evaluate(() => { const b = window.DEADINK.bfx, out = []; for (let t = 38; t <= 61; t++) { try { out.push(b.event(t, 7, 3, 1, 1, 1) ? 1 : 0); } catch (e) { out.push('ERR ' + t + ' ' + e.message); } } return out; });
+check('events 40 to 59 are handled, 38, 39, 60, 61 are not', evs.every((v, i) => (i + 38 >= 40 && i + 38 <= 59 ? v === 1 : v === 0)), JSON.stringify(evs));
 console.log('final panel:', await bhud());
 const perf = await page.evaluate(() => ({ fps: window.DEADINK.fps, ms: window.__ms })); console.log('fps', JSON.stringify(perf));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
