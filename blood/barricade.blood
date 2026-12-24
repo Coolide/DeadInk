@@ -816,7 +816,6 @@ test "a held zombie reaches through the planks for a hero in reach, and does not
     spawn_at(mut s, 0, -0.5, -9.9)
     bar_run(mut s, 240)
     assert s[XB_BOARDS + 3] == 4.0
-    let hits: u64 = 0
     assert s[H_HP] < 1000000.0
     // every hurt came from the reach, none from update_zombies' contact test at the clamped spot
     let t = new_state()
@@ -948,4 +947,93 @@ test "a quiet run with boards up is deterministic and loses nobody to the stuck 
     let same: bool = true
     for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
     assert same
+}
+test "the part-fitted progress belongs to its window: another window starts from nothing" {
+    let s = new_state()
+    init(mut s, 371)
+    bar_at_window(mut s, 3)
+    s[XB_KITS] = 2.0
+    bar_hold(mut s, 22)
+    assert s[XB_FITP] > 0.4
+    assert s[XB_FITW] == 4.0
+    s[H_IN_USE] = 0.0
+    bar_run(mut s, 4)
+    // over to the next window along the wall (2.7): a fresh press there starts at zero
+    s[H_PX] = 2.7
+    bar_run(mut s, 3)
+    bar_hold(mut s, 3)
+    assert s[XB_FITW] == 5.0
+    assert s[XB_FITP] < 0.12
+    assert s[XB_BOARDS + 3] == 0.0
+}
+test "a dead one killed in its pen leaves nothing behind: the next spawn in that slot is free" {
+    let s = new_state()
+    init(mut s, 372)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert bar_mark(s, 0) == 4
+    s[ZB + 6] = 0.0
+    kill_zombie(mut s, ZB, 0.0, 1.0)
+    bar_run(mut s, 3)
+    assert bar_mark(s, 0) == 0
+    // a spawn in the street reuses slot 0 and walks at once
+    spawn_at(mut s, 0, 40.0, -9.9)
+    assert bar_mark(s, 0) == 0
+    bar_run(mut s, 60)
+    assert s[ZB + 3] > -9.6
+    // a mark left behind by a tool that refilled the slot far away is dropped, not obeyed
+    s[ZB] = 0.0
+    bar_set_mark(mut s, 1, 4)
+    let o: u64 = ZB + ZS
+    s[o] = 1.0
+    s[o + 1] = 0.0
+    s[o + 2] = 12.0
+    s[o + 3] = 0.0
+    s[o + 6] = 5.0
+    s[o + 9] = 1.9
+    s[o + 15] = 1.0
+    s[H_ALIVE] += 1.0
+    bar_run(mut s, 30)
+    assert bar_mark(s, 1) == 0
+    assert s[o + 2] < 12.0
+}
+test "the hero can board a window while the dead tear at it from behind, as long as he stays out of their reach" {
+    let s = new_state()
+    init(mut s, 373)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = -8.4
+    s[XB_BOARDS + 3] = 2.0
+    s[XB_KITS] = 1.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert bar_pen_n(s) == 2
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 51.0
+    bar_hold(mut s, 38)
+    // two zombies tear at 1.35 boards a second... a board is fitted in 0.6 s and the tear timer has not been reset by it
+    assert s[XB_FITTED] >= 1.0
+    assert bar_evn(s, E_BARREACH) == 0
+    assert s[H_HP] == 1000000.0
+    // fitting beats tearing while the hero holds E and has boards: two more boards make the window whole and pay the bonus (the tearing starts again afterwards, a fresh press is needed to fit more)
+    s[XB_KITS] = 3.0
+    bar_run(mut s, 110)
+    assert s[XB_FITTED] >= 2.0
+    assert bar_evn(s, E_BOARDFULL) == 1
+    assert s[H_COINS] >= 50.0
+}
+test "a hound and a crawler: kinds 5 and 7 are held like the others, kind 6 is not" {
+    let s = new_state()
+    init(mut s, 374)
+    bar_at_window(mut s, 8)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 8] = 4.0
+    spawn_at(mut s, 5, 16.7, -9.9)
+    spawn_at(mut s, 7, 16.7, -9.9)
+    spawn_at(mut s, 6, 16.7, -9.9)
+    assert bar_mark(s, 0) == 9
+    assert bar_mark(s, 1) == 9
+    assert bar_mark(s, 2) == 0
+    assert bar_pen_n(s) == 2
 }
