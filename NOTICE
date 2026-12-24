@@ -69,3 +69,5 @@ Served from `web/fonts/`, each with its licence text:
 
 ## Claude skills in `.claude/skills/`
 `blood` (MIT, Anomaly) and `ps2`, `low-poly` (MIT, Artem Novitckii). Each folder has its own LICENSE and UPSTREAM.md.
+## Voice clips
+`web/voice/` holds the hero voice lines, generated with a text-to-speech model (Inworld TTS through the Higgsfield CLI, see `tools/voices.mjs`); the lines are original to this project, and the agent that made them did not check the use terms of the model or the service, so check them before you ship.

@@ -37,7 +37,7 @@ export class Sound {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .2;
     this.master = ctx.createGain(); this.master.gain.value = .85 * this.vol.master; this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.lp.Q.value = .4; this.master.connect(this.lp); this.lp.connect(comp); comp.connect(ctx.destination);
     this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.master);
-    this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(this.master);
+    this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0; this.duckBus = ctx.createGain(); this.musicBus.connect(this.duckBus); this.duckBus.connect(this.master);
     const { sfx } = this.prepare();
     for (const [name, d] of Object.entries(sfx)) { const buf = ctx.createBuffer(1, d.length, SR); buf.copyToChannel(d, 0); this.bufs[name] = buf; }
     for (const t of Object.keys(this.musicRaw)) this._makeBuffer(+t);
@@ -103,6 +103,8 @@ export class Sound {
     this.master.gain.setTargetAtTime(.85 * this.vol.master, t, .03); this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, .03);
     if (this._wantsMusic || this.paused) this.musicBus.gain.setTargetAtTime(this.mute ? 0 : this.musicGain, t, .05);
   }
+  // the music dips `db` decibels (negative) for `secs` seconds while a voice line plays, then comes back over 0.35 s; a second call before it ends starts again from the current level (the voice package)
+  duck(db, secs) { if (!this.ready || !this.duckBus) return; const g = this.duckBus.gain, t = this.ctx.currentTime, lo = 10 ** (db / 20); g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(lo, t + .08); g.setValueAtTime(lo, t + Math.max(.08, secs)); g.linearRampToValueAtTime(1, t + Math.max(.08, secs) + .35); }
   // paused: the game keeps running underneath as a muffled, quieter mix, so the sliders can be heard
   pause(p) { this.paused = p; if (!this.ready) return; const t = this.ctx.currentTime; this.ctx.resume(); this.lp.frequency.setTargetAtTime(p ? 650 : 20000, t, p ? .08 : .12); this.musicBus.gain.setTargetAtTime(this.mute || !this._wantsMusic ? 0 : this.musicGain, t, .12); }
 }

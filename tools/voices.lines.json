@@ -1,0 +1,303 @@
+{
+  "note": "The voice lines of the six heroes. One voice per character, locked. Keep each line short (about 1 to 3 seconds), funny, family-friendly. The generator (tools/voices.mjs) makes one clip per line; the order of the categories is the category number Blood sends in event 70.",
+  "model": "inworld_text_to_speech",
+  "categories": [
+    "wave",
+    "kill",
+    "multi",
+    "hurt",
+    "low",
+    "empty",
+    "perk",
+    "build",
+    "boss",
+    "gate",
+    "death",
+    "idle",
+    "milestone"
+  ],
+  "characters": [
+    {
+      "key": "rusty",
+      "name": "RUSTY",
+      "voice": "Nate (en)",
+      "lines": {
+        "wave": [
+          "Oh no. Here they come. I'm fine!"
+        ],
+        "kill": [
+          "Sorry! Nothing personal!",
+          "Take that! Sorry! Sorry!"
+        ],
+        "multi": [
+          "I'm on a roll! First time ever!"
+        ],
+        "hurt": [
+          "Ow! Not paid enough for this!"
+        ],
+        "low": [
+          "Don't panic. Too late. Panicking!"
+        ],
+        "empty": [
+          "Oh no. That's the bad click."
+        ],
+        "perk": [
+          "Ooh, that tingles. Is that normal?"
+        ],
+        "build": [
+          "I built a thing! Don't ask how."
+        ],
+        "boss": [
+          "Nobody mentioned big ones!"
+        ],
+        "gate": [
+          "After you. No, really. After you."
+        ],
+        "death": [
+          "Tell my boss I'm not coming in tomorrow."
+        ],
+        "idle": [
+          "Why is it quiet? I hate quiet."
+        ],
+        "milestone": [
+          "A hundred! Mum said printing was safe."
+        ]
+      }
+    },
+    {
+      "key": "hank",
+      "name": "HANK",
+      "voice": "Hank (en)",
+      "lines": {
+        "wave": [
+          "Back to work, people. Overtime's mandatory."
+        ],
+        "kill": [
+          "You're fired. Permanently.",
+          "Should've worn a hard hat."
+        ],
+        "multi": [
+          "Productivity's up! Nobody tell the union."
+        ],
+        "hurt": [
+          "Ow! That's an incident report!"
+        ],
+        "low": [
+          "First aid kit. And my pension."
+        ],
+        "empty": [
+          "Out of ammo. Nobody restocks anything!"
+        ],
+        "perk": [
+          "Finally. Decent equipment."
+        ],
+        "build": [
+          "Measure twice. Shoot once."
+        ],
+        "boss": [
+          "Oh great. Management."
+        ],
+        "gate": [
+          "Door's open. No running."
+        ],
+        "death": [
+          "Forty years, never missed a day. Until now."
+        ],
+        "idle": [
+          "Too quiet. Somebody's slacking."
+        ],
+        "milestone": [
+          "A hundred. Decent day's work."
+        ]
+      }
+    },
+    {
+      "key": "pixie",
+      "name": "PIXIE",
+      "voice": "Pixie (en)",
+      "lines": {
+        "wave": [
+          "Ooh, party time! Everybody's invited! Hee hee!"
+        ],
+        "kill": [
+          "Boom! Again, again, again!",
+          "Bye bye, brain breath!"
+        ],
+        "multi": [
+          "Pop pop pop! Like popcorn!"
+        ],
+        "hurt": [
+          "Ow! Hee hee, that hurt!"
+        ],
+        "low": [
+          "Ooh, I'm almost dead! Cool!"
+        ],
+        "empty": [
+          "Oopsie! Out of bangs!"
+        ],
+        "perk": [
+          "Ooh, sparkly! Gimme!"
+        ],
+        "build": [
+          "Don't touch! Okay, touch a little."
+        ],
+        "boss": [
+          "Big one! Can I poke it?"
+        ],
+        "gate": [
+          "Wheee! Last one in's a zombie!"
+        ],
+        "death": [
+          "No fair! I wasn't done being awesome!"
+        ],
+        "idle": [
+          "Hello? I'm bored. I might draw on something."
+        ],
+        "milestone": [
+          "One hundred! Tattooing that on my elbow!"
+        ]
+      }
+    },
+    {
+      "key": "mortimer",
+      "name": "PROF. MORTIMER",
+      "voice": "Mortimer (en)",
+      "lines": {
+        "wave": [
+          "Behold! Another glorious opportunity for science!"
+        ],
+        "kill": [
+          "Hypothesis confirmed. They splat.",
+          "Peer review: rejected!"
+        ],
+        "multi": [
+          "Magnificent! Even I'm astonished!"
+        ],
+        "hurt": [
+          "Ow! I have a doctorate!"
+        ],
+        "low": [
+          "Vitals not ideal. Recalculating."
+        ],
+        "empty": [
+          "Impossible! I calculated one more bullet!"
+        ],
+        "perk": [
+          "Excellent! Exactly as calculated."
+        ],
+        "build": [
+          "It's alive! Well... mechanically."
+        ],
+        "boss": [
+          "Magnificent specimen! I must dissect it!"
+        ],
+        "gate": [
+          "Doors open before genius."
+        ],
+        "death": [
+          "Tell the committee... I was right."
+        ],
+        "idle": [
+          "Quiet. Finally, I can hear my genius."
+        ],
+        "milestone": [
+          "One hundred specimens! Grant secured!"
+        ]
+      }
+    },
+    {
+      "key": "vinny",
+      "name": "VINNY",
+      "voice": "Vinny (en)",
+      "lines": {
+        "wave": [
+          "Showtime, baby! Don't forget to tip your hero!"
+        ],
+        "kill": [
+          "Nothing personal, pal. Okay, a little.",
+          "Ba-da-bing! Next! Take a number!"
+        ],
+        "multi": [
+          "Stop the presses! Front page, baby!"
+        ],
+        "hurt": [
+          "Hey! Watch the suit! Rented!"
+        ],
+        "low": [
+          "I'm hurtin' here! Call my mother!"
+        ],
+        "empty": [
+          "Seriously? I paid for these bullets!"
+        ],
+        "perk": [
+          "Now we're talkin'! On my tab!"
+        ],
+        "build": [
+          "Genius. Somebody quote me."
+        ],
+        "boss": [
+          "Look who showed up! Big shot!"
+        ],
+        "gate": [
+          "Ladies first. Zombies last."
+        ],
+        "death": [
+          "Tell Ma I was a legend. I owe her twenty."
+        ],
+        "idle": [
+          "Hello? Tough crowd. I got jokes!"
+        ],
+        "milestone": [
+          "A hundred! On the business card!"
+        ]
+      }
+    },
+    {
+      "key": "gladys",
+      "name": "GLADYS",
+      "voice": "Loretta (en)",
+      "lines": {
+        "wave": [
+          "Oh, company's coming. Let me put my knitting down."
+        ],
+        "kill": [
+          "There you go, dear. Nap time.",
+          "Bless your heart. Stay down."
+        ],
+        "multi": [
+          "Oh my, what a lovely afternoon!"
+        ],
+        "hurt": [
+          "Young man! Mind your elders!"
+        ],
+        "low": [
+          "My hip, my knee, now this."
+        ],
+        "empty": [
+          "Out of bullets, dear. Hold still."
+        ],
+        "perk": [
+          "Ooh, lovely. Dishwasher safe?"
+        ],
+        "build": [
+          "A little tape fixes everything."
+        ],
+        "boss": [
+          "Aren't you big. Come here, sweetheart."
+        ],
+        "gate": [
+          "Door's open. Mind the step, dears."
+        ],
+        "death": [
+          "Somebody tell the girls bingo is cancelled."
+        ],
+        "idle": [
+          "So quiet. Anybody want a biscuit?"
+        ],
+        "milestone": [
+          "A hundred! I'll knit that on a pillow."
+        ]
+      }
+    }
+  ]
+}

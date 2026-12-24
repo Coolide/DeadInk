@@ -9,6 +9,7 @@ for (const need of [join(web, 'wasm/deadink.wasm'), join(three, 'build/three.mod
 await rm(out, { recursive: true, force: true }); await mkdir(join(out, 'vendor/three/addons/utils'), { recursive: true });
 await copyFile(join(web, 'game.html'), join(out, 'index.html'));
 for (const d of ['src', 'kit', 'fonts', 'wasm']) await cp(join(web, d), join(out, d), { recursive: true });
+if (existsSync(join(web, 'voice'))) await cp(join(web, 'voice'), join(out, 'voice'), { recursive: true });   // the hero voice clips (index.json and the mp3 files); the game also runs without them
 await copyFile(join(three, 'build/three.module.js'), join(out, 'vendor/three/three.module.js'));
 await copyFile(join(three, 'examples/jsm/utils/BufferGeometryUtils.js'), join(out, 'vendor/three/addons/utils/BufferGeometryUtils.js'));
 await copyFile(join(three, 'LICENSE'), join(out, 'vendor/three/LICENSE'));

@@ -1,10 +1,518 @@
 namespace deadink
-// Voice: when the hero speaks. Blood decides when and which category and which of the clips; the shell plays the file.
-// Owner: the voice work package. Round 5 base: stubs only.
-// Header slots H_CHAR (the preset the shell picked, 0 to 5, written by the shell after every init), H_QUIPT, H_QUIPL, H_QUIPS (yours). Events 70 to 79 are yours. XB 7040 to 7167 is yours.
+// Voice: when the hero speaks. Blood decides WHEN, which category and which of the clips; the shell (web/src/voice.js) plays the file.
+// Owner: the voice work package. Events 70 to 79 (E_QUIP is 70: x, z, category, line, character), header slots H_CHAR (the preset the shell wrote after init), H_QUIPT, H_QUIPL, H_QUIPS, and XB 7040 to 7167.
+//
+// The rules (all deterministic: the voice has its own random stream, so the hero's character never changes the game):
+//   - nothing is said in the first 2 s of a run (death is the one exception);
+//   - a global cool-down after every line: 6 s, plus up to 4 s more the busier the screen is (the dead alive, 40 and more is the full 4 s), plus 0 to 2 s of chance;
+//   - every category has a chance (not every kill speaks; the same category twice in a row has 0.4 times the chance); death and boss always speak and ignore the cool-down; a boss wave speaks as the boss, not as a wave;
+//   - low health speaks once per low-health episode (at 30 percent; the episode ends when the health is back to 60 percent), and waits for the cool-down instead of being lost;
+//   - idle speaks after about 25 s without a kill (25 to 30 s), then after 1.6 times as long again, until the next kill;
+//   - the 100th kill is a rare easter egg line (waits for the cool-down so it is never lost);
+//   - a line is never the same as the last one of that character and category (when there are two or more).
+// How many clips exist for each character and category comes from the files on disk (vc_n, generated below). A category with no clips is never said.
 const E_QUIP: f32 = 70.0
 const XV: u64 = 7040
-fn voice_init(mut s: [f32]) { }
-fn voice_step(mut s: [f32], dt: f32) { }
-/// Called from emit() for every event the sim raises (not for events 70 and up, so you may write E_QUIP yourself without a loop).
-fn voice_on_event(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) { }
+// slots in XB (7040 to 7167)
+const V_RNG: u64 = 7040
+const V_IDLE: u64 = 7041
+const V_IDLEAT: u64 = 7042
+const V_MILE: u64 = 7043
+const V_LASTCAT: u64 = 7044
+const V_LASTLINE: u64 = 7045
+// the last line said in each category, plus 1 (0: none yet): 6 characters x 16 categories
+const V_LAST: u64 = 7056
+// how many lines of each category were said this run (7152 to 7164)
+const V_SAID: u64 = 7152
+// category numbers: the order of "categories" in tools/voices.lines.json
+const VQ_WAVE: u64 = 0
+const VQ_KILL: u64 = 1
+const VQ_MULTI: u64 = 2
+const VQ_HURT: u64 = 3
+const VQ_LOW: u64 = 4
+const VQ_EMPTY: u64 = 5
+const VQ_PERK: u64 = 6
+const VQ_BUILD: u64 = 7
+const VQ_BOSS: u64 = 8
+const VQ_GATE: u64 = 9
+const VQ_DEATH: u64 = 10
+const VQ_IDLE: u64 = 11
+const VQ_MILE: u64 = 12
+// vcounts:begin (generated from the clips on disk by `node tools/voices.mjs --index`: do not edit by hand)
+/// How many clips character ch (0 to 5) has in category cat (0 wave, 1 kill, 2 multi, 3 hurt, 4 low, 5 empty, 6 perk, 7 build, 8 boss, 9 gate, 10 death, 11 idle, 12 milestone). 0 means: never say that category.
+fn vc_n(ch: u64, cat: u64) -> u64 {
+    if ch >= 6 || cat >= 13 { return 0 }
+    let t: [f32; 78] = [1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    t[ch * 13 + cat].to_u64()
+}
+// vcounts:end
+fn voice_init(mut s: [f32]) {
+    s[V_RNG] = ((s[H_RNG].to_u64() * 7919 + 4243) % 16777216).to_f32()
+    s[V_IDLEAT] = 25.0 + vc_rnd(mut s) * 5.0
+    s[H_QUIPT] = 3.0
+}
+/// The voice's own random stream (the same generator as rnd, on its own slot).
+fn vc_rnd(mut s: [f32]) -> f32 {
+    let x: u64 = s[V_RNG].to_u64()
+    let n: u64 = (x * 1664525 + 1013904223) % 16777216
+    s[V_RNG] = n.to_f32()
+    n.to_f32() / 16777216.0
+}
+/// A line of category cat for character ch (n lines exist, n >= 1), never the one said last in that category when there is a choice.
+fn vc_pick(mut s: [f32], ch: u64, cat: u64, n: u64) -> u64 {
+    let slot: u64 = V_LAST + ch * 16 + cat
+    let last: u64 = s[slot].to_u64()
+    let r: f32 = vc_rnd(mut s)
+    let pick: u64 = 0
+    if n > 1 && last > 0 {
+        pick = imin((r * (n - 1).to_f32()).to_u64(), n - 2)
+        if pick >= last - 1 { pick += 1 }
+    } else {
+        pick = imin((r * n.to_f32()).to_u64(), n - 1)
+    }
+    s[slot] = (pick + 1).to_f32()
+    pick
+}
+/// Says a line of this category now (raises E_QUIP) and starts the cool-down. Does nothing when the character has no clip for it.
+fn vc_say(mut s: [f32], cat: u64) {
+    let ch: u64 = s[H_CHAR].to_u64()
+    let n: u64 = vc_n(ch, cat)
+    if n == 0 { return }
+    let line: u64 = vc_pick(mut s, ch, cat, n)
+    emit(mut s, E_QUIP, s[H_PX], s[H_PZ], cat.to_f32(), line.to_f32(), ch.to_f32())
+    let busy: f32 = (s[H_ALIVE] / 40.0).min(1.0)
+    s[H_QUIPT] = 6.0 + busy * 4.0 + vc_rnd(mut s) * 2.0
+    s[V_IDLE] = 0.0
+    s[V_LASTCAT] = cat.to_f32() + 1.0
+    s[V_LASTLINE] = line.to_f32()
+    s[V_SAID + cat] += 1.0
+    s[H_QUIPS] += 1.0
+}
+/// A chance to speak: only when the cool-down is over and the run is more than 2 s old. The same category twice in a row has 0.4 times the chance, so a swarm of hits is not a stream of "ow".
+fn vc_try(mut s: [f32], cat: u64, p: f32) {
+    if s[H_T] < 2.0 || s[H_QUIPT] > 0.0 { return }
+    let chance: f32 = if s[V_LASTCAT] == cat.to_f32() + 1.0 { p * 0.4 } else { p }
+    if vc_rnd(mut s) >= chance { return }
+    vc_say(mut s, cat)
+}
+/// Low health: one line per episode, said as soon as the cool-down allows.
+fn vc_low_check(mut s: [f32]) {
+    let hp: f32 = s[H_HP]
+    if hp <= 0.0 { return }
+    if hp <= s[H_MAXHP] * 0.3 {
+        if s[H_QUIPL] < 0.5 && s[H_T] >= 2.0 && s[H_QUIPT] <= 0.0 {
+            s[H_QUIPL] = 1.0
+            vc_say(mut s, VQ_LOW)
+        }
+    } else if hp >= s[H_MAXHP] * 0.6 {
+        s[H_QUIPL] = 0.0
+    }
+}
+fn voice_step(mut s: [f32], dt: f32) {
+    s[H_QUIPT] = (s[H_QUIPT] - dt).max(0.0)
+    s[V_IDLE] += dt
+    if s[H_T] < 2.0 { return }
+    vc_low_check(mut s)
+    if s[V_MILE] > 0.5 && s[H_QUIPT] <= 0.0 {
+        s[V_MILE] = 0.0
+        vc_say(mut s, VQ_MILE)
+    } else if s[V_IDLE] >= s[V_IDLEAT] && s[H_QUIPT] <= 0.0 {
+        s[V_IDLE] = 0.0
+        s[V_IDLEAT] = s[V_IDLEAT] * 1.6
+        vc_say(mut s, VQ_IDLE)
+    }
+}
+/// Called from emit() for every event the sim raises (not for events 70 and up, so writing E_QUIP here cannot loop).
+fn voice_on_event(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
+    if kind == E_OVER {
+        vc_say(mut s, VQ_DEATH)
+        return
+    }
+    if s[H_T] < 2.0 { return }
+    if kind == E_BOSS {
+        vc_say(mut s, VQ_BOSS)
+    } else if kind == E_KILL {
+        // a = zombie kind in the units, the combo in the tens
+        let combo: f32 = (a / 10.0).floor()
+        let zk: f32 = a - combo * 10.0
+        s[V_IDLE] = 0.0
+        s[V_IDLEAT] = 25.0 + vc_rnd(mut s) * 5.0
+        if s[H_KILLS] > 99.5 && s[H_KILLS] < 100.5 { s[V_MILE] = 1.0 }
+        if zk > 2.5 && zk < 3.5 {
+            vc_try(mut s, VQ_MULTI, 0.9)
+        } else if combo >= 4.0 {
+            vc_try(mut s, VQ_MULTI, 0.4)
+        } else {
+            vc_try(mut s, VQ_KILL, 0.14)
+        }
+    } else if kind == E_WAVE {
+        if a.to_u64() % 5 != 0 { vc_try(mut s, VQ_WAVE, 0.8) }
+    } else if kind == E_HURT {
+        // the hit that takes the hero low is the low-health line's moment, not a hurt line's
+        let low: bool = s[H_HP] <= s[H_MAXHP] * 0.3 && s[H_QUIPL] < 0.5
+        if !low && s[H_HP] > 0.0 { vc_try(mut s, VQ_HURT, 0.1) }
+        if low { vc_low_check(mut s) }
+    } else if kind == E_EMPTY {
+        vc_try(mut s, VQ_EMPTY, 0.4)
+    } else if kind == E_PERK || kind == E_PAP || kind == E_POWERED || kind == E_UPGRADE {
+        vc_try(mut s, VQ_PERK, 0.85)
+    } else if kind == E_GBUILD || kind == E_TPLACE || kind == E_GINSTALL || kind == E_KITBUY || kind == E_GFIX {
+        vc_try(mut s, VQ_BUILD, 0.85)
+    } else if kind == E_GATE {
+        vc_try(mut s, VQ_GATE, 0.9)
+    }
+}
+// ---------------------------------------------------------------- tests
+/// How many E_QUIP events were raised since the shell last cleared the list (H_EVN of them are live; the rest of the list is old).
+fn vc_t_quips(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == E_QUIP { n += 1 }
+    }
+    n
+}
+/// The offset of the first live E_QUIP event, or EB + EN * ES when there is none.
+fn vc_t_at(s: [f32]) -> u64 {
+    let at: u64 = EN
+    for i in 0..s[H_EVN].to_u64() {
+        if at == EN && s[EB + i * ES] == E_QUIP { at = i }
+    }
+    EB + at * ES
+}
+/// Character ch, 30 s into a fresh run (after init), cool-down over, nothing about to happen. (init is an export root: tests call it themselves.)
+fn vc_t_prep(mut s: [f32], ch: u64) {
+    s[H_CHAR] = ch.to_f32()
+    s[H_T] = 30.0
+    s[H_QUIPT] = 0.0
+    s[V_IDLEAT] = 9999.0
+    s[H_EVN] = 0.0
+}
+test "voice: nothing is said in the first 2 seconds of a run, only death speaks" {
+    let s = new_state()
+    init(mut s, 11)
+    vc_t_prep(mut s, 1)
+    assert vc_n(1, VQ_DEATH) > 0
+    s[H_T] = 1.0
+    for i in 0..40 {
+        s[H_EVN] = 0.0
+        emit(mut s, E_BOSS, 0.0, 0.0, 0.0, 1.0, 0.0)
+        emit(mut s, E_WAVE, 0.0, 0.0, 2.0, 8.0, 0.0)
+        emit(mut s, E_GATE, 0.0, 0.0, 2.0, 500.0, 0.0)
+        voice_step(mut s, 0.05)
+        s[H_T] = 1.0
+    }
+    assert vc_t_quips(s) == 0
+    assert s[H_QUIPS] == 0.0
+    emit(mut s, E_OVER, 0.0, 0.0, 100.0, 0.0, 0.0)
+    assert vc_t_quips(s) == 1
+    let o: u64 = vc_t_at(s)
+    assert s[o + 3] == VQ_DEATH.to_f32()
+}
+test "voice: a line starts a cool-down of 6 to 8 s (10 to 12 s on a busy screen) and nothing is said before it ends" {
+    let s = new_state()
+    init(mut s, 3)
+    vc_t_prep(mut s, 4)
+    s[H_ALIVE] = 0.0
+    vc_say(mut s, VQ_GATE)
+    assert vc_t_quips(s) == 1
+    assert s[H_QUIPT] >= 6.0 && s[H_QUIPT] <= 8.0
+    let busy = new_state()
+    init(mut busy, 3)
+    vc_t_prep(mut busy, 4)
+    busy[H_ALIVE] = 60.0
+    vc_say(mut busy, VQ_GATE)
+    assert busy[H_QUIPT] >= 10.0 && busy[H_QUIPT] <= 12.0
+    // under the cool-down every chance fails, whatever the event
+    for i in 0..100 {
+        s[H_EVN] = 0.0
+        emit(mut s, E_GATE, 0.0, 0.0, 2.0, 500.0, 0.0)
+        emit(mut s, E_EMPTY, 0.0, 0.0, 0.0, 0.0, 0.0)
+        emit(mut s, E_PERK, 0.0, 0.0, 1.0, 1.0, 100.0)
+        emit(mut s, E_KILL, 0.0, 0.0, 10.0, 0.0, 0.0)
+        if i > 0 { assert vc_t_quips(s) == 0 }
+    }
+    s[H_EVN] = 0.0
+    // 5.5 s later it is still closed; after 8.5 s it is open again
+    for i in 0..110 { voice_step(mut s, 0.05) }
+    assert s[H_QUIPT] > 0.0
+    emit(mut s, E_GATE, 0.0, 0.0, 2.0, 500.0, 0.0)
+    assert vc_t_quips(s) == 0
+    for i in 0..60 { voice_step(mut s, 0.05) }
+    assert s[H_QUIPT] == 0.0
+    let said: u64 = 0
+    for i in 0..30 { emit(mut s, E_GATE, 0.0, 0.0, 2.0, 500.0, 0.0) }
+    said = vc_t_quips(s)
+    assert said == 1
+}
+test "voice: not every kill speaks, a streak speaks more, and a boss wave is the boss's moment" {
+    let s = new_state()
+    init(mut s, 5)
+    vc_t_prep(mut s, 0)
+    let kills: u64 = 0
+    let streak: u64 = 0
+    for i in 0..400 {
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = 0.0
+        emit(mut s, E_KILL, 3.0, 3.0, 10.0, 0.0, 0.0)
+        kills += vc_t_quips(s)
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = 0.0
+        emit(mut s, E_KILL, 3.0, 3.0, 60.0, 0.0, 0.0)
+        streak += vc_t_quips(s)
+    }
+    assert kills > 20 && kills < 100
+    assert streak > kills
+    assert streak < 400
+    // a wave that brings a boss (every 5th) is left to the boss line; other waves speak most of the time
+    let boss_wave: u64 = 0
+    let waves: u64 = 0
+    for i in 0..100 {
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = 0.0
+        emit(mut s, E_WAVE, 0.0, 0.0, 10.0, 60.0, 0.0)
+        boss_wave += vc_t_quips(s)
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = 0.0
+        emit(mut s, E_WAVE, 0.0, 0.0, 7.0, 40.0, 0.0)
+        waves += vc_t_quips(s)
+    }
+    assert boss_wave == 0
+    assert waves > 50 && waves < 100
+}
+test "voice: the same category twice in a row is much rarer, and hits are a small chance each" {
+    let s = new_state()
+    init(mut s, 4)
+    vc_t_prep(mut s, 0)
+    let fresh: u64 = 0
+    let again: u64 = 0
+    let hits: u64 = 0
+    for i in 0..1000 {
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = 0.0
+        emit(mut s, E_EMPTY, 0.0, 0.0, 0.0, 0.0, 0.0)
+        fresh += vc_t_quips(s)
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = VQ_EMPTY.to_f32() + 1.0
+        emit(mut s, E_EMPTY, 0.0, 0.0, 0.0, 0.0, 0.0)
+        again += vc_t_quips(s)
+        s[H_QUIPT] = 0.0
+        s[H_EVN] = 0.0
+        s[V_LASTCAT] = 0.0
+        s[H_HP] = 90.0
+        emit(mut s, E_HURT, 0.0, 0.0, 10.0, 1.0, 1.0)
+        hits += vc_t_quips(s)
+    }
+    assert fresh > 300 && fresh < 500
+    assert again * 2 < fresh
+    assert hits > 50 && hits < 160
+}
+test "voice: a line is never the same as the last one of that character and category, and every line is used" {
+    let s = new_state()
+    let checked: u64 = 0
+    for ch in 0..6 {
+        init(mut s, 21)
+        vc_t_prep(mut s, ch)
+        for cat in 0..13 {
+            let n: u64 = vc_n(ch, cat)
+            if n >= 2 {
+                let seen: u64 = 0
+                let prev: u64 = 99
+                for i in 0..40 {
+                    s[H_QUIPT] = 0.0
+                    vc_say(mut s, cat)
+                    let line: u64 = s[V_LASTLINE].to_u64()
+                    assert line < n
+                    assert line != prev
+                    seen = seen | (1 << line)
+                    prev = line
+                }
+                assert seen == (1 << n) - 1
+                checked += 1
+            }
+        }
+    }
+    assert checked > 0
+}
+test "voice: every category with clips raises E_QUIP with its character, a line that exists and the hero's place" {
+    let s = new_state()
+    for ch in 0..6 {
+        init(mut s, 8)
+        vc_t_prep(mut s, ch)
+        s[H_PX] = 12.5
+        s[H_PZ] = -3.0
+        for cat in 0..13 {
+            let n: u64 = vc_n(ch, cat)
+            s[H_QUIPT] = 0.0
+            s[H_EVN] = 0.0
+            vc_say(mut s, cat)
+            if n == 0 {
+                assert vc_t_quips(s) == 0
+            } else {
+                assert vc_t_quips(s) == 1
+                let o: u64 = vc_t_at(s)
+                assert s[o + 1] == 12.5
+                assert s[o + 2] == -3.0
+                assert s[o + 3] == cat.to_f32()
+                assert s[o + 4] < n.to_f32()
+                assert s[o + 5] == ch.to_f32()
+            }
+        }
+    }
+    // a character that does not exist says nothing
+    init(mut s, 8)
+    vc_t_prep(mut s, 9)
+    vc_say(mut s, VQ_KILL)
+    assert vc_t_quips(s) == 0
+}
+test "voice: death and the boss always speak, even in the cool-down, and the event says which" {
+    let s = new_state()
+    init(mut s, 13)
+    vc_t_prep(mut s, 2)
+    s[H_QUIPT] = 7.5
+    emit(mut s, E_BOSS, 40.0, 0.0, 1.0, 2.0, 0.0)
+    assert vc_t_quips(s) == 1
+    let o: u64 = vc_t_at(s)
+    assert s[o + 3] == VQ_BOSS.to_f32()
+    s[H_EVN] = 0.0
+    s[H_QUIPT] = 7.5
+    emit(mut s, E_OVER, 0.0, 0.0, 1200.0, 0.0, 0.0)
+    assert vc_t_quips(s) == 1
+    let d: u64 = vc_t_at(s)
+    assert s[d + 3] == VQ_DEATH.to_f32()
+    // 20 different seeds: every boss and every death speaks
+    for k in 0..20 {
+        init(mut s, 100 + k.to_u32())
+        vc_t_prep(mut s, k % 6)
+        s[H_QUIPT] = 3.0
+        emit(mut s, E_BOSS, 0.0, 0.0, 0.0, 1.0, 0.0)
+        emit(mut s, E_OVER, 0.0, 0.0, 0.0, 0.0, 0.0)
+        assert vc_t_quips(s) == 2
+    }
+}
+test "voice: low health speaks once per episode, waits for the cool-down, and starts again after the health has recovered" {
+    let s = new_state()
+    init(mut s, 17)
+    vc_t_prep(mut s, 5)
+    s[H_HP] = 100.0
+    for i in 0..40 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 4] == 0.0
+    s[H_HP] = 25.0
+    s[H_QUIPT] = 0.4
+    voice_step(mut s, 0.05)
+    assert s[V_SAID + 4] == 0.0
+    for i in 0..20 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 4] == 1.0
+    assert s[H_QUIPL] > 0.5
+    // still low 30 s later: no second line
+    for i in 0..600 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 4] == 1.0
+    // 45 percent is not a recovery
+    s[H_HP] = 45.0
+    for i in 0..10 { voice_step(mut s, 0.05) }
+    s[H_HP] = 25.0
+    s[H_QUIPT] = 0.0
+    voice_step(mut s, 0.05)
+    assert s[V_SAID + 4] == 1.0
+    // 70 percent is
+    s[H_HP] = 70.0
+    voice_step(mut s, 0.05)
+    assert s[H_QUIPL] < 0.5
+    s[H_HP] = 25.0
+    s[H_QUIPT] = 0.0
+    voice_step(mut s, 0.05)
+    assert s[V_SAID + 4] == 2.0
+    // the hit that takes the hero low is answered by the low line, not by a hurt line
+    let t = new_state()
+    init(mut t, 17)
+    vc_t_prep(mut t, 5)
+    t[H_HP] = 24.0
+    let hurts: u64 = 0
+    for i in 0..60 {
+        t[H_QUIPT] = 0.0
+        t[H_QUIPL] = 0.0
+        t[H_EVN] = 0.0
+        emit(mut t, E_HURT, 0.0, 0.0, 12.0, 1.0, 1.0)
+        let o: u64 = vc_t_at(t)
+        if o < EB + EN * ES { assert t[o + 3] == VQ_LOW.to_f32() }
+        if o < EB + EN * ES && t[o + 3] == VQ_HURT.to_f32() { hurts += 1 }
+    }
+    assert hurts == 0
+    assert t[V_SAID + 4] == 60.0
+}
+test "voice: idle speaks after 25 to 30 s without a kill, again after 1.6 times as long, and a kill starts the wait again" {
+    let s = new_state()
+    init(mut s, 23)
+    vc_t_prep(mut s, 3)
+    s[V_IDLEAT] = 26.0
+    for i in 0..480 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 11] == 0.0
+    for i in 0..60 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 11] == 1.0
+    // the second one waits 26 x 1.6 = 41.6 s
+    for i in 0..800 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 11] == 1.0
+    for i in 0..60 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 11] == 2.0
+    // a kill 20 s in pushes the line back by a whole new wait of 25 to 30 s
+    let t = new_state()
+    init(mut t, 23)
+    vc_t_prep(mut t, 3)
+    t[V_IDLEAT] = 26.0
+    for i in 0..400 { voice_step(mut t, 0.05) }
+    emit(mut t, E_KILL, 0.0, 0.0, 10.0, 0.0, 0.0)
+    assert t[V_IDLEAT] >= 25.0 && t[V_IDLEAT] <= 30.0
+    for i in 0..480 { voice_step(mut t, 0.05) }
+    assert t[V_SAID + 11] == 0.0
+    for i in 0..220 { voice_step(mut t, 0.05) }
+    assert t[V_SAID + 11] == 1.0
+}
+test "voice: the 100th kill gets the easter egg line once, after the cool-down" {
+    let s = new_state()
+    init(mut s, 29)
+    vc_t_prep(mut s, 2)
+    s[H_KILLS] = 99.0
+    s[H_KILLS] += 1.0
+    s[H_QUIPT] = 3.0
+    emit(mut s, E_KILL, 0.0, 0.0, 10.0, 0.0, 0.0)
+    assert s[V_SAID + 12] == 0.0
+    for i in 0..70 { voice_step(mut s, 0.05) }
+    assert s[V_SAID + 12] == (if vc_n(2, VQ_MILE) > 0 { 1.0 } else { 0.0 })
+    s[H_KILLS] = 101.0
+    for i in 0..400 {
+        s[H_QUIPT] = 0.0
+        emit(mut s, E_KILL, 0.0, 0.0, 10.0, 0.0, 0.0)
+        voice_step(mut s, 0.05)
+    }
+    assert s[V_SAID + 12] <= 1.0
+}
+test "voice: the same seed and character give the same game and the same lines, and the character changes nothing in the game" {
+    let a = new_state()
+    let b = new_state()
+    let c = new_state()
+    init(mut a, 9)
+    init(mut b, 9)
+    init(mut c, 9)
+    a[H_CHAR] = 2.0
+    b[H_CHAR] = 2.0
+    c[H_CHAR] = 5.0
+    for i in 0..1500 {
+        step(mut a, 0.016)
+        step(mut b, 0.016)
+        step(mut c, 0.016)
+    }
+    let same: bool = true
+    for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
+    assert same
+    // another character: the hero, the dead, bullets and pickups are exactly the same (only the voice slots and the event list differ)
+    let game: bool = true
+    for i in 0..116 { if a[i] != c[i] { game = false } }
+    for i in ZB..BB { if a[i] != c[i] { game = false } }
+    assert game
+    assert a[H_QUIPS] > 0.0
+}

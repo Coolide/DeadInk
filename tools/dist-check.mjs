@@ -20,6 +20,10 @@ page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.
 await page.goto(live || `http://127.0.0.1:${port}/DeadInk/`);
 await page.waitForFunction(() => window.DEADINK, null, { timeout: 60000 });
 await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+// the voice clips: index.json and every clip it lists must be served from the sub-path (a 404 here is also caught by the response listener above)
+const vc = await page.evaluate(async () => { try { const ix = await (await fetch('voice/index.json')).json(); let n = 0, bad = 0; for (const c of ix.chars) for (const cat of ix.categories) for (let i = 0; i < (c.cats[cat] || []).length; i++) { n++; const r = await fetch(`voice/${c.key}/${cat}-${i}.mp3`, { method: 'HEAD' }); if (!r.ok) bad++; } return { n, bad }; } catch (e) { return { n: 0, bad: -1 }; } });
+if (!vc.n || vc.bad) log.push(`voice: ${vc.n} clips listed, ${vc.bad} not served`);
+console.log(`voice clips served: ${vc.n}`);
 const st = await page.evaluate(() => { const s = window.DEADINK.state(); return { mode: window.DEADINK.mode, wave: s[9], t: +s[0].toFixed(1) }; });
 console.log('requests', reqs, JSON.stringify(st), log.length ? 'PROBLEMS:\n' + log.join('\n') : 'no errors');
 await browser.close(); srv.kill(); process.exit(log.length || st.mode !== 'play' ? 1 : 0);
