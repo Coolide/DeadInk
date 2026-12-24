@@ -467,6 +467,30 @@ priv fn m2_norm(mut out: [f32], frames: u64, target: f32) {
     let g: f32 = target / pk
     for i in 0..frames * 2 { out[i] = out[i] * g }
 }
+/// Makes the low end mono, so it is solid on a phone, a laptop or one earbud: the difference of the two ears is low-passed with no phase shift (two one-pole stages forwards, then the same
+/// backwards, into `d`, which is free to use after the hall) and taken out of the lows. L + R does not change, so the mono sum is the same as before; under about 100 Hz the sides lose 13 dB or more.
+priv fn m2_monobass(mut out: [f32], mut d: [f32], frames: u64, a: f32) {
+    let s1: f32 = 0.0
+    let s2: f32 = 0.0
+    for i in 0..frames {
+        let x: f32 = (out[i * 2] - out[i * 2 + 1]) * 0.5
+        s1 += a * (x - s1)
+        s2 += a * (s1 - s2)
+        d[i] = s2
+    }
+    s1 = 0.0
+    s2 = 0.0
+    for k in 0..frames {
+        let i: u64 = frames - 1 - k
+        s1 += a * (d[i] - s1)
+        s2 += a * (s1 - s2)
+        d[i] = s2
+    }
+    for i in 0..frames {
+        out[i * 2] = out[i * 2] - d[i]
+        out[i * 2 + 1] = out[i * 2 + 1] + d[i]
+    }
+}
 /// Plays one bar of a bass riff string: the fuzz bass on each note, optionally the same note an octave up (`octv`, a brighter fuzz) and a palm-muted guitar (`gtr`).
 priv fn m2_riff(mut out: [f32], mut bus: [f32], b0: u64, six: u64, root: f32, pat: str, vel: f32, drive: f32, octv: f32, gtr: f32, seed: u64) {
     for st in 0..16 {
@@ -1111,6 +1135,7 @@ pub fn music2(mut out: [f32], track: u32) -> u32 {
     fold(mut bus, frames)
     let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
     if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) } else if t == 9 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else if t == 10 { hall(mut out, bus, frames, 0.6, 0.92, 0.35, 1.2) } else if t == 11 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else if t == 12 { hall(mut out, bus, frames, 0.4, 0.82, 0.4, 0.8) }
+    if t == 9 || t == 11 { m2_monobass(mut out, mut bus, frames, 0.035) } else if t == 10 { m2_monobass(mut out, mut bus, frames, 0.045) }   // the three tracks whose low end was wide (tools/music-check.mjs prints the correlation under 150 Hz)
     if !stems {
         m2_edges(mut out, frames)
         if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) } else if t == 9 { master(mut out, frames, 0.9, 0.25, 1.0, 2.2, 0.58, arc, 0.85) } else if t == 10 { arc = [1.35, 1.15, 1.0, 1.0, 1.0]; master(mut out, frames, 0.12, 0.3, 1.0, 1.5, 0.5, arc, 0.85) } else if t == 11 { arc = [1.5, 1.3, 1.1, 1.0, 1.0]; master(mut out, frames, 0.25, 0.28, 1.0, 1.8, 0.6, arc, 0.85) } else if t == 12 { master(mut out, frames, 0.3, 0.22, 1.0, 2.6, 0.68, arc, 0.85) }

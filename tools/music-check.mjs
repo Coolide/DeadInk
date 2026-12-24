@@ -107,6 +107,12 @@ function moodOf(mono, sh40, centroid, bpm) {
   const srt = sec.sort((a, c) => a - c);
   return { bpm, onsets: on / (mono.length / SR), arc: srt[Math.floor(srt.length * 0.9)] - srt[Math.floor(srt.length * 0.1)], centroid, bass: sh40 };
 }
+/** the two ears below `fc` Hz (an FFT low-pass over the whole track): their correlation, and how much the mono sum loses against the stereo rms (dB; 0 = nothing, a wide low end loses some on a phone or one earbud) */
+function lowStereo(m, N, fc) {
+  let NF = 1; while (NF < N) NF *= 2; const lp = (c) => { const re = new Float64Array(NF), im = new Float64Array(NF); for (let i = 0; i < N; i++) re[i] = m[i * 2 + c]; fft(re, im); const k0 = Math.floor(fc * NF / SR); for (let k = k0; k <= NF - k0; k++) { re[k] = 0; im[k] = 0; } for (let k = 0; k < NF; k++) im[k] = -im[k]; fft(re, im); const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = re[i] / NF; return o; };
+  const l = lp(0), r = lp(1); let lr = 0, ll = 0, rr = 0, mm = 0; for (let i = 0; i < N; i++) { lr += l[i] * r[i]; ll += l[i] ** 2; rr += r[i] ** 2; mm += ((l[i] + r[i]) / 2) ** 2; }
+  return { corr: lr / Math.sqrt(ll * rr + 1e-30), monoLoss: 10 * Math.log10(((ll + rr) / 2) / (mm + 1e-30)) };
+}
 const NOTE = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const table = [];
 for (const t of list) {
@@ -131,6 +137,8 @@ for (const t of list) {
   console.log(`  seam loudness: last 100 ms ${rl.toFixed(3)}, first 100 ms ${rf.toFixed(3)}`);
   const tp = tempo(r.mono, meta.bpm);
   check(Math.abs(tp.bestBpm - meta.bpm) / meta.bpm < 0.01 && Math.abs(tp.offsetMs) <= 70 / 2, `tempo: strongest beat period ${tp.bestBpm.toFixed(1)} BPM (want ${meta.bpm}), beat lands ${tp.offsetMs.toFixed(0)} ms from the bar line, beat peak ${tp.peakiness.toFixed(2)}x the flat average`);
+  const ls = lowStereo(r.m, r.N, 150);
+  check(ls.corr > 0.9, `low end is mono-safe: the two ears under 150 Hz have correlation ${ls.corr.toFixed(2)} (want over 0.9), the mono sum loses ${ls.monoLoss.toFixed(1)} dB against the stereo rms there (the old Zimmer tracks 1, 3, 6: correlation 0.37 to 0.49)`);
   const pm = (() => { const st = b.music(sc, 1000 + 100 * (t - 8) + meta.pitched), mm = new Float32Array(st.length / 2); for (let i = 0; i < mm.length; i++) mm[i] = (st[i * 2] + st[i * 2 + 1]) * 0.5; return mm; })(), kf = keyFit(pm, KEYS[t].pcs), top = kf.pc.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([v, i]) => `${NOTE[i]} ${v.toFixed(0)}%`).join(', ');
   check(kf.share > KEYS[t].min, `key fit (the pitched groups alone, no drums or risers): ${kf.share.toFixed(1)} % of the pitched energy is on the notes of ${KEYS[t].name}, bar ${KEYS[t].min} % (strongest: ${top})`);
   if (meta.roots) { const bs = b.music(sc, 1000 + 100 * (t - 8) + (meta.bassStem ?? 2)), bm = new Float32Array(bs.length / 2); for (let i = 0; i < bm.length; i++) bm[i] = (bs[i * 2] + bs[i * 2 + 1]) * 0.5; const got = barRoots(bm, six, meta.bars), want = meta.roots.map((m) => m % 12), bad = got.map((g, i) => (g === want[i] ? null : i)).filter((i) => i !== null); check(bad.length <= 2, `bass pitch class per bar (bass stem alone): ${got.length - bad.length} of ${got.length} bars have the intended root (${bad.length ? 'off: bars ' + bad.map((i) => `${i} wanted ${NOTE[want[i]]} got ${NOTE[got[i]]}`).join(', ') : 'all'})`); }
