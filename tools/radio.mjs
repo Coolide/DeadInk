@@ -32,12 +32,23 @@ await page.mouse.move(1100, 450);
 await set({ 12: 6, 24: 99999, 9: 1, 109: 99999, 122: 1 }); await b.kill();   // all six zones open, no waves, no saboteurs, the workbench powered (the hold-to-power itself is tools/stations.mjs)
 let g = await get();
 
+// ---- 0. placement: the relays and poles stand clear of every collider (the sim's table, which holds the tower's own block) and of the manholes; the tower block is in the table
+{
+  const cols = await page.evaluate(() => { const f = window.DEADINK.state(), out = []; for (let i = 0; i < 128; i++) { const o = 5712 + i * 7; if (f[o + 2] > 0) out.push([f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4]]); } return out; });
+  const clear = (x, z, skip) => { let m = 99; for (const [cx, cz, hx, hz, r] of cols) { if (skip && Math.abs(cx - skip[0]) < .01 && Math.abs(cz - skip[1]) < .01) continue; const dx = x - cx, dz = z - cz; let d; if (hz < 0) d = Math.hypot(dx, dz) - hx; else { const c = Math.cos(r), s = Math.sin(r), lx = Math.abs(dx * c - dz * s) - hx, lz = Math.abs(dx * s + dz * c) - hz; d = Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) + Math.min(Math.max(lx, lz), 0); } m = Math.min(m, d); } return m; };
+  const { RD, XRI } = await import('../web/src/layout.js'); const holes = [-12, 4, 24.5, 36.5, 58, 78.5, 88, 96];
+  const relayClear = RD.RELAYS.map(([x, z]) => +clear(x, z).toFixed(2)), poleClear = RD.POLES.map(([x, z]) => +clear(x, z).toFixed(2)), hole = RD.RELAYS.map(([x, z]) => +Math.min(...holes.map((h) => Math.hypot(x - h, z - 7.4))).toFixed(1));
+  check('the relay boxes stand at least 0.8 m clear of every prop and 2 m from every manhole', relayClear.every((c) => c > .8) && hole.every((h) => h > 2), JSON.stringify({ relayClear, hole }));
+  check('the wire poles stand clear of every prop', poleClear.every((c) => c > .3), JSON.stringify(poleClear));
+  check('the tower block is a collider of the sim (the hero cannot walk through the cabin)', cols.some(([x, z, hx, hz]) => Math.abs(x - RD.CABIN[0]) < .01 && hx > 1 && hz > 1.5), '');
+  check('the tower console stand point is clear to stand on', clear(RD.TOWER[0], RD.TOWER[1]) > .45, 'clear ' + clear(RD.TOWER[0], RD.TOWER[1]).toFixed(2));
+}
 // ---- 1. before anything: the tower and the relays say what they need, nothing is on the HUD
 await goto(42.2, -5.9, {}, 900); g = await get(); let p = await prompt();
 check('the tower console says it needs a radio (kind 60, id 0)', g.near[0] === 60 && g.near[1] === 0 && /BUILD A RADIO/.test(p), p);
 check('no radio chip before the first part', (await chip()) === '');
 await b.goto(42.2, -3.2, 1500); await b.shot('r01-tower-off.png');
-await goto(14.0, 8.4, {}, 900); g = await get(); p = await prompt();
+await goto(14.4, 6.2, {}, 900); g = await get(); p = await prompt();
 check('a relay box says it needs the tower (kind 61, flag 8)', g.near[0] === 61 && g.near[1] === 1 && (g.near[3] & 8) === 8 && /INSTALL THE RADIO FIRST/.test(p), p + ' ' + JSON.stringify(g.near));
 await b.shot('r02-relay-needs-tower.png');
 
@@ -86,7 +97,7 @@ check('the chip counts the transmissions', /TRANSMISSIONS|TUNING|ON AIR/.test(aw
 
 // ---- 5. relays: need 2 scrap, hold E 4 s (the first transmission is held back while this goes on)
 await set({ [X.COOL]: 99999 });
-await goto(-8.0, 8.3, { 93: 1 }, 900); p = await prompt(); g = await get();
+await goto(-8.0, 6.0, { 93: 1 }, 900); p = await prompt(); g = await get();
 check('relay 1 without scrap: NEEDS 2 SCRAP (flag 64)', g.near[0] === 61 && g.near[1] === 0 && (g.near[3] & 64) === 64 && /2 SCRAP/.test(p) && !/maxed/.test(p), p);
 await set({ 93: 7 }); await page.waitForTimeout(700); p = await prompt(); g = await get();
 check('with scrap: HOLD E: WIRE RELAY 1', g.near[0] === 61 && (g.near[3] & 1) === 1 && /WIRE RELAY 1/.test(p), p);
@@ -95,8 +106,8 @@ check('2 s into the 4 s hold: about half', g.hold === 2 && g.rprog[0] > .35 && g
 await page.waitForTimeout(2300); g = await get(); await page.keyboard.up('KeyE');
 check('relay 1 wired: 2 scrap spent, E_RELAY a=1 b=1', g.relay[0] === 1 && g.nrel === 1 && g.scrap === 5 && (await evs(99)).some((e) => e[3] === 1 && e[4] === 1), JSON.stringify({ relay: g.relay, scrap: g.scrap, ev: await evs(99) }));
 await page.waitForTimeout(500); await b.shot('r13-relay-wired.png');
-await b.goto(-8.0, 5.2, 700); await b.shot('r14-relay-wired-wide.png');
-await set({ 93: 9 }); await goto(27.0, 5.9, {}, 900); await page.keyboard.down('KeyE'); await page.waitForTimeout(4400); await page.keyboard.up('KeyE'); g = await get();
+await b.goto(-8.0, 4.2, 700); await b.shot('r14-relay-wired-wide.png');
+await set({ 93: 9 }); await goto(27.0, 5.7, {}, 900); await page.keyboard.down('KeyE'); await page.waitForTimeout(4400); await page.keyboard.up('KeyE'); g = await get();
 check('relay 3 (zone 3) wired too: two relays', g.relay[2] === 1 && g.nrel === 2 && g.scrap === 7, JSON.stringify({ relay: g.relay, scrap: g.scrap }));
 
 // ---- 6. the first transmission: tuning 2 s ahead, the caption, the gate dimming, one at a time

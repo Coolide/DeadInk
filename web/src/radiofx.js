@@ -8,7 +8,7 @@ import { makeTower, makeRelay, makePole, makeRadio, radioPartModel, wireBetween,
 import { normalise, pieces, hintFor, gapsFor } from './radio_text.js';
 import { voice } from './voice.js';
 const TAU = Math.PI * 2, rr = (a, b) => a + Math.random() * (b - a);
-const POLES = [[-10.0, 9.9], [12.0, 9.9], [28.8, 8.8], [45.1, 9.4], [57.9, 9.9], [86.0, 9.9]];   // a wire pole beside each relay (decoration, not solid)
+const POLES = RD.POLES;   // a wire pole beside each relay (decoration, not solid)
 const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const COL = { cyan: [.45, .9, 1], green: [.3, 1, .5], amber: [1, .7, .22], red: [1, .2, .18] };
 const CSS = `
@@ -292,7 +292,7 @@ export function createRadioFx(ctx) {
       const lc = led || '#2a2638'; if (h.led.style.background !== lc) { h.led.style.background = lc; h.led.style.boxShadow = led ? `0 0 0 2px #05040c,0 0 8px ${lc}` : '0 0 0 2px #05040c'; }
     }
     // ---- the arrow to the tower while the radio is carried
-    if (radio > .5 && radio < 1.5) {
+    if (radio > .5 && radio < 1.5 && Math.hypot(f[H.PX] - RD.TOWER[0], f[H.PZ] - RD.TOWER[1]) > 4.5) {
       const [sx, sy] = toScreen(RD.TOWER[0], 2.4, RD.TOWER[1] + .4), L = 120, Rr = 1480, T = 150, B = 780, inside = sx > L && sx < Rr && sy > T && sy < B; let x = sx, y = sy, ang = 180;
       if (inside) y = sy - 60 + Math.sin(ck2 * 6) * 8; else { const cx = 800, cy = 450, dx = sx - cx, dy = sy - cy, k = Math.min((dx > 0 ? Rr - cx : cx - L) / Math.abs(dx || 1e-3), (dy > 0 ? B - cy : cy - T) / Math.abs(dy || 1e-3)); x = cx + dx * k; y = cy + dy * k; ang = Math.atan2(dy, dx) * 180 / Math.PI + 90; }
       arrow.style.display = 'block'; arrow.style.transform = `translate(${(x - 42).toFixed(1)}px,${(y - 42).toFixed(1)}px)`; h.arrowG.setAttribute('transform', `rotate(${ang.toFixed(1)})`);

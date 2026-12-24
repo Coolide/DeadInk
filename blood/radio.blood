@@ -74,12 +74,12 @@ const RD_DROP_WAVE: f32 = 3.0
 // where things stand (mirrored in layout.js as RD): the tower console is used from (TX, TZ); the cabin and the mast are art and colliders in radiofx.js
 const RD_TX: f32 = 42.2
 const RD_TZ: f32 = -5.9
-/// The relay box of zone k + 1 (k 0 to 5), one per zone along the south edge, away from the lanes and the manholes. x and z.
+/// The relay box of zone k + 1 (k 0 to 5), one per zone along the south side of the street, clear of every prop and manhole (tools/zonecheck-style scan in tools/radio.mjs). x and z.
 fn rd_relay_x(k: u64) -> f32 {
-    match k { 0 => -8.0, 1 => 14.0, 2 => 27.0, 3 => 43.4, 4 => 59.4, _ => 84.0 }
+    match k { 0 => -8.0, 1 => 14.4, 2 => 27.0, 3 => 43.4, 4 => 62.5, _ => 84.0 }
 }
 fn rd_relay_z(k: u64) -> f32 {
-    match k { 0 => 9.1, 1 => 9.1, 2 => 7.0, 3 => 7.6, 4 => 9.2, _ => 9.2 }
+    match k { 0 => 7.2, 1 => 7.2, 2 => 7.0, 3 => 7.6, 4 => 6.5, _ => 7.4 }
 }
 
 // ---------------------------------------------------------------- the unlock table (the story: 12 transmissions)
