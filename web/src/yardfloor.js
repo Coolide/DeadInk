@@ -39,7 +39,7 @@ export function paintYard(g) {
   // ---- the turning circle in the plaza: the open floor in front of gate 4 where a forklift swings round, a worn dashed ring with four ticks and its name
   { const cx = 55.7, cz = -0.3; g.save(); g.setLineDash([.9, .7]); g.strokeStyle = 'rgba(226,222,234,.34)'; g.lineWidth = .12; g.beginPath(); g.arc(cx, cz, 5.7, 0, 6.2832); g.stroke(); g.restore();
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .4; line(g, [[cx + Math.cos(a) * 5.35, cz + Math.sin(a) * 5.35], [cx + Math.cos(a) * 6.05, cz + Math.sin(a) * 6.05]], 'rgba(232,184,46,.6)', .16); }
-    A.ground(g, 'TURNING CIRCLE', cx, cz + 1.0, .5, 'rgba(226,222,234,.34)'); }
+    A.ground(g, 'TURNING CIRCLE', cx + 3.2, cz + 3.4, .5, 'rgba(226,222,234,.34)'); }
   // ---- loading bays in front of the warehouse doors: outlines, numbers, a chevron apron and a wheel-stop line
   const bz = wz1 + 1.1;   // the bays start 1.1 m out from the doors
   g.strokeStyle = WHITE; g.lineWidth = .12; for (const x of A.WH_DOORS) g.strokeRect(WH.x + x - 1.1, bz, 2.2, 2.2);

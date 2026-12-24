@@ -31,11 +31,11 @@ export const ZONE5 = [
   P('booth', 51.1, -6.6, 0, .95, .95),
   // the south-west corner: a container along the south wall and the forklift against the gate wall (one L-shaped mass; the forks point north)
   P('container', 53.35, 8.95, 0, 3.05, 1.22, { c: 0 }),
-  P('forklift', 50.9, 6.4, Math.PI, .75, 1.3),
+  P('forklift', 51.05, 6.3, Math.PI, .75, 1.3),
   // the warehouse, the one block to run round (its doors face the camera)
   P('warehouse', 65.8, -2.0, 0, 3.6, 3.0),
   // the siding: two wagons coupled, up to the east wall
-  P('wagon', 64.1, 8.9, 0, 3.1, 1.3, { kind: 'tank' }), P('wagon', 70.5, 8.9, 0, 3.1, 1.3, { kind: 'flat' }),
+  P('wagon', 64.0, 8.9, 0, 3.1, 1.3, { kind: 'tank' }), P('wagon', 70.4, 8.9, 0, 3.1, 1.3, { kind: 'flat' }),
 ];
 export const ZONE6 = [
   P('gatewall', 74.4, -6.9, 0, .8, 3.3, { gate: 5 }), P('gatewall', 74.4, 6.9, 0, .8, 3.3, { gate: 5 }),
