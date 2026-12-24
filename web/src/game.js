@@ -356,7 +356,7 @@ function handleEvents(f) {
   for (let i = 0; i < n; i++) {
     const o = EB + i * ES, t = f[o], x = f[o + 1], z = f[o + 2], a = f[o + 3], b = f[o + 4], c = f[o + 5];
     lego.event(t, x, z, a, b, c);
-    if (t >= 70 && t < 80 && voice.event(t, x, z, a, b, c)) continue;   // voice events are 70 to 79 (voice.event used to return true for every id from 70 up, which kept events 80 and up from the round 6 modules)
+    if (t >= 70 && voice.event(t, x, z, a, b, c) && t < 80) continue;   // the voice may look at every event from 70 up (E_RTX 100 and E_RTUNE 101 start the radio clips) but only 70 to 79 are its own: the rest go on to the feature modules below
     if ((t >= 24 || t === EV.HIT) && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c) || r6.event(t, x, z, a, b, c))) continue;   // E_HIT too: bossfx.js turns hits on the Warden's helmet into sparks
     if (t === EV.SHOT) {
       const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 || g === 9 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12, .05, .55, .5][g];
@@ -504,7 +504,7 @@ function updatePickups(f, dt) {
   let nc = 0, ns = 0, nk = 0; const t = clockT, M = drops;
   for (let i = 0; i < PN; i++) {
     const o = PB + i * PS; let g = slotP[i];
-    if (f[o] && (f[o + 1] === 8 || f[o + 1] === 10)) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts: basefx.js draws them; the gun that flew out of the trunk (kind 10): arsenalfx.js
+    if (f[o] && (f[o + 1] === 8 || f[o + 1] === 9 || f[o + 1] === 10)) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts: basefx.js draws them; the gun that flew out of the trunk (kind 10): arsenalfx.js
     if (f[o]) {
       const kind = f[o + 1] | 0, x = f[o + 2], z = f[o + 3], ph = f[o + 6], val = f[o + 4], life = f[o + 5], age = (kind === 0 ? 40 : 16) - life;
       const u = Math.min(1, age / .5), b2 = Math.max(0, age - .5) / .22, rise = Math.sin(u * Math.PI) * (1 - u * .35) * 1.5 + (b2 < 1 ? Math.sin(b2 * Math.PI) * .3 : 0), blink = life > 4 || Math.floor(t * 9) % 2 === 0;
@@ -736,7 +736,7 @@ function artefacts() {
 
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); blood.view()[XAR.ARM] = 1; blood.step(1e-4); window.__ms = 0;   // the attract demo behind the title plays with the pistol; a real run starts with fists
-window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
+window.DEADINK = { cfx, bfx, r6, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
 // tools and tests start with the pistol: the round 6 hero starts with fists, so `DEADINK.arm(gun = 0)` puts a gun in slot 1 at once. The rule is Blood's (arsenal.blood reads the request on its next step); this only asks.
