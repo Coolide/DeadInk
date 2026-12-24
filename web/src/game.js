@@ -22,7 +22,7 @@ import { chars } from './chars.js';
 import { heroTick } from './heroes.js';
 import { createCharCard } from './charcard.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
-import { H, HR5, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
+import { H, HR5, XAR, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
 
 const $ = (id) => document.getElementById(id), root = $('root'), hud = $('hud');
 const rr = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
@@ -715,6 +715,8 @@ mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); win
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
+// tools and tests start with the pistol: the round 6 hero starts with fists, so `DEADINK.arm(gun = 0)` puts a gun in slot 1 at once. The rule is Blood's (arsenal.blood reads the request on its next step); this only asks.
+window.DEADINK.arm = (g = 0) => { const f = blood.view(); f[XAR.ARM] = g + 1; blood.step(1e-4); return f[H.GUN]; };
 Object.assign(window.DEADINK, { chars, card, heroes }); Object.defineProperty(window.DEADINK, 'hero', { get: () => hero });   // tools/chars.mjs
 // tools/adaptive.mjs: a stand-in for a machine that is limited by pixels. `fillHog(iterations, layers)` draws full-screen quads with a loop of `iterations` sine evaluations per pixel (0 removes them): the cost grows with the render size, so it is what the stepper exists for.
 { let hog = null; window.DEADINK.fillHog = (n, layers = 6) => {

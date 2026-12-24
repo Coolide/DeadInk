@@ -1,6 +1,6 @@
 namespace deadink
 // Arsenal: the hero starts UNARMED and punches; the first gun is in the police car's trunk (break in); gun slots start at 1 and Mule Kick adds more; the two new perks.
-// Owner: the arsenal work package. Round 6 base: stubs only. Spare block XA 7552 to 7615 is yours. Events 80 to 87 are yours. H_NEAR kinds 40 to 49 are yours.
+// Owner: the arsenal work package. Spare block XA 7552 to 7615 is yours. Events 80 to 87 are yours. H_NEAR kinds 40 to 49 are yours.
 const XA: u64 = 7552
 const E_PUNCH: f32 = 80.0
 const E_TRUNKHIT: f32 = 81.0
@@ -8,7 +8,68 @@ const E_TRUNKOPEN: f32 = 82.0
 const E_SLOTUP: f32 = 83.0
 const E_GUNGET: f32 = 84.0
 const E_SLOTFULL: f32 = 85.0
+// ---------------------------------------------------------------- the state (64 floats from XA, mirrored in layout.js as XAR)
+const AR_UNARMED: u64 = 7552   // 1 while the hero has no gun in hand (fists); written every step so the shell does not have to work it out
+const AR_EVER: u64 = 7553      // 1 once the hero has held a gun (the trunk, a wall gun, arm())
+const AR_TRUNK: u64 = 7554     // 0 shut, 1 the lid is up and the gun is out (it stays open)
+const AR_TRUNKHP: u64 = 7555   // punches left before the lid pops
+const AR_TRUNKMAX: u64 = 7556  // how many it took in all
+const AR_STEP: u64 = 7557      // the next punch of the combo: 0 jab, 1 hook, 2 uppercut
+const AR_STEPT: u64 = 7558     // seconds left to throw the next punch of the combo before it starts again at the jab
+const AR_BAND: u64 = 7559      // Bandolier level 0 to 4 (perk id 4)
+const AR_MULE: u64 = 7560      // Mule Kick level 0 to 2 (perk id 5)
+const AR_TX: u64 = 7561        // the spot of the trunk (x, z): the rear of the police car
+const AR_TZ: u64 = 7562
+const AR_SWT: u64 = 7563       // seconds since the last punch left the hero (the shell animates the arms from it; 9 when none was thrown lately)
+const AR_SWK: u64 = 7564       // which punch it was: 0 jab, 1 hook, 2 uppercut
+const AR_SWH: u64 = 7565       // 0 it hit nothing, 1 a zombie, 2 the trunk
+const AR_ARM: u64 = 7566       // INPUT: the shell writes gun id + 1 here (DEADINK.arm()); the next step puts that gun in slot 1 at once
+const AR_POW6: u64 = 7567      // power progress of station 6 (the Bandolier machine) and 7 (the Mule Kick machine), 0 to 1; stations 0 to 5 are in H_POW0
+const AR_POW7: u64 = 7568
+const AR_GIVE: u64 = 7569      // seconds until the gun that flew out of the trunk can be picked up (the arc takes that long); 0 when none is in the air
+const AR_FULLT: u64 = 7570     // quiet time before the next "no free slot" event
+const AR_PUNCHES: u64 = 7571   // punches thrown this run
+const AR_FISTKILLS: u64 = 7572 // the dead killed with fists this run
+// ---------------------------------------------------------------- guns in hand and slots
+/// 1 while the hero's hands are empty: no gun in the current slot and no timed gun.
+fn ar_unarmed(s: [f32]) -> bool {
+    s[H_TLEFT] <= 0.0 && s[H_SLOTG + s[H_SLOT].to_u64()] < 0.0
+}
+/// Gun slots you can use: 1, 2 with Mule Kick level 1, 3 with level 2.
+fn ar_slots(s: [f32]) -> u64 { 1 + s[AR_MULE].to_u64() }
+/// Puts gun `g` in slot 1 with a full magazine and its reserve, in hand, at once. The trunk gives it, so does DEADINK.arm() for the tools.
+fn ar_arm(mut s: [f32], g: u64) {
+    slot_save(mut s)
+    s[H_SLOTG] = g.to_f32()
+    s[H_SLOTP] = 0.0
+    s[H_SLOTA] = mag_s(s, g, 0.0)
+    s[H_SLOTR] = if g_cap(g) > 9000.0 { 9999.0 } else { cap_s(s, g, 0.0) }
+    slot_load(mut s, 0)
+    s[H_CD] = 0.0
+    s[AR_EVER] = 1.0
+    s[AR_UNARMED] = 0.0
+    // a gun in hand means the trunk is no longer the way in: it stays shut and nothing is offered
+    if s[AR_TRUNK] < 0.5 { s[AR_TRUNK] = 2.0 }
+}
 fn arsenal_init(mut s: [f32]) { }
-fn arsenal_step(mut s: [f32], dt: f32) { }
+fn arsenal_step(mut s: [f32], dt: f32) {
+    let want: f32 = s[AR_ARM]
+    if want > 0.5 {
+        s[AR_ARM] = 0.0
+        ar_arm(mut s, (want - 1.0).to_u64())
+    }
+    s[AR_UNARMED] = if ar_unarmed(s) { 1.0 } else { 0.0 }
+}
 /// Called from shop() before the interactable table. Return true when you set H_NEAR (kind 40 to 49) and handled `press` (nothing else is offered then).
 fn arsenal_near(mut s: [f32], press: bool, best: f32) -> bool { false }
+// ---------------------------------------------------------------- the bandolier: more ammo in every gun
+/// Magazine of gun g at Pack-a-Punch level p, with the Bandolier: +15 percent a level on top of `mag_of` (the guns with endless ammo stay as they are).
+fn mag_s(s: [f32], g: u64, p: f32) -> f32 {
+    let m: f32 = mag_of(g, p)
+    if g_mag(g) > 900.0 { m } else { (m * (1.0 + 0.15 * s[AR_BAND]) + 0.001).floor() }
+}
+/// Reserve of gun g with the Bandolier: +25 percent a level on top of `cap_of`.
+fn cap_s(s: [f32], g: u64, p: f32) -> f32 {
+    let c: f32 = cap_of(g, p)
+    if g_cap(g) > 9000.0 { c } else { (c * (1.0 + 0.25 * s[AR_BAND]) + 0.001).floor() }
+}

@@ -24,6 +24,9 @@ export const EV_V = { QUIP: 70 };   // voice events, ids 70 to 79 (x, z, categor
 // Round 6. Spare block XB ranges: radio 7296..7423, barricades 7424..7551, arsenal 7552..7615, zombies2 7616..7679, bosses2 7680..7743, guns2 7744..7807, free 7808..7935.
 export const XR6 = { RADIO: 7296, BAR: 7424, ARSENAL: 7552, Z2: 7616, B2: 7680, GUNS2: 7744, FREE: 7808 };
 export const EV_A = { PUNCH: 80, TRUNKHIT: 81, TRUNKOPEN: 82, SLOTUP: 83, GUNGET: 84, SLOTFULL: 85 };            // arsenal events 80 to 87
+// arsenal state (blood/arsenal.blood, 64 floats from XR6.ARSENAL): UNARMED 1 with fists, EVER 1 once a gun was held, TRUNK 0 shut 1 open 2 not needed, TRUNKHP punches left, TRUNKMAX, STEP next punch (0 jab 1 hook 2 uppercut), STEPT combo timer,
+// BAND Bandolier level, MULE Mule Kick level, TX TZ the trunk spot, SWT seconds since the last punch, SWK its kind, SWH what it hit (0 nothing 1 a zombie 2 the trunk), ARM input (gun id + 1), POW6 POW7 power progress of stations 6 and 7, GIVE seconds until the gun out of the trunk can be taken
+export const XAR = { UNARMED: 7552, EVER: 7553, TRUNK: 7554, TRUNKHP: 7555, TRUNKMAX: 7556, STEP: 7557, STEPT: 7558, BAND: 7559, MULE: 7560, TX: 7561, TZ: 7562, SWT: 7563, SWK: 7564, SWH: 7565, ARM: 7566, POW6: 7567, POW7: 7568, GIVE: 7569, FULLT: 7570, PUNCHES: 7571, FISTKILLS: 7572 };
 export const EV_BAR = { BOARDHIT: 88, BOARDBREAK: 89, BOARDUP: 90, CRAFT: 91, BOARDFULL: 92 };                // barricade events 88 to 95
 export const EV_R = { RPART: 96, RBUILT: 97, TOWER: 98, RELAY: 99, RTX: 100, RTUNE: 101 };                     // radio events 96 to 103
 export const EV_Z = { ZSPECIAL: 104, DOGROUND: 105 };                                                          // zombies events 104 to 107
