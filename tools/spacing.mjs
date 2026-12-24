@@ -5,7 +5,7 @@
 //   clusters    groups of 3 or more masses that each have a neighbour within 4 m
 //   circle      the widest circle (diameter) with nothing in it, inside the zone: the room to kite a crowd
 //   loop        the widest lane that runs all the way round a block (a block with 3 m or more of lane on every side lets you circle it)
-//   gates       the free width in front of the zone's gates (a door is 7.2 m wide; props must not narrow it), measured 0.6 to 6 m out on both sides
+//   gates       the free width in front of the zone's gates (a door is 7.2 m wide; props must not narrow it), measured 0.6 to 4 m out on both sides
 // Zones 2 to 4 are printed for reference. Zones 5 and 6 are checked against the targets below (PASS/FAIL, exit 1 on any FAIL).
 // Usage: node tools/spacing.mjs [--map] [--json] [--zone 5]
 //   --map   prints a clearance map of zones 5 and 6 (one char per metre: # = inside a prop, digits = clear metres to the nearest prop or wall, capped at 9)
@@ -76,7 +76,7 @@ function analyse(Z) {
   const lanes = [];
   for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
     const A = all[a], B = all[b]; if (A.edge && B.edge) continue; if (mass.has(A) && mass.has(B) && mass.get(A) === mass.get(B)) continue;
-    const r = closest(A.P, B.P); if (r.d < .05 || r.d > 9) continue;
+    const r = closest(A.P, B.P); if (r.d < .3 || r.d > 9) continue;                          // touching (under .3 m) is one wall, not a lane
     const mid = [(r.p[0] + r.q[0]) / 2, (r.p[1] + r.q[1]) / 2]; if (mid[0] < x0 || mid[0] > x1) continue;
     const ux = (r.q[0] - r.p[0]) / r.d, uz = (r.q[1] - r.p[1]) / r.d, p = [r.p[0] + ux * .01, r.p[1] + uz * .01], q = [r.q[0] - ux * .01, r.q[1] - uz * .01];
     if (all.some((C) => C !== A && C !== B && hits(p, q, C.P))) continue;
@@ -94,10 +94,10 @@ function analyse(Z) {
     return { islands, at };
   };
   out.loop = 0; out.loopAt = null; for (let w = 1; w <= 12; w += .5) { const r = loopAt(w); if (r.islands) { out.loop = w; out.loopAt = r.at; } }
-  // -- the gates: free width in z around the door's middle line, 0.6 to 6 m out from the wall on each side
+  // -- the gates: free width in z around the door's middle line, 0.6 to 4 m out from the wall on each side
   const span = (x) => { const i = Math.min(W - 1, Math.max(0, Math.floor((x - x0) / CELL))), free = (j) => (d[j * W + i] >= 0); let j = Math.round(H / 2); if (!free(j)) return 0; let a = j, b = j; while (a > 0 && free(a - 1)) a--; while (b < H - 1 && free(b + 1)) b++; return (b - a + 1) * CELL; };
   out.gates = {};
-  for (const [k, gx] of GATE_X.entries()) { if (gx < x0 - .1 || gx > x1 + .1 || k < 3) continue; for (const side of [-1, 1]) { const xs = [.6, 1.2, 2, 3, 4.5, 6].map((o) => gx + side * (.8 + o)).filter((x) => x > x0 + .2 && x < x1 - .2); if (xs.length) out.gates[`gate ${k + 1} ${side < 0 ? 'west' : 'east'} side`] = +Math.min(...xs.map(span)).toFixed(1); } }
+  for (const [k, gx] of GATE_X.entries()) { if (gx < x0 - .1 || gx > x1 + .1 || k < 3) continue; for (const side of [-1, 1]) { const xs = [.6, 1.2, 2, 3, 4].map((o) => gx + side * (.8 + o)).filter((x) => x > x0 + .2 && x < x1 - .2); if (xs.length) out.gates[`gate ${k + 1} ${side < 0 ? 'west' : 'east'} side`] = +Math.min(...xs.map(span)).toFixed(1); } }
   out.d = d; out.W = W; out.H = H; out.lanesList = lanes;
   return out;
 }

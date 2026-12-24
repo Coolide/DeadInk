@@ -20,22 +20,29 @@ export const HOLE_X6 = [78.5, 88.0, 96.0];
 const P = (type, x, z, rot, hx, hz, o = {}) => ({ type, x, z, rot, hx, hz, solid: true, ...o });
 const D = (type, x, z, rot = 0, o = {}) => ({ type, x, z, rot, hx: 0, hz: 0, solid: false, ...o });   // decoration only: nothing to bump into
 
+// SPACING PASS (round 5): the first layout had 8 big masses in 23 m (a container in the middle of the plaza, a warehouse 8.8 m wide, the wagons end to end, two furnaces 11.8 m long).
+// Now the masses stand against the walls and corners and the middle stays free: a 12 m circle to kite a crowd in each zone, 3.5 m lanes, 4 m of open floor in front of each gate door,
+// and one block to run round (the warehouse; in the foundry the ladle and the furnaces). Pieces that touch each other or a wall are one deliberate mass. `node tools/spacing.mjs` measures it.
 export const ZONE5 = [
   // gate 4: two walls with a 7.2 m door between them
   P('gatewall', 49.3, -6.9, 0, .8, 3.3, { gate: 4 }), P('gatewall', 49.3, 6.9, 0, .8, 3.3, { gate: 4 }),
+  // the north-west corner: the crane's base and the gatehouse beside it (one mass against the gate wall)
   P('cranebase', 51.4, -9.0, 0, 1.3, 1.2),
-  P('booth', 51.4, 5.2, 0, .95, .95),
-  P('fence', 53.8, -8.9, Math.PI / 2, 1.3, .12),                                                      // a chain-link panel closing the crane's corner
-  P('container', 56.0, -1.0, Math.PI / 2, 3.05, 1.22, { c: 0 }),
-  P('forklift', 53.8, 8.6, Math.PI / 2, .75, 1.3), P('pallets', 56.4, 8.8, .15, .65, .65),
-  P('warehouse', 64.0, -1.6, 0, 4.4, 3.4),
-  P('wagon', 62.3, 8.9, 0, 3.1, 1.3, { kind: 'tank' }), P('wagon', 68.7, 8.9, 0, 3.1, 1.3, { kind: 'flat' }),
+  P('booth', 51.1, -6.6, 0, .95, .95),
+  // the south-west corner: a container along the south wall and the forklift against the gate wall (one L-shaped mass; the forks point north)
+  P('container', 53.35, 8.95, 0, 3.05, 1.22, { c: 0 }),
+  P('forklift', 50.9, 6.4, Math.PI, .75, 1.3),
+  // the warehouse, the one block to run round (its doors face the camera)
+  P('warehouse', 65.8, -2.0, 0, 3.6, 3.0),
+  // the siding: two wagons coupled, up to the east wall
+  P('wagon', 64.1, 8.9, 0, 3.1, 1.3, { kind: 'tank' }), P('wagon', 70.5, 8.9, 0, 3.1, 1.3, { kind: 'flat' }),
 ];
 export const ZONE6 = [
   P('gatewall', 74.4, -6.9, 0, .8, 3.3, { gate: 5 }), P('gatewall', 74.4, 6.9, 0, .8, 3.3, { gate: 5 }),
-  P('furnace', 85.5, -4.25, 0, 5.9, 1.75, { n: 0 }), P('furnace', 85.5, 4.25, 0, 5.9, 1.75, { n: 1 }),
-  P('ladle', 96.5, 0, 0, 1.4, -1),                                    // the casting pit: a ladle on its stand, a pillar to run round in the last-stand arena
-  P('slagpot', 98.2, -5.8, 0, .9, -1), P('slagpot', 98.2, 5.8, 0, .9, -1),
+  // the long furnace on the north side (the mouths face the channel) and a short holding furnace on the south side; between them the channel lane
+  P('furnace', 85.5, -4.25, 0, 5.9, 1.75, { n: 0 }), P('furnace', 90.0, 4.25, 0, 2.0, 1.75, { n: 1 }),
+  P('ladle', 96.5, 0, 0, 1.4, -1),                                    // the casting pit: a ladle on its stand, a pillar to run round in the last-stand arena; the slag pots wait against the end wall, in front of the great doors
+  P('slagpot', 100.95, -5.3, 0, .9, -1), P('slagpot', 100.95, 5.3, 0, .9, -1),
 ];
 export const ZONE_PROPS = [...ZONE5, ...ZONE6];
 
