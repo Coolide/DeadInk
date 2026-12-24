@@ -603,9 +603,9 @@ test "the workbench builds the generator only after it is powered" {
     t[H_PARTS] = 7.0
     base_press_e(mut t)
     assert t[H_GEN] == 0.0
-    assert t[H_NEAR] == 8.0
-    assert t[H_NEARID] == 3.0
-    assert stn_events(t, E_NEED) == 1
+    // round 6: with fewer than four parts the bench offers a barricade kit (H_NEAR 50, barricade.blood) instead of the parts count
+    assert t[H_NEAR] == 50.0
+    assert stn_events(t, E_NEED) == 0
 }
 test "the dispenser and the ammo crate need no power" {
     let s = new_state()

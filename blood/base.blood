@@ -857,18 +857,18 @@ test "the workbench builds the generator only with all four parts" {
     s[H_PARTS] = 7.0
     base_press_e(mut s)
     assert s[H_GEN] == 0.0
-    assert s[H_NEAR] == 8.0
-    assert s[H_NEARID] == 3.0
-    assert base_evn(s, E_NEED) == 1
+    // round 6: with fewer than four parts the bench offers a barricade kit (H_NEAR 50, barricade.blood) instead of the parts count; the press crafts nothing without scrap
+    assert s[H_NEAR] == 50.0
+    assert base_evn(s, E_NEED) == 0
     s[H_PARTS] = 15.0
     base_press_e(mut s)
     assert s[H_GEN] == 1.0
     assert s[H_PARTS] == 0.0
     assert base_evn(s, E_GBUILD) == 1
-    // built once: the bench no longer offers anything
+    // built once: the bench no longer builds anything (round 6: it offers a barricade kit, H_NEAR 50)
     base_press_e(mut s)
     assert s[H_GEN] == 1.0
-    assert s[H_NEAR] == 0.0
+    assert s[H_NEAR] == 50.0
 }
 test "the generator installs once, on the pad, and puts a collider and a distance map in the world" {
     let s = new_state()
