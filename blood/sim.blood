@@ -1518,14 +1518,14 @@ fn load_props(mut s: [f32]) {
     }
 }
 // zonemap:begin (generated from web/src/zonemap.js by `node tools/zonecheck.mjs --write`: do not edit by hand)
-const ZPN: u64 = 18
+const ZPN: u64 = 16
 /// The props of zones 5 and 6 as the sim keeps them, written into colliders first..first + ZPN.
 fn load_zone_props(mut s: [f32], first: u64) {
-    let px: [f32; 18] = [49.3, 49.3, 51.4, 51.4, 53.8, 56.0, 53.8, 56.4, 64.0, 62.3, 68.7, 74.4, 74.4, 85.5, 85.5, 96.5, 98.2, 98.2]
-    let pz: [f32; 18] = [-6.9, 6.9, -9.0, 5.2, -8.9, -1.0, 8.6, 8.8, -1.6, 8.9, 8.9, -6.9, 6.9, -4.25, 4.25, 0.0, -5.8, 5.8]
-    let hx: [f32; 18] = [0.8, 0.8, 1.3, 0.95, 1.3, 3.05, 0.75, 0.65, 4.4, 3.1, 3.1, 0.8, 0.8, 5.9, 5.9, 1.4, 0.9, 0.9]
-    let hz: [f32; 18] = [3.3, 3.3, 1.2, 0.95, 0.12, 1.22, 1.3, 0.65, 3.4, 1.3, 1.3, 3.3, 3.3, 1.75, 1.75, -1.0, -1.0, -1.0]
-    let rt: [f32; 18] = [0.0, 0.0, 0.0, 0.0, 1.5708, 1.5708, 1.5708, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let px: [f32; 16] = [49.3, 49.3, 51.4, 51.1, 53.35, 51.05, 65.8, 64.0, 70.4, 74.4, 74.4, 85.5, 90.0, 96.5, 100.95, 100.95]
+    let pz: [f32; 16] = [-6.9, 6.9, -9.0, -6.6, 8.95, 6.3, -2.0, 8.9, 8.9, -6.9, 6.9, -4.25, 4.25, 0.0, -5.3, 5.3]
+    let hx: [f32; 16] = [0.8, 0.8, 1.3, 0.95, 3.05, 0.75, 3.6, 3.1, 3.1, 0.8, 0.8, 5.9, 2.0, 1.4, 0.9, 0.9]
+    let hz: [f32; 16] = [3.3, 3.3, 1.2, 0.95, 1.22, 1.3, 3.0, 1.3, 1.3, 3.3, 3.3, 1.75, 1.75, -1.0, -1.0, -1.0]
+    let rt: [f32; 16] = [0.0, 0.0, 0.0, 0.0, 0.0, 3.1416, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     for i in 0..ZPN {
         let o: u64 = CB + (first + i) * CS
         s[o] = px[i]
@@ -1862,6 +1862,26 @@ fn free_cells(s: [f32], x0: f32, x1: f32) -> u64 {
     }
     n
 }
+/// Blocked small-walker cells whose centre lies within r of (x, z).
+fn blocked_near(s: [f32], x: f32, z: f32, r: f32) -> u64 {
+    let n: u64 = 0
+    for c in 0..NC {
+        let dx: f32 = cell_cx(c) - x
+        let dz: f32 = cell_cz(c) - z
+        if dx * dx + dz * dz <= r * r && s[FB0 + c] > 0.5 { n += 1 }
+    }
+    n
+}
+/// Blocked small-walker cells inside the box x0..x1, z0..z1.
+fn blocked_box(s: [f32], x0: f32, x1: f32, z0: f32, z1: f32) -> u64 {
+    let n: u64 = 0
+    for c in 0..NC {
+        let cx: f32 = cell_cx(c)
+        let cz: f32 = cell_cz(c)
+        if cx > x0 && cx < x1 && cz > z0 && cz < z1 && s[FB0 + c] > 0.5 { n += 1 }
+    }
+    n
+}
 /// How far the zombie in slot i is from the hero.
 fn zdist(s: [f32], i: u64) -> f32 {
     let o: u64 = ZB + i * ZS
@@ -1991,6 +2011,27 @@ test "the map closes and opens with the gates: zone 5 and 6 cells are shut until
     assert s[FB0 + cell_of(85.5, -4.5)] > 0.5
     assert s[FB0 + cell_of(64.5, -1.5)] > 0.5
 }
+test "spacing pass: zones 5 and 6 keep a clear circle to kite a crowd in and open floor in front of the gate doors" {
+    let s = new_state()
+    init(mut s, 44)
+    east_arena(mut s)
+    s[H_PX] = 47.5
+    s[H_PZ] = 0.0
+    step(mut s, 0.016)
+    // the plaza of the freight yard and the open floor of the foundry: a circle of 11 m across with nothing in it for the walkers' field
+    assert blocked_near(s, 55.7, -0.3, 5.6) == 0
+    assert blocked_near(s, 81.5, 3.9, 5.6) == 0
+    // 3.8 m of floor, the width of the door, in front of gate 4 (east side), gate 5 (both sides)
+    assert blocked_box(s, 50.2, 54.0, -3.4, 3.4) == 0
+    assert blocked_box(s, 69.8, 73.5, -3.4, 3.4) == 0
+    assert blocked_box(s, 75.3, 79.0, -3.4, 3.4) == 0
+    // the masses are still solid: the warehouse, the container, the long furnace, the small furnace and the ladle
+    assert s[FB0 + cell_of(65.5, -2.0)] > 0.5
+    assert s[FB0 + cell_of(53.5, 9.0)] > 0.5
+    assert s[FB0 + cell_of(85.5, -4.5)] > 0.5
+    assert s[FB0 + cell_of(90.0, 4.5)] > 0.5
+    assert s[FB0 + cell_of(96.5, 0.0)] > 0.5
+}
 test "every walkable cell of zones 5 and 6 reaches the hero: from the gate, from the middle and from the east end" {
     let s = new_state()
     init(mut s, 4)
@@ -2028,7 +2069,7 @@ test "the dead placed in every lane of zones 5 and 6 walk to a hero at the gate 
     east_arena(mut s)
     s[H_PX] = 47.5
     s[H_PZ] = 0.0
-    // zone 5: the plaza, both lanes round the warehouse, the east lane, the nook by the manhole, between the container and the warehouse
+    // zone 5: the plaza, both lanes round the warehouse, the east lane, the nook by the manhole, the open floor of the kiting circle (the container that stood there moved to the south-west corner in the spacing pass)
     spawn_at(mut s, 0, 54.5, -8.0)
     spawn_at(mut s, 0, 58.2, -7.0)
     spawn_at(mut s, 0, 68.0, -8.0)
@@ -2061,9 +2102,9 @@ test "the dead placed in every lane walk to a hero in the last-stand arena at th
     east_arena(mut s)
     s[H_PX] = 99.0
     s[H_PZ] = 0.0
-    spawn_at(mut s, 0, 52.2, -6.0)
+    spawn_at(mut s, 0, 53.8, -5.8)
     spawn_at(mut s, 0, 51.0, 0.0)
-    spawn_at(mut s, 0, 52.0, 8.0)
+    spawn_at(mut s, 0, 53.4, 6.4)
     spawn_at(mut s, 0, 66.0, -8.5)
     spawn_at(mut s, 0, 72.5, 0.0)
     spawn_at(mut s, 0, 62.0, 4.5)

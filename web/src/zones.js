@@ -1,44 +1,24 @@
 // Zone 5 (the freight yard) and zone 6 (the foundry): ground, walls, gates, lights, props and effects.
 // The numbers (where the props stand, how big their colliders are) come from zonemap.js; the sim reads the same list. The art builders are in zoneart.js.
 import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, group, wetMat, building, wallTex, shopTex, neon, BAKED_PLAIN } from '../kit/ps2.js';
-import { ZONE5, ZONE6, GATE_X, WIN_X5, WIN_X6 } from './zonemap.js';
+import { ZONE5, ZONE6, GATE_X, WIN_X5, WIN_X6, DRESS5, DRESS6 } from './zonemap.js';
+const WH = ZONE5.find((p) => p.type === 'warehouse'), BOOTH = ZONE5.find((p) => p.type === 'booth');   // lamps and glows follow these two
+import { dress, prism } from './dress5.js';
+import * as X from './yardextras.js';
 import { H } from './layout.js';
 import * as A from './zoneart.js';
 import * as F from './foundry.js';
+import { paintYard } from './yardfloor.js';
 
 const { Stat, bmat, cbox, panel, pipe, worldTex, poly, hazardRect, signPanel, signMat } = A;
 
 // ---------------------------------------------------------------- ground of zone 5: asphalt ring road round the warehouse, a concrete plaza, a ballast bed with the siding
 function yardGround(stage, LAMPS, scene) {
-  const map = worldTex(512, 512, 25, 50, 0, {
-    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#4e4c5c'); speckle(g, 0, 0, W, Hh, 12000, .3, .18, 2); },
-    world: (g) => {
-      // the concrete plaza west of the warehouse, with expansion joints every four metres
-      rect(g, 50, -10.4, 9.6, 20.8, '#7e7c8e'); g.strokeStyle = 'rgba(18,14,30,.55)'; g.lineWidth = .06;
-      for (let x = 50; x <= 60; x += 4) { g.beginPath(); g.moveTo(x, -10.4); g.lineTo(x, 10.4); g.stroke(); } for (let z = -10; z <= 10; z += 4) { g.beginPath(); g.moveTo(50, z); g.lineTo(59.6, z); g.stroke(); }
-      // the apron round the warehouse
-      rect(g, 58.3, -6.2, 11.4, 9.0, '#7a7889'); g.strokeStyle = 'rgba(18,14,30,.5)'; for (let x = 58.3; x < 69.7; x += 3.8) { g.beginPath(); g.moveTo(x, -6.2); g.lineTo(x, 2.8); g.stroke(); }
-      // the ballast bed of the siding along the south wall, and the end of the line
-      rect(g, 50, 7.2, 24.2, 3.4, '#6e6860'); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '40,36,34' : '170,160,150'},${.2 + rnd() * .4})`; g.fillRect(50 + rnd() * 24, 7.2 + rnd() * 3.2, .07 + rnd() * .1, .06 + rnd() * .08); }
-      // the ring road: a dashed yellow centre line round the warehouse, white edge lines, arrows that show the way round
-      g.setLineDash([.7, .55]); g.strokeStyle = 'rgba(232,184,46,.82)'; g.lineWidth = .16; g.beginPath(); g.moveTo(57.0, -7.7); g.lineTo(71.0, -7.7); g.lineTo(71.0, 5.0); g.lineTo(57.0, 5.0); g.stroke(); g.setLineDash([]);
-      g.strokeStyle = 'rgba(224,220,232,.7)'; g.lineWidth = .14; g.beginPath(); g.moveTo(58.0, -5.6); g.lineTo(70.2, -5.6); g.lineTo(70.2, 3.4); g.lineTo(58.0, 3.4); g.stroke();
-      const arrow = (x, z, a, c = 'rgba(232,228,238,.8)') => { g.save(); g.translate(x, z); g.rotate(a); poly(g, [[-.9, -.22], [.3, -.22], [.3, -.55], [1.1, 0], [.3, .55], [.3, .22], [-.9, .22]], c); g.restore(); };
-      arrow(62, -8.6, 0); arrow(66, -8.6, 0); arrow(72.2, -2.0, Math.PI / 2); arrow(72.2, 2.0, Math.PI / 2); arrow(64, 5.9, Math.PI); arrow(60.5, 5.9, Math.PI); arrow(54.6, -7.4, 0);
-      // loading bays in front of the warehouse doors, the forklift lane, hazard blocks at the doorways, STOP lines
-      g.strokeStyle = 'rgba(226,222,234,.75)'; g.lineWidth = .12; for (const x of [-2.8, 0, 2.8]) { g.strokeRect(64 + x - 1.5, 2.9, 3.0, 2.2); } A.ground(g, 'BAY 1', 64 - 2.8, 4.0, .7, 'rgba(226,222,234,.7)'); A.ground(g, 'BAY 2', 64, 4.0, .7, 'rgba(226,222,234,.7)'); A.ground(g, 'BAY 3', 64 + 2.8, 4.0, .7, 'rgba(226,222,234,.7)');
-      hazardRect(g, 50.4, -3.6, 51.2, 3.6, .3, .85); rect(g, 52.3, -3.6, .45, 7.2, 'rgba(232,228,238,.8)'); A.ground(g, 'STOP', 53.3, 0, .8, 'rgba(232,228,238,.75)', -Math.PI / 2);
-      hazardRect(g, 71.8, -3.6, 72.8, 3.6, .3, .85); rect(g, 70.3, -3.6, .45, 7.2, 'rgba(232,228,238,.8)'); A.ground(g, 'STOP', 69.5, 0, .8, 'rgba(232,228,238,.75)', Math.PI / 2);
-      A.ground(g, 'YARD 5', 54.0, -4.4, 1.5, 'rgba(232,184,46,.5)', 0); hazardRect(g, 59.8, -5.55, 68.2, -5.2, .3, .8);
-      // wear: oil, tyre marks, patches, cracks, drains
-      for (let i = 0; i < 26; i++) blot(g, 50 + rnd() * 24, -10 + rnd() * 20, .5 + rnd() * 1.4, 0x0a0812, .3 + rnd() * .3);
-      g.strokeStyle = 'rgba(8,6,16,.4)'; g.lineWidth = .2; for (let i = 0; i < 9; i++) { let x = 51 + rnd() * 22, z = -9 + rnd() * 14; g.beginPath(); g.moveTo(x, z); g.quadraticCurveTo(x + 4 + rnd() * 3, z + rr(-1, 1), x + 8 + rnd() * 4, z + rr(-1.5, 1.5)); g.stroke(); }
-      for (let i = 0; i < 6; i++) rect(g, 51 + rnd() * 21, -9 + rnd() * 16, 1.2 + rnd() * 2.4, .9 + rnd() * 1.6, `rgba(20,18,30,${.12 + rnd() * .12})`);
-      g.strokeStyle = 'rgba(8,6,16,.55)'; g.lineWidth = .05; for (let i = 0; i < 16; i++) { let x = 50 + rnd() * 24, z = -10 + rnd() * 20; g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 6; k++) g.lineTo(x += rr(-.7, .7), z += rr(-.7, .7)); g.stroke(); }
-      for (const [x, z] of [[60.5, -8.8], [67.0, 6.3], [53.2, 1.5], [72.4, 0.4]]) { rect(g, x - .45, z - .3, .9, .6, '#2a2832'); g.strokeStyle = '#6a6876'; g.lineWidth = .04; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(x - .4 + k * .2, z - .26); g.lineTo(x - .4 + k * .2, z + .26); g.stroke(); } }
-    },
-    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 130, .16); speckle(g, 0, 0, W, Hh, 3000, .25, .1, 1); },
-  });
+  const map = worldTex(1024, 1024, 25, 50, 0, {
+    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#4e4c5c'); speckle(g, 0, 0, W, Hh, 24000, .3, .18, 2); },
+    world: (g) => paintYard(g),
+    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 260, .16); speckle(g, 0, 0, W, Hh, 9000, .25, .1, 1); },
+  }, { dxs: [0], dzs: [0, 25] });   // the yard lies inside x 50..75, and only crosses the seam at z = 0
   const g = new Build(); const x0 = 50, x1 = 75, z0 = -12, z1 = 12.4;
   g.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], Math.ceil((x1 - x0) / 1.4), Math.ceil((z1 - z0) / 1.4));
   const m = g.mesh(wetMat(stage, map, { metres: 25, wet: .78 }), scene, { lamps: LAMPS, amb: .95 }); stage.dry.push(m); return m;
@@ -72,12 +52,34 @@ function fence(S, x0, x1, z, h = 2.4, at = null) {
 }
 /** a lamp on a wall: an arm, a hood and the lamp itself. dir: 1 = reaches toward +z */
 /** a siding: ballast, sleepers, two rails, a buffer stop at the end. x0 to x1 along z. */
-function siding(S, x0, x1, z) {
-  S.at(0, 0, z, 0); const pl = S.b(bmat(null)), rl = S.b(bmat(null, { env: .35 })); pl.ink('#4a4038');
-  for (let x = x0; x <= x1; x += .62) cbox(pl, .26, .14, 2.3, x, .09, 0, { c: .03 });
-  rl.ink('#9a98a8'); for (const dz of [-.72, .72]) { rl.box(x1 - x0, .16, .09, (x0 + x1) / 2, .22, dz); rl.box(x1 - x0, .06, .2, (x0 + x1) / 2, .14, dz); }
-  cbox(pl.ink('#c8302a'), .3, .6, 2.0, x1 + .3, .5, 0, { c: .04 }); cbox(pl.ink('#d8d2c0'), .32, .14, 2.0, x1 + .3, .85, 0, { c: .03 }); for (const dz of [-.9, .9]) pl.ink('#2a2830').box(.5, .5, .12, x1 + .05, .3, dz);
-  S.at();
+function siding(S, x0, x1, z, stop = 'e') {   // stop: which end has the buffer stop ('e' or 'w'); the other end runs up to a wall or a wagon
+  const R = A.rng(909), L = x1 - x0;
+  // the ballast bed: a trapezoid with a shoulder either side, cut into lengths so every length is a slightly different grey
+  for (let x = x0 - .4, k = 0; x < x1 + .4; x += 1.3, k++) { S.at(x + .65, 0, z, Math.PI / 2); prism(S.b(bmat(null)).ink(['#6e6860', '#625c54', '#7a746a', '#58524c'][k % 4]), [[-1.6, 0], [1.6, 0], [1.2, .09], [.95, .125], [-.95, .125], [-1.2, .09]], 1.3); }
+  S.at(0, 0, z, 0);
+  // sleepers: wood in four tones, a few askew, a few cracked, one or two missing; tie plates and spikes under the rails
+  let n = 0; for (let x = x0; x <= x1; x += .62, n++) {
+    if (n % 11 === 7) continue;
+    const dx = (R() - .5) * .06, tilt = n % 13 === 4 ? .08 : 0, ink = ['#4a4038', '#3e362e', '#54483c', '#463c32'][(R() * 4) | 0];
+    S.at(x + dx, 0, z + (R() - .5) * .08, (R() - .5) * .04, 0, tilt); const s = S.b(bmat(null)); cbox(s.ink(ink), .26, .14, 2.3, 0, .09, 0, { c: .03 });
+    s.ink('#2a2830'); for (const dz of [-.72, .72]) { s.box(.22, .02, .22, 0, .165, dz); s.ink('#6a4a30'); s.box(.03, .05, .03, -.07, .19, dz - .07); s.box(.03, .05, .03, .07, .19, dz + .07); s.ink('#2a2830'); }
+    if (n % 13 === 9) { s.ink('#1a1612'); s.box(.02, .02, 1.0, .02, .165, .4); }
+  }
+  S.at(0, 0, z, 0); const rl = S.b(bmat(null, { env: .35 })), pl = S.b(bmat(null));      // fetched after the last S.at: a Build keeps the turn it was given when it was fetched
+  // rails in lengths of 6 m: bright, rusty, dark; a fishplate with four bolts at every joint; the foot and the head are separate bars so the profile shows
+  const inks = ['#9a98a8', '#8a7868', '#7a7886', '#a8a4b0'];
+  for (const dz of [-.72, .72]) for (let x = x0, k = 0; x < x1; x += 6, k++) {
+    const e = Math.min(x1, x + 6), mid = (x + e) / 2, len = e - x - .04; rl.ink(inks[(k + (dz > 0 ? 1 : 0)) % 4]);
+    rl.box(len, .12, .08, mid, .24, dz); rl.box(len, .04, .08, mid, .31, dz); rl.box(len, .03, .2, mid, .165, dz);
+    if (e < x1) { pl.ink('#b8b6c4'); pl.box(.6, .1, .03, e, .24, dz - .055); pl.box(.6, .1, .03, e, .24, dz + .055); pl.ink('#4a4854'); for (const bx of [-.2, -.07, .07, .2]) pl.box(.04, .04, .04, e + bx, .25, dz + .08); }
+  }
+  // point rods and a signal wire lying along the north rail, a rodding crank, and a derail marker
+  pl.ink('#5a5864'); pl.box(L * .6, .03, .03, x0 + L * .3, .12, z - 1.05); pl.ink('#c8302a'); cbox(pl, .26, .05, .26, x0 + 4.0, .11, z - 1.05, { c: .01 });
+  // the buffer stop at the end of the line: a heavy red beam on two stout posts, hazard bands, a lamp, sleepers stacked behind
+  const sg = stop === 'e' ? 1 : -1, xe = stop === 'e' ? x1 : x0, bx = xe + sg * .32; cbox(pl.ink('#c8302a'), .3, .5, 2.0, bx, .52, 0, { c: .04 }); cbox(pl.ink('#d8d2c0'), .32, .14, 2.0, bx, .86, 0, { c: .03 });
+  [-.8, -.4, 0, .4, .8].forEach((dz, i) => pl.ink(i % 2 ? '#1c1a24' : '#e0a41e').box(.02, .12, .2, bx - sg * .16, .62, dz));
+  for (const dz of [-.9, .9]) { pl.ink('#2a2830'); pl.box(.5, .5, .12, xe + sg * .05, .3, dz); pl.ink('#4a4854'); pl.box(.14, .5, .14, bx + sg * .08, .25, dz); }
+  const lg = S.b(bmat(null, { glow: 1.8 })); lg.ink('#ff3a28'); cbox(lg, .14, .12, .14, bx - sg * .05, .96, -.8, { c: .02 }); S.at();
 }
 function wallLamp(S, x, y, z, dir, hot = '#ffe0a0') {
   S.at(x, y, z, 0); const pl = S.b(bmat(null)); pl.ink('#2e2a34'); pl.box(.08, .08, .5, 0, 0, dir * .25); cbox(pl, .5, .12, .34, 0, -.04, dir * .55, { c: .03 }); const g = S.b(bmat(null, { glow: 1.8 })); g.ink(hot); g.box(.38, .04, .24, 0, -.12, dir * .55); S.at();
@@ -125,11 +127,11 @@ export function buildZones(stage, o) {
 
   // ---- lights first: everything static bakes them in
   const SOD = [2.1, 1.22, .48], COOL = [1.55, 1.7, 2.2], RED = [2.4, .72, .3];
-  const NORTH_LAMPS = [[53.5, SOD], [60.5, SOD], [67.5, COOL], [72.0, COOL]], FLOODS = [52, 60, 68], DOORS = [-2.8, 0, 2.8];
+  const NORTH_LAMPS = [[53.5, SOD], [60.5, SOD], [67.5, COOL], [72.0, COOL]], FLOODS = [52, 60, 68];
   for (const [x, c] of NORTH_LAMPS) { lamp(x, 5.6, -10.4, c, 12, 1.1); out.glows.push([x, 5.4, -10.3, 1.9, c === SOD ? [1, .62, .26] : [.8, .9, 1]]); }
   for (const x of FLOODS) { lamp(x, 7.0, 10.0, COOL, 15, 1.2); out.glows.push([x, 7.2, 10.7, 2.3, [.8, .9, 1]]); }
-  for (const x of DOORS) { lamp(64 + x, 3.5, 3.7, SOD, 7, .9); out.glows.push([64 + x, 4.0, 3.85, 1.2, [1, .8, .45]]); }
-  lamp(50.6, 3.6, 0, RED, 8, .8); lamp(73.2, 3.6, 0, RED, 8, .8); lamp(51.4, 2.7, 5.2, [2, 1.4, .8], 6, .8);
+  for (const x of A.WH_DOORS) { lamp(WH.x + x, 3.5, WH.z + WH.hz + 1.9, SOD, 7, .9); out.glows.push([WH.x + x, 4.0, WH.z + WH.hz + 2.05, 1.2, [1, .8, .45]]); }
+  lamp(50.6, 3.6, 0, RED, 8, .8); lamp(73.2, 3.6, 0, RED, 8, .8); lamp(BOOTH.x, 2.7, BOOTH.z + .5, [2, 1.4, .8], 6, .8);
   F.lights(lamp, RED);
 
   // ---- the ground
@@ -152,15 +154,18 @@ export function buildZones(stage, o) {
   // ---- the static props, merged into a few lit meshes
   const S = new Stat(city, LAMPS);
   for (const p of ZONE5) {
-    if (p.type === 'warehouse') A.warehouse(S, p); else if (p.type === 'booth') A.booth(S, p); else if (p.type === 'forklift') A.forklift(S, p); else if (p.type === 'pallets') A.pallets(S, p);
-    else if (p.type === 'cranebase') A.crane(S, p); else if (p.type === 'wagon') (p.kind === 'tank' ? A.tankWagon : A.flatWagon)(S, p); else if (p.type === 'container') A.container(S, p.x, 0, p.z, p.rot, 0);
+    if (p.type === 'warehouse') { A.warehouse(S, p); X.warehouseGear(S, p); } else if (p.type === 'booth') { A.booth(S, p); X.boothGear(S, p); } else if (p.type === 'forklift') { A.forklift(S, p); X.forkliftGear(S, p); } else if (p.type === 'pallets') { A.pallets(S, p); X.palletsGear(S, p); }
+    else if (p.type === 'cranebase') { A.crane(S, p); X.craneGear(S, p); } else if (p.type === 'wagon') (p.kind === 'tank' ? A.tankWagon : A.flatWagon)(S, p); else if (p.type === 'container') A.container(S, p.x, 0, p.z, p.rot, 0);
   }
-  gate(S, { city }, 4, out); gate(S, { city }, 5, out);
+  gate(S, { city }, 4, out); gate(S, { city }, 5, out); X.gateGear(S, GATE_X[3]); X.gateGear(S, GATE_X[4]);
   for (const [x] of NORTH_LAMPS) wallLamp(S, x, 5.5, -10.95, 1); for (const x of FLOODS) floodPole(S, x, 11.0);
   for (const p of ZONE5) if (p.type === 'fence') fence(S, -p.hx, p.hx, 0, 2.0, p);
-  siding(S, 50.6, 72.4, 8.9); fence(S, 49.9, 73.6, 10.5); fence(S, 75.2, 101.2, 10.5);
+  siding(S, 57.4, 73.5, 8.9, 'w'); fence(S, 49.9, 73.6, 10.5); fence(S, 75.2, 101.2, 10.5);
+  dress(S, DRESS5, 5); dress(S, DRESS6, 6);
   const fx = F.build(S, ZONE6, { stage, LAMPS, city });
   S.flush();
+
+  const hook = X.craneHook(city, LAMPS, 51.4, -9.0);
 
   // ---- per frame
   const SPR = { t: 0 };
@@ -172,13 +177,13 @@ export function buildZones(stage, o) {
       const flash = Math.floor(t * 2.6) % 2, closed = e < .5;
       for (const m of G.bm) { m.uniforms.uGlow.value = closed ? (flash ? 1.8 : .15) : 1.4; m.uniforms.uTint.value.set(...(closed ? [1, .22, .15] : [.2, 1, .35])); }
     }
-    F.update(f, dt, t);
+    hook.update(t); F.update(f, dt, t);
   };
   out.sprites = (S2, t, f) => {
     for (const [x, y, z, size, c] of out.glows) { S2.put(1, x, y, z, size, c[0], c[1], c[2], .5, { add: 1 }); S2.put(1, x, y, z, size * .3, 1, .95, .8, .8, { add: 1 }); }
     for (const G of out.gates) for (const s of [-1, 1]) { const closed = G.open < .5, fl = Math.floor(t * 2.6) % 2; S2.put(1, G.x - .9, 4.35, s * 3.0, closed ? (fl ? 1.6 : .4) : 1.1, closed ? 1 : .3, closed ? .2 : 1, closed ? .15 : .4, closed ? (fl ? .7 : .15) : .5, { add: 1 }); }
     S2.put(1, 51.4, 15.2, -9.0, .8 + .5 * (Math.sin(t * 3) > 0 ? 1 : 0), 1, .15, .1, .9, { add: 1 });                    // the crane's aircraft light
-    S2.put(1, 52.1, 2.78, 5.9, 1.0, 1, .2, .15, .5 + .4 * Math.sin(t * 6), { add: 1 });                                  // the beacon on the booth
+    S2.put(1, BOOTH.x + .7, 2.78, BOOTH.z + .7, 1.0, 1, .2, .15, .5 + .4 * Math.sin(t * 6), { add: 1 });                                  // the beacon on the booth
     F.sprites(S2, t, f);
   };
   out.reset = () => { for (const G of out.gates) G.open = 0; };

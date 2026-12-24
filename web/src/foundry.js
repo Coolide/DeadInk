@@ -2,15 +2,18 @@
 // Static pieces go into the merged, baked meshes of zones.js (the Stat collector). Everything that glows or moves is kept here and animated in update() and sprites().
 import { THREE, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, wetMat } from '../kit/ps2.js';
 import * as A from './zoneart.js';
+import { paintFoundry } from './foundryfloor.js';
+import * as G from './foundrygear.js';
 const { bmat, cbox, panel, pipe, worldTex, poly, hazardRect, signPanel, packAtlas } = A;
 
-const FURN = [[-3.8, 0, 3.8]], MOUTH_X = [81.7, 85.5, 89.3];            // furnace mouths: x of each, on the faces toward the middle lane
+// furnace mouths [x, side]: side -1 on the long north furnace's face (z = -2.5), +1 on the short south furnace's face (z = 2.5); both face the channel. The spacing pass shortened the south furnace.
+export const MOUTHS = [[81.7, -1], [85.5, -1], [89.3, -1], [89.0, 1], [91.0, 1]];
 export const CH = { z: 0, x0: 75.6, x1: 96.5 };                           // the slag channel along the middle lane to the casting pit
 const anim = { glows: [], belts: [], beams: [], vents: [], lamps: [], pit: null };
 
 // ---------------------------------------------------------------- lights: red and orange, low, from the furnace mouths and the work lamps
 export function lights(lamp, RED) {
-  for (const x of MOUTH_X) { lamp(x, 1.5, -1.8, [2.8, 1.0, .3], 9, 1.2); lamp(x, 1.5, 1.8, [2.8, 1.0, .3], 9, 1.2); }
+  for (const [x, s] of MOUTHS) lamp(x, 1.5, s * 1.8, [2.8, 1.0, .3], 9, 1.2);
   for (const x of [80, 88, 96]) lamp(x, 5.8, -10.2, RED, 13, 1.0);
   for (const x of [78, 90]) lamp(x, 5.6, 10.0, RED, 12, .8);
   lamp(76.4, 3.6, -3.0, RED, 9, .9); lamp(76.4, 3.6, 3.0, RED, 9, .9);
@@ -20,39 +23,12 @@ export function lights(lamp, RED) {
 
 // ---------------------------------------------------------------- the floor
 export function ground(stage, LAMPS, scene) {
-  const U = 37.5;
-  const map = worldTex(768, 768, U, 75, 0, {
-    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#403c48'); speckle(g, 0, 0, W, Hh, 20000, .32, .16, 2); },
-    world: (g) => {
-      // steel plates in the lanes: 2 x 1.2 m, each a little different, with rivets and seams
-      for (const [x0, z0, x1, z1] of [[75, -10.4, 101.6, -6.0], [75, -2.4, 92, 2.4], [75, 6.0, 101.6, 10.4], [75, -10.4, 79.6, 10.4], [91.4, -10.4, 101.6, 10.4]]) {
-        for (let x = x0; x < x1; x += 2) for (let z = z0; z < z1; z += 1.2) { const w = Math.min(2, x1 - x), h = Math.min(1.2, z1 - z); rect(g, x, z, w, h, `rgb(${70 + (rnd() * 14 | 0)},${66 + (rnd() * 12 | 0)},${78 + (rnd() * 14 | 0)})`); g.strokeStyle = 'rgba(8,6,14,.7)'; g.lineWidth = .05; g.strokeRect(x, z, w, h); g.fillStyle = 'rgba(180,176,196,.5)'; for (const [a, b] of [[.12, .12], [w - .12, .12], [.12, h - .12], [w - .12, h - .12]]) g.fillRect(x + a - .03, z + b - .03, .07, .07); }
-      }
-      // heat stains in front of the furnace mouths and the pit
-      for (const x of MOUTH_X) { blot(g, x, -1.2, 2.0, 0xff7a1a, .22); blot(g, x, 1.2, 2.0, 0xff7a1a, .22); }
-      blot(g, 96.5, 0, 6, 0xff6a10, .18);
-      // yellow safety lines round the furnace bases and the walking lanes
-      hazardRect(g, 79.0, -6.45, 92.0, -6.0, .3, .9); hazardRect(g, 79.0, -2.5, 92.0, -2.05, .3, .9); hazardRect(g, 79.0, 2.05, 92.0, 2.5, .3, .9); hazardRect(g, 79.0, 6.0, 92.0, 6.45, .3, .9);
-      g.strokeStyle = 'rgba(232,184,46,.75)'; g.lineWidth = .14; g.setLineDash([]); for (const z of [-9.4, 9.4]) { g.beginPath(); g.moveTo(75.4, z); g.lineTo(101.2, z); g.stroke(); }
-      g.beginPath(); g.moveTo(75.6, -9.4); g.lineTo(75.6, 9.4); g.stroke();
-      // the slag channel: a dark trough with a stone rim, running east along the middle lane, and short branches from each furnace mouth
-      const trough = (x0, z0, x1, z1, w) => { g.lineCap = 'butt'; g.strokeStyle = '#17121a'; g.lineWidth = w + .36; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); g.strokeStyle = '#7a6a60'; g.lineWidth = w + .16; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); g.strokeStyle = '#0c0810'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); };
-      trough(CH.x0, CH.z, CH.x1, CH.z, .7); for (const x of MOUTH_X) { trough(x, -2.2, x, -.3, .4); trough(x, 2.2, x, .3, .4); }
-      // the casting pit: rings, the target of paint round the ladle, a chequered apron
-      g.fillStyle = '#17121a'; g.beginPath(); g.arc(96.5, 0, 2.5, 0, 6.3); g.fill(); g.strokeStyle = '#7a6a60'; g.lineWidth = .25; g.beginPath(); g.arc(96.5, 0, 2.6, 0, 6.3); g.stroke();
-      g.strokeStyle = 'rgba(232,184,46,.8)'; g.lineWidth = .16; for (const r of [3.8, 5.6]) { g.beginPath(); g.arc(96.5, 0, r, 0, 6.3); g.stroke(); }
-      g.save(); g.beginPath(); g.arc(96.5, 0, 4.4, 0, 6.3); g.arc(96.5, 0, 3.9, 0, 6.3, true); g.clip(); hazardRect(g, 91, -5, 102, 5, .35, .9); g.restore();
-      for (let a = 0; a < 6.3; a += Math.PI / 4) { g.strokeStyle = 'rgba(232,228,238,.35)'; g.lineWidth = .08; g.beginPath(); g.moveTo(96.5 + Math.cos(a) * 5.6, Math.sin(a) * 5.6); g.lineTo(96.5 + Math.cos(a) * 7.4, Math.sin(a) * 7.4); g.stroke(); }
-      A.ground(g, 'DANGER  MOLTEN METAL', 85.5, 0, .55, 'rgba(232,184,46,.55)'); A.ground(g, '6', 77.6, 0, 3.4, 'rgba(232,184,46,.28)', Math.PI / 2);
-      A.ground(g, 'LAST STAND', 99.5, -8.4, .6, 'rgba(232,228,238,.35)');
-      // soot, scorch marks, cracks, drains, cable runs
-      for (let i = 0; i < 40; i++) blot(g, 75 + rnd() * 27, -10 + rnd() * 20, .5 + rnd() * 1.4, 0x040208, .3 + rnd() * .3);
-      g.strokeStyle = 'rgba(4,2,8,.6)'; g.lineWidth = .05; for (let i = 0; i < 20; i++) { let x = 75 + rnd() * 27, z = -10 + rnd() * 20; g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 6; k++) g.lineTo(x += rr(-.7, .7), z += rr(-.7, .7)); g.stroke(); }
-      g.strokeStyle = 'rgba(8,6,12,.8)'; g.lineWidth = .16; for (const [x0, z0, x1, z1] of [[76, -7.4, 88, -7.4], [88, -7.4, 88, -9.4], [78, 7.6, 94, 7.6], [94, 7.6, 94, 3]]) { g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); }
-      for (const [x, z] of VENTS) { rect(g, x - .6, z - .6, 1.2, 1.2, '#14101a'); g.strokeStyle = '#6a6470'; g.lineWidth = .06; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(x - .5 + k * .2, z - .55); g.lineTo(x - .5 + k * .2, z + .55); g.stroke(); } }
-    },
-    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 160, .2); speckle(g, 0, 0, W, Hh, 4000, .3, .1, 1); },
-  });
+  const U = 28;
+  const map = worldTex(1024, 1024, U, 84, 0, {
+    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#403c48'); speckle(g, 0, 0, W, Hh, 26000, .32, .16, 2); },
+    world: (g) => paintFoundry(g, { CH, MOUTHS, VENTS }),
+    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 280, .2); speckle(g, 0, 0, W, Hh, 8000, .3, .1, 1); },
+  }, { dxs: [0, U], dzs: [0, U] });   // the foundry (x 75..101.6) crosses the seam at x = 84 and z = 0 only
   const g = new Build(); const x0 = 75, x1 = 106, z0 = -12, z1 = 12.4;
   g.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], Math.ceil((x1 - x0) / 1.4), Math.ceil((z1 - z0) / 1.4));
   const m = g.mesh(wetMat(stage, map, { metres: U, wet: .55 }), scene, { lamps: LAMPS, amb: .95 }); stage.dry.push(m);
@@ -65,12 +41,11 @@ function glowMeshes(stage, scene) {
   const slag = tex(128, 64, (g) => {
     g.clearRect(0, 0, 128, 64); const q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, 'rgba(120,20,6,.0)'); q.addColorStop(.18, 'rgba(255,90,10,.95)'); q.addColorStop(.5, 'rgba(255,210,70,1)'); q.addColorStop(.82, 'rgba(255,90,10,.95)'); q.addColorStop(1, 'rgba(120,20,6,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 64);
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '255,250,190' : '170,30,8'},${.25 + rnd() * .5})`; g.fillRect(rnd() * 128, 14 + rnd() * 36, 3 + rnd() * 12, 2 + rnd() * 5); }
-    g.fillStyle = 'rgba(20,10,10,.55)'; for (let x = 6; x < 128; x += 32) g.fillRect(x, 0, 5, 64);                                // the grating bars across
   }, { cap: 128, mip: false });
-  const m = mat({ map: slag, alpha: 'blend', glow: 1.1, unlit: true }); anim.glows.push([m, 1.1, .35, 2.6, 0]);
+  const m = mat({ map: slag, alpha: 'blend', glow: 1.1, unlit: true }); anim.glows.push([m, 1.1, .35, 2.6, 0]); anim.slag = m;
   const b = new Build().ink('#ffffff'); const y = .045, L = CH.x1 - CH.x0;
   b.quad([CH.x0, y, CH.z + .35], [CH.x1, y, CH.z + .35], [CH.x1, y, CH.z - .35], [CH.x0, y, CH.z - .35], Math.ceil(L / 2), 1, [0, 0, L / 2.2, 1]);
-  for (const x of MOUTH_X) for (const s of [-1, 1]) b.quad([x - .2, y, s * 2.2], [x + .2, y, s * 2.2], [x + .2, y, s * .35], [x - .2, y, s * .35], 1, 2, [0, 0, 1, 2]);   // the branches
+  for (const [x, s] of MOUTHS) b.quad([x - .2, y, s * 2.2], [x + .2, y, s * 2.2], [x + .2, y, s * .35], [x - .2, y, s * .35], 1, 2, [0, 0, 1, 2]);   // the branches
   const ch = b.mesh(m, scene); ch.renderOrder = 3; stage.dry.push(ch);
   // the pit: a disc of molten metal, brighter in the middle
   const pit = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(255,250,200,1)'); q.addColorStop(.35, 'rgba(255,190,50,1)'); q.addColorStop(.75, 'rgba(255,80,10,.95)'); q.addColorStop(1, 'rgba(120,20,6,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); for (let i = 0; i < 24; i++) { g.fillStyle = `rgba(255,${200 + (rnd() * 55 | 0)},120,${.2 + rnd() * .4})`; g.fillRect(8 + rnd() * 48, 8 + rnd() * 48, 2 + rnd() * 6, 2 + rnd() * 4); } }, { cap: 64 });
@@ -84,7 +59,7 @@ function glowMeshes(stage, scene) {
   }, { cap: 64 });
   const mm = mat({ map: mouth, alpha: 'blend', glow: 1.0, unlit: true }); anim.glows.push([mm, 1.0, .25, 5.1, 2.1]);
   const mb = new Build().ink('#ffffff');
-  for (const x of MOUTH_X) { mb.quad([x - .7, .5, -2.45], [x + .7, .5, -2.45], [x + .7, 1.85, -2.45], [x - .7, 1.85, -2.45]); mb.quad([x + .7, .5, 2.45], [x - .7, .5, 2.45], [x - .7, 1.85, 2.45], [x + .7, 1.85, 2.45]); }
+  for (const [x, s] of MOUTHS) { if (s < 0) mb.quad([x - .7, .5, -2.45], [x + .7, .5, -2.45], [x + .7, 1.85, -2.45], [x - .7, 1.85, -2.45]); else mb.quad([x + .7, .5, 2.45], [x - .7, .5, 2.45], [x - .7, 1.85, 2.45], [x + .7, 1.85, 2.45]); }
   const mo = mb.mesh(mm, scene); mo.renderOrder = 4;
   // the three great doors in the end wall
   const door = new Build().ink('#ffffff'); for (const z of [-6.6, 0, 6.6]) door.quad([101.56, 0, z - 1.5], [101.56, 0, z + 1.5], [101.56, 3.4, z + 1.5], [101.56, 3.4, z - 1.5]);
@@ -108,7 +83,8 @@ function paintCab(g, x, y, w, h) { g.save(); g.translate(x, y); rect(g, 0, 0, w,
 let fAtlas = null;
 export function foundryAtlas() {
   if (fAtlas) return fAtlas;
-  const cells = [{ id: 'brick', w: 256, h: 100, paint: (g, x, y, w, h) => paintBrick(g, x, y, w, h, false, []) }, { id: 'brickhot', w: 256, h: 100, paint: (g, x, y, w, h) => paintBrick(g, x, y, w, h, true, [256 * (81.7 - 79.6) / 11.8, 256 * (85.5 - 79.6) / 11.8, 256 * (89.3 - 79.6) / 11.8]) },
+  const cells = [{ id: 'brick', w: 256, h: 100, paint: (g, x, y, w, h) => paintBrick(g, x, y, w, h, false, []) }, { id: 'brickhot', w: 256, h: 100, paint: (g, x, y, w, h) => paintBrick(g, x, y, w, h, true, MOUTHS.filter((m) => m[1] < 0).map((m) => 256 * (m[0] - 79.6) / 11.8)) },
+    { id: 'brickhot2', w: 256, h: 100, paint: (g, x, y, w, h) => paintBrick(g, x, y, w, h, true, MOUTHS.filter((m) => m[1] > 0).map((m) => 256 * (m[0] - 88.0) / 4.0)) },
     { id: 'brickend', w: 100, h: 100, paint: (g, x, y, w, h) => paintBrick(g, x, y, w, h, false, []) }, { id: 'plate', w: 64, h: 64, paint: paintPlate }, { id: 'grate', w: 64, h: 64, paint: paintGrate }, { id: 'lag', w: 96, h: 40, paint: paintLag },
     { id: 'cab', w: 64, h: 64, paint: paintCab }, { id: 'hazard', w: 64, h: 30, paint: (g, x, y, w, h) => { rect(g, x, y, w, h, '#1c1a24'); g.save(); g.translate(x, y); hazardRect(g, 0, 0, w, h, 9, 1); g.restore(); } }, { id: 'white', w: 24, h: 24, paint: (g, x, y, w, h) => rect(g, x, y, w, h, '#fff') },
     { id: 'steel', w: 70, h: 36, paint: (g, x, y, w, h) => { g.save(); g.translate(x, y); rect(g, 0, 0, w, h, '#8a8e9c'); shade(g, 0, 0, w, h, 'rgba(255,255,255,.2)', 'rgba(0,0,0,.25)'); for (let i = 0; i < 10; i++) shade(g, rnd() * w, 0, 3, h * (.3 + rnd() * .6), 'rgba(110,56,26,.45)', 'rgba(110,56,26,0)'); speckle(g, 0, 0, w, h, 100, .3, .12, 1); g.restore(); } }];
@@ -120,27 +96,28 @@ function furnace(S, p, fx) {
   const F = foundryAtlas(), R = F.R, hx = p.hx, hz = p.hz, sg = p.n === 0 ? 1 : -1, Hb = 1.95, Y0 = .45;       // sg: +1 when the hot face is the +z one
   S.at(p.x, 0, p.z, p.rot); const b = S.b(F.mat).ink('#ffffff'), pl = S.b(bmat(null)), st = S.b(bmat(null), 50);
   cbox(b, hx * 2 + .3, Y0, hz * 2 + .3, 0, Y0 / 2, 0, { c: .06, all: R.steel, inks: { pz: '#4a4652', nz: '#4a4652', px: '#4a4652', nx: '#4a4652', py: '#4a4652' } });
-  const reg = sg > 0 ? { pz: R.brickhot, nz: R.brick } : { pz: R.brick, nz: R.brickhot };
+  const hot = p.n === 0 ? R.brickhot : R.brickhot2, reg = sg > 0 ? { pz: hot, nz: R.brick } : { pz: R.brick, nz: hot };   // the short furnace has its own glow positions
+  const long = hx > 4, mine = MOUTHS.filter((m) => m[1] === (p.n === 0 ? -1 : 1));
   cbox(b, hx * 2, Hb, hz * 2, 0, Y0 + Hb / 2, 0, { c: .06, faces: 'pz nz px nx', reg: { ...reg, px: R.brickend, nx: R.brickend }, inks: { pz: '#e8d8d0', nz: '#e8d8d0', px: '#d8c8c0', nx: '#d8c8c0' }, edge: R.steel, edgeInk: '#3a3640', nu: 4, nv: 2 });
   const top = Y0 + Hb; cbox(b, hx * 2 + .3, .4, hz * 2 + .3, 0, top + .2, 0, { c: .06, reg: { py: R.plate, pz: R.steel, nz: R.steel, px: R.steel, nx: R.steel }, inks: { py: '#8a8696', pz: '#5a5662', nz: '#5a5662', px: '#5a5662', nx: '#5a5662' }, edge: R.steel, edgeInk: '#3a3640', nu: 6, nv: 2 });
   const roof = top + .4;
   // buckstays and tie bands: the steel that holds the brick together
-  pl.ink('#37323c'); for (let k = -2; k <= 2; k++) for (const s of [-1, 1]) cbox(pl, .26, Hb - .1, .2, k * 2.4, Y0 + Hb / 2, s * (hz + .1), { c: .03 });
+  const bsp = long ? 2.4 : 1.3, bn = Math.floor((hx - .4) / bsp); pl.ink('#37323c'); for (let k = -bn; k <= bn; k++) for (const s of [-1, 1]) cbox(pl, .26, Hb - .1, .2, k * bsp, Y0 + Hb / 2, s * (hz + .1), { c: .03 });
   for (const y of [Y0 + .5, Y0 + 1.5]) for (const s of [-1, 1]) pl.box(hx * 2 + .1, .12, .1, 0, y, s * (hz + .05));
   // the mouths on the hot face: frames, a lintel with a hanging door, and a spout down to the channel
   const hz0 = sg * hz;
-  for (const mx of MOUTH_X) { const lx = mx - p.x; pl.ink('#2a262e'); for (const s of [-1, 1]) cbox(pl, .2, 1.3, .24, lx + s * .85, Y0 + .7, hz0 + sg * .1, { c: .03 }); cbox(pl, 2.0, .26, .28, lx, Y0 + 1.45, hz0 + sg * .1, { c: .04 }); cbox(pl.ink('#5a5662'), 1.5, .3, .12, lx, Y0 + 1.75, hz0 + sg * .08, { c: .03 }); pl.ink('#17141c'); pl.box(.5, .3, .8, lx, .3, hz0 + sg * .5); pl.box(.4, .22, 1.4, lx, .17, hz0 + sg * 1.3);
+  for (const [mx] of mine) { const lx = mx - p.x; pl.ink('#2a262e'); for (const s of [-1, 1]) cbox(pl, .2, 1.3, .24, lx + s * .85, Y0 + .7, hz0 + sg * .1, { c: .03 }); cbox(pl, 2.0, .26, .28, lx, Y0 + 1.45, hz0 + sg * .1, { c: .04 }); cbox(pl.ink('#5a5662'), 1.5, .3, .12, lx, Y0 + 1.75, hz0 + sg * .08, { c: .03 }); pl.ink('#17141c'); pl.box(.5, .3, .8, lx, .3, hz0 + sg * .5); pl.box(.4, .22, 1.4, lx, .17, hz0 + sg * 1.3);
     for (let k = 0; k < 3; k++) pl.box(.05, .12, .05, lx + .6, Y0 + 1.6 - k * .14, hz0 + sg * .3); }
   // the other face: slit windows aglow, gauges and valve wheels, two ladders
-  const g = S.b(bmat(null, { glow: 1.6 })); g.ink('#ff6a2a'); for (const lx of [-4.4, -1.6, 1.6, 4.4]) g.box(.9, .12, .06, lx, Y0 + 1.5, -hz0 - sg * .03);
-  for (const lx of [-3.4, 0, 3.4]) { pipe(st.ink('#cfc6b0'), [lx, Y0 + 1.1, -hz0 - sg * .05], [lx, Y0 + 1.1, -hz0 - sg * .12], .16, 12); pipe(st.ink('#c4302a'), [lx + 1.0, Y0 + .6, -hz0 - sg * .1], [lx + 1.0, Y0 + .6, -hz0 - sg * .2], .2, 10); }
-  for (const lx of [-5.5, 5.5]) { pl.ink('#7a7e8c'); for (const s of [-1, 1]) pl.box(.05, Hb, .05, lx + s * .2, Y0 + Hb / 2, -hz0 - sg * (.12)); for (let k = 0; k < 5; k++) pl.box(.4, .04, .04, lx, Y0 + .25 + k * .36, -hz0 - sg * .12); }
+  const g = S.b(bmat(null, { glow: 1.6 })); g.ink('#ff6a2a'); for (const lx of long ? [-4.4, -1.6, 1.6, 4.4] : [-1.0, 1.0]) g.box(.9, .12, .06, lx, Y0 + 1.5, -hz0 - sg * .03);
+  for (const lx of long ? [-3.4, 0, 3.4] : [-1.1, .3]) { pipe(st.ink('#cfc6b0'), [lx, Y0 + 1.1, -hz0 - sg * .05], [lx, Y0 + 1.1, -hz0 - sg * .12], .16, 12); pipe(st.ink('#c4302a'), [lx + 1.0, Y0 + .6, -hz0 - sg * .1], [lx + 1.0, Y0 + .6, -hz0 - sg * .2], .2, 10); }
+  for (const lx of [-(hx - .4), hx - .4]) { pl.ink('#7a7e8c'); for (const s of [-1, 1]) pl.box(.05, Hb, .05, lx + s * .2, Y0 + Hb / 2, -hz0 - sg * (.12)); for (let k = 0; k < 5; k++) pl.box(.4, .04, .04, lx, Y0 + .25 + k * .36, -hz0 - sg * .12); }
   // the roof: a gantry with rails, hoppers, pipe runs, chimneys
-  pl.ink('#8a8696'); for (const lx of [-5.6, -2.8, 0, 2.8, 5.6]) for (const s of [-1, 1]) pl.box(.06, .8, .06, lx, roof + .4, s * (hz - .1)); for (const s of [-1, 1]) { pl.box(hx * 2 - .2, .06, .06, 0, roof + .8, s * (hz - .1)); pl.box(hx * 2 - .2, .06, .06, 0, roof + .45, s * (hz - .1)); }
-  for (const [lx, w] of [[-4.2, 1.5], [1.8, 1.8]]) { cbox(pl.ink('#5a5662'), w, .6, 1.0, lx, roof + .3, 0, { c: .05 }); cbox(pl.ink('#3a3640'), w * .5, .45, w * .45, lx, roof + .85, 0, { c: .04 }); }
-  const nch = p.n === 0 ? 3 : 2;
-  for (let k = 0; k < nch; k++) { const lx = p.n === 0 ? MOUTH_X[k] - p.x : [-3.8, 3.8][k], h = p.n === 0 ? 6.2 : 3.0, z = -sg * 1.15; pipe(st.ink('#6a5654'), [lx, roof, z], [lx, roof + h, z], .42, 14, .34); for (const y of [.3, h * .5, h - .35]) pipe(st.ink('#2a262e'), [lx, roof + y, z], [lx, roof + y + .12, z], .46 - y / h * .08, 14); pipe(st.ink('#4a3a3a'), [lx, roof + h, z], [lx, roof + h + .1, z], .5, 14); fx.steam.push([p.x + lx, roof + h + .1, p.z + z, 1]); }
-  pl.ink('#d8d2c0'); for (const s of [-1, 1]) { const q = S.b(F.mat); q.ink('#ffffff'); q.region(...R.lag); pipe(st.ink('#7a746c'), [-hx + .4, roof + 1.1, s * .5], [hx - .4, roof + 1.1, s * .5], .17, 10); } for (const lx of [-3, 3]) { pl.ink('#7a7e8c'); pl.box(.06, 1.1, .06, lx, roof + .55, .5); pl.box(.06, 1.1, .06, lx, roof + .55, -.5); }
+  pl.ink('#8a8696'); for (const lx of [-(hx - .3), -(hx - .3) / 2, 0, (hx - .3) / 2, hx - .3]) for (const s of [-1, 1]) pl.box(.06, .8, .06, lx, roof + .4, s * (hz - .1)); for (const s of [-1, 1]) { pl.box(hx * 2 - .2, .06, .06, 0, roof + .8, s * (hz - .1)); pl.box(hx * 2 - .2, .06, .06, 0, roof + .45, s * (hz - .1)); }
+  for (const [lx, w] of long ? [[-4.2, 1.5], [1.8, 1.8]] : [[-.6, 1.3]]) { cbox(pl.ink('#5a5662'), w, .6, 1.0, lx, roof + .3, 0, { c: .05 }); cbox(pl.ink('#3a3640'), w * .5, .45, w * .45, lx, roof + .85, 0, { c: .04 }); }
+  const nch = mine.length;
+  for (let k = 0; k < nch; k++) { const lx = p.n === 0 ? mine[k][0] - p.x : [-hx * .5, hx * .5][k], h = p.n === 0 ? 6.2 : 3.0, z = -sg * 1.15; pipe(st.ink('#6a5654'), [lx, roof, z], [lx, roof + h, z], .42, 14, .34); for (const y of [.3, h * .5, h - .35]) pipe(st.ink('#2a262e'), [lx, roof + y, z], [lx, roof + y + .12, z], .46 - y / h * .08, 14); pipe(st.ink('#4a3a3a'), [lx, roof + h, z], [lx, roof + h + .1, z], .5, 14); fx.steam.push([p.x + lx, roof + h + .1, p.z + z, 1]); }
+  pl.ink('#d8d2c0'); for (const s of [-1, 1]) { const q = S.b(F.mat); q.ink('#ffffff'); q.region(...R.lag); pipe(st.ink('#7a746c'), [-hx + .4, roof + 1.1, s * .5], [hx - .4, roof + 1.1, s * .5], .17, 10); } for (const lx of long ? [-3, 3] : [-hx * .6, hx * .6]) { pl.ink('#7a7e8c'); pl.box(.06, 1.1, .06, lx, roof + .55, .5); pl.box(.06, 1.1, .06, lx, roof + .55, -.5); }
   S.at();
 }
 function ladle(S, p, fx) {
@@ -175,11 +152,12 @@ function conveyor(S, x0, y, z0, x1, z1, beltMat, fx) {   // a belt bridge betwee
 export function build(S, props, ctx) {
   const fx = anim.fx = { steam: [], embers: [], sparks: [] };
   const F = foundryAtlas(), R = F.R;
-  for (const p of props) { if (p.type === 'furnace') furnace(S, p, fx); else if (p.type === 'ladle') ladle(S, p, fx); else if (p.type === 'slagpot') slagpot(S, p, fx); }
+  for (const p of props) { if (p.type === 'furnace') furnace(S, p, fx); else if (p.type === 'ladle') { ladle(S, p, fx); G.ladleGear(S, p); } else if (p.type === 'slagpot') { slagpot(S, p, fx); G.slagpotGear(S, p); } }
+  G.channel(S, CH, MOUTHS); G.pitRing(S, 96.5, 0, 2.62); G.hoists(S, [[84.2, -8.3], [94.5, 8.3], [79.0, 8.6]]);
   const beltT = tex(32, 32, (g) => { rect(g, 0, 0, 32, 32, '#1e1c24'); for (let k = 0; k < 4; k++) { rect(g, k * 8 + 1, 0, 3, 32, '#3a3844'); rect(g, k * 8 + 4, 0, 1, 32, '#0a0810'); } rect(g, 0, 0, 32, 3, '#c8a020'); rect(g, 0, 29, 32, 3, '#c8a020'); speckle(g, 0, 0, 32, 32, 40, .3, .1, 1); }, { cap: 32 });
   const beltMat = mat({ map: beltT, baked: false }); anim.belt = beltMat;
   // conveyors: one over the middle lane between the two furnace roofs, one from each roof to the walls
-  conveyor(S, 83.4, 3.7, -2.5, 83.4, 2.5, beltMat, fx); conveyor(S, 79.9, 3.7, -6.0, 79.9, -10.4, beltMat, fx); conveyor(S, 88.7, 3.7, 6.0, 88.7, 10.4, beltMat, fx);
+  conveyor(S, 90.6, 3.7, -2.5, 90.6, 2.5, beltMat, fx); conveyor(S, 79.9, 3.7, -6.0, 79.9, -10.4, beltMat, fx); conveyor(S, 88.7, 3.7, 6.0, 88.7, 10.4, beltMat, fx);
   // the pipes along the north wall: two lagged runs on brackets, valve wheels, elbows
   const st = S.b(F.mat, 50).ink('#ffffff'); S.at(); st.ink('#8a847a'); st.region(...R.lag); pipe(st, [75.4, 3.0, -10.5], [101.2, 3.0, -10.5], .3, 12); pipe(st, [75.4, 3.9, -10.55], [101.2, 3.9, -10.55], .22, 12); st.region(0, 0, 1, 1);
   const pl = S.b(bmat(null)), sp = S.b(bmat(null), 50); S.at();
@@ -187,7 +165,7 @@ export function build(S, props, ctx) {
   // the shadows of the catwalks, conveyors and pipes on the floor: dark bars laid over the lanes they cross
   const shT = tex(32, 32, (g) => { g.clearRect(0, 0, 32, 32); g.fillStyle = 'rgba(0,0,0,.5)'; for (let k = 0; k < 4; k++) g.fillRect(0, k * 8 + 1, 32, 3); g.fillRect(0, 0, 32, 32 * 0); }, { cap: 32, mip: false });
   const shM = bmat(shT, { alpha: 'blend', opacity: .6 }), sh = new Build().ink('#ffffff');
-  for (const [x0, z0, x1, z1] of [[82.6, -2.5, 84.2, 2.5], [79.1, -10.2, 80.7, -6.0], [87.9, 6.0, 89.5, 10.2]]) sh.quad([x0, .04, z1], [x1, .04, z1], [x1, .04, z0], [x0, .04, z0], 1, Math.ceil((z1 - z0) / 1.2), [0, 0, 1, (z1 - z0) / 1.2]);
+  for (const [x0, z0, x1, z1] of [[89.8, -2.5, 91.4, 2.5], [79.1, -10.2, 80.7, -6.0], [87.9, 6.0, 89.5, 10.2]]) sh.quad([x0, .04, z1], [x1, .04, z1], [x1, .04, z0], [x0, .04, z0], 1, Math.ceil((z1 - z0) / 1.2), [0, 0, 1, (z1 - z0) / 1.2]);
   sh.quad([75.4, .04, -9.9], [101.2, .04, -9.9], [101.2, .04, -10.2], [75.4, .04, -10.2], 12, 1);
   const shm = sh.mesh(shM, S.parent, { lamps: ctx.LAMPS, amb: .95 }); shm.renderOrder = 2; ctx.stage.dry.push(shm);
   // control cabinets and hazard bollards along the west lane and the arena wall, a fire point
@@ -202,20 +180,40 @@ export function build(S, props, ctx) {
   return fx;
 }
 
+// ---------------------------------------------------------------- the pour (the delighter): every 16 s a furnace taps, a slug of metal runs down its branch and along the channel, and splashes into the pit
+const POUR = { cyc: 16, run: 3.4, end: 4.8, pit: 94.3 };
+// (the mouth index is a positive modulo: the clock can be negative before the first frame)
+function pourState(t) { const k = Math.floor(t / POUR.cyc), ph = t - k * POUR.cyc, [mx, sd] = MOUTHS[((k % MOUTHS.length) + MOUTHS.length) % MOUTHS.length] ; return { k, ph, mx, sd, L1: 2.2, L2: POUR.pit - mx }; }
+const pourAt = (P, d) => d < P.L1 ? [P.mx, P.sd * (P.L1 - d)] : [P.mx + (d - P.L1), 0];
+/** 0..1: how hot the channel runs right now (rises as the tap opens, falls as the splash dies) */
+function pourEnv(t) { const P = pourState(t); if (P.ph > POUR.end) return 0; return P.ph < POUR.run ? Math.min(1, P.ph / .6) : Math.max(0, 1 - (P.ph - POUR.run) / 1.4); }
+
 // ---------------------------------------------------------------- per frame
 export function update(f, dt, t) {
   for (const [m, base, amp, spd, ph] of anim.glows) m.uniforms.uGlow.value = base + amp * (.5 + .5 * Math.sin(t * spd + ph)) * (.7 + .3 * Math.sin(t * spd * 2.7 + ph * 3));
   for (const b of anim.beams) b.m.uniforms.uGlow.value = Math.sin(t * 5 + b.ph) > .1 ? 1.9 : .2;
   if (anim.belt) anim.belt.uniforms.uUvO.value.x = -(t * .7 % 1);
+  if (anim.slag) anim.slag.uniforms.uUvO.value.x = -(t * .22 % 1);                       // the crust drifts east with the flow
+  const e = pourEnv(t); if (e > 0) { anim.glows[0][0].uniforms.uGlow.value += .45 * e; const P = pourState(t); if (P.ph > POUR.run) anim.glows[1][0].uniforms.uGlow.value += .5 * e; }
 }
 export function sprites(S, t, f) {
   const fx = anim.fx, px = f[1]; if (px < 62) return;
   // the mouths and the pit breathe light; sparks leap from the mouths; embers drift up from the ladle and pots; steam leaks from pipes, stacks and floor vents
-  for (const x of MOUTH_X) for (const z of [-2.3, 2.3]) { const p = .8 + .2 * Math.sin(t * 5 + x * 3 + z); S.put(1, x, 1.5, z, 2.6 * p, 1, .5, .14, .55, { add: 1 }); S.put(1, x, 1.5, z, .9, 1, .85, .45, .6, { add: 1 }); }
+  for (const [x, sd] of MOUTHS) for (const z of [sd * 2.3]) { const p = .8 + .2 * Math.sin(t * 5 + x * 3 + z); S.put(1, x, 1.5, z, 2.6 * p, 1, .5, .14, .55, { add: 1 }); S.put(1, x, 1.5, z, .9, 1, .85, .45, .6, { add: 1 }); }
   const pulse = .8 + .2 * Math.sin(t * 4); S.put(1, 96.5, .9, 0, 5.5 * pulse, 1, .45, .1, .55, { add: 1 }); S.put(1, 96.5, 2.2, 0, 2.2, 1, .8, .35, .6, { add: 1 });
   for (let x = CH.x0 + 1; x < CH.x1; x += 2.6) S.put(1, x, .35, 0, 1.5, 1, .5, .12, .3 + .1 * Math.sin(t * 3 + x), { add: 1 });
-  for (let i = 0; i < 18; i++) { const mx = MOUTH_X[i % 3], sd = i % 2 ? 1 : -1, life = 1.1 + (i % 5) * .15, u = ((t * .9 + i * .37) % life) / life, ang = (i * 2.4) % 6.28; const x = mx + Math.cos(ang) * u * 1.6, y = 1.4 + 2.4 * u - 3.6 * u * u + .3 * Math.sin(i), z = sd * (2.3 + Math.sin(ang) * u * 1.8); S.put(3, x, y, z, .09, 1, .8 - u * .5, .3, 1 - u, { add: 1 }); }
+  for (let i = 0; i < 18; i++) { const [mx, sd] = MOUTHS[i % MOUTHS.length], life = 1.1 + (i % 5) * .15, u = ((t * .9 + i * .37) % life) / life, ang = (i * 2.4) % 6.28; const x = mx + Math.cos(ang) * u * 1.6, y = 1.4 + 2.4 * u - 3.6 * u * u + .3 * Math.sin(i), z = sd * (2.3 + Math.sin(ang) * u * 1.8); S.put(3, x, y, z, .09, 1, .8 - u * .5, .3, 1 - u, { add: 1 }); }
   for (const [x, y, z] of fx?.embers || []) for (let i = 0; i < 5; i++) { const u = ((t * .5 + i * .2 + x * .1) % 1); S.put(3, x + Math.sin(i * 2 + t) * .5 * u, y + u * 3.2, z + Math.cos(i * 3 + t) * .5 * u, .07, 1, .6, .2, (1 - u) * .9, { add: 1 }); }
+  // heat haze over the channel and embers that lift off it
+  for (let i = 0; i < 9; i++) { const u = (t * .22 + i * .37) % 1; S.put(0, CH.x0 + 1.2 + i * 2.3 + Math.sin(t * .7 + i) * .3, .4 + u * 2.4, (i % 2 ? .3 : -.3), 1.3 + u * 1.1, 1, .62, .4, .09 * (1 - u), { add: 1 }); }
+  for (let i = 0; i < 14; i++) { const u = (t * .45 + i * .31) % 1, x = CH.x0 + 1 + ((i * 1.53 + t * .8) % (CH.x1 - CH.x0 - 2)); S.put(3, x + Math.sin(t * 2 + i) * .3, .3 + u * 2.6, Math.sin(i * 5 + t) * .45, .07, 1, .6, .2, (1 - u) * .9, { add: 1 }); }
+  // the pour: a flash at the tap, a bright slug with a tail, then a splash and a fan of sparks at the pit
+  const P = pourState(t), tot = P.L1 + P.L2;
+  if (P.ph < POUR.end) {
+    if (P.ph < 1) S.put(1, P.mx, 1.4, P.sd * 2.5, 3.4 * (1 - P.ph), 1, .75, .3, .7 * (1 - P.ph), { add: 1 });
+    if (P.ph < POUR.run) { const d = P.ph * tot / POUR.run; for (let i = 0; i < 7; i++) { const dd = d - i * .45; if (dd < 0) break; const [x, z] = pourAt(P, dd); S.put(1, x, .3, z, 1.6 - i * .15, 1, .92 - i * .08, .55 - i * .06, .9 - i * .11, { add: 1 }); } }
+    else { const u = P.ph - POUR.run, k = Math.max(0, 1 - u / 1.4); S.put(1, POUR.pit, .8, 0, 1 + 6 * k, 1, .6, .2, .7 * k, { add: 1 }); for (let i = 0; i < 16; i++) { const a = i * 2.4, sp = 1.4 + (i % 4) * .7, y = .3 + (3.4 + i % 3) * u - 4.9 * u * u; if (y > .1) S.put(3, POUR.pit + Math.cos(a) * sp * u, y, Math.sin(a) * sp * u, .09, 1, .8 - u * .3, .3, 1 - u / 1.4, { add: 1 }); } }
+  }
   const steam = (x, y, z, k) => { for (let i = 0; i < 4; i++) { const u = ((t * .35 + i * .25 + x * .13) % 1); S.put(0, x + Math.sin(i * 2.3 + x) * .3 * u, y + u * 3.4 * k, z + (i % 2 ? .25 : -.2) * u, (.5 + u * 1.4) * k, .9, .62, .56, .5 * (1 - u), {}); } };
   for (const [x, z] of VENTS) steam(x, .3, z, 1.1); for (const s of fx?.steam || []) steam(s[0], s[1], s[2], s[3] ? 1.5 : .8);
 }
