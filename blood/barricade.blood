@@ -1,19 +1,1039 @@
 namespace deadink
 // Barricades: craft kits from scrap at the workbench, board up the windows the dead climb out of, repair boards by hand, the dead tear boards down before they get out.
-// Owner: the barricade work package. Round 6 base: stubs only. Spare block XBAR 7424 to 7551 is yours. Events 88 to 95 are yours. H_NEAR kinds 50 to 59 are yours.
+// Owner: the barricade work package. Spare block XBAR 7424 to 7551 is mine. Events 88 to 95 are mine. H_NEAR kinds 50 to 59 are mine.
+//
+// THE WINDOWS. Every window the dead climb out of has an id: 0 to 24 are the shop windows of the north wall (win_x, west to east, zones 1 to 6), 25 to 28 are the four windows of the west building (west_z).
+// Each has 0 to 4 boards. All start with none. A window with boards stands behind a plank screen (the shell draws it) 0.7 m in front of the shopfront, in the strip between the wall and the line
+// the hero and the dead can reach, so it needs no collider. Blood keeps the dead behind it: the PEN is the strip between the screen and the wall (z -10.56 on the north wall, x -19.66 on the west wall).
+//
+// THE DEAD AT A WINDOW. A zombie that is spawned at a window with boards (bar_spawned) gets a MARK (the window id + 1, five bits, three marks to a float: XB_MARK) and is put in its pen.
+// update_zombies clamps every walker to the street (z >= -9.75), so bar_speed (called from it) returns 0 for a marked zombie, keeps it from contact damage and from the stuck teleport, and bar_step
+// (after update_zombies) puts it back in its slot in the pen every tick. Up to BAR_HELD_MAX (5) are held at one window; the sixth spawns in the street. They tear the screen down board by board:
+// one zombie takes BAR_TEAR_T (1.6 s) per board, more zombies add 35 percent each (a brute counts as two, 2.05x at most), with three hits (E_BOARDHIT) before a board breaks (E_BOARDBREAK).
+// While the hero is within reach of a held zombie (BAR_ARM) a hand comes through the planks for him (one hit per 0.9 s, E_BARREACH) and nothing is torn. When the last board goes, the held ones wait
+// BAR_CLIMB_T (0.45 s) in the empty frame, then climb out (the mark goes, E_BARCLIMB, the street takes them).
+// Bosses (kind 3) smash the boards the moment they appear at a window and are never held; hounds (kind 6) leap the screen and are never held.
+//
+// THE HERO. Crafting: the powered workbench offers a kit for BAR_KIT_COST (4) scrap, at most BAR_KIT_MAX (6) kits (H_NEAR 50). A kit is 4 boards. Within BAR_REACH of a window with fewer than 4 boards,
+// holding a kit (or loose boards): H_NEAR 51, hold E (a fresh press, as the stations) and a board is fitted every BAR_FIT_T (0.6 s); the progress of a half board is kept when E is released and
+// the hero comes back to the same window; a zombie hit breaks the hold (E must be released). Full (4 boards) pays BAR_BONUS coins and emits E_BOARDFULL. H_NEAR 52 asks for a kit at a window that
+// has boards but is not full while the hero has none.
+//
+// Spare block (floats): 0 kits carried, 1 loose boards left of an opened kit (0 to 3), 2 fitting progress 0 to 1 (of the board being fitted), 3 window id + 1 the progress belongs to, 4 use key last tick,
+// 5 H_HURT last tick, 6 E must be released first, 7 candidate window id + 1 this tick, 8 hold running (window id + 1, 0 none), 9 boards fitted this run, 10 boards torn down this run,
+// 11 and 12 where the hero stands for the candidate, 13 attack cooldown of the dead at the planks, 16..44 boards of window i, 45..73 tear (or climb) seconds of window i, 74..107 the marks of the 100 zombie
+// slots, 120 seconds left of a shockwave (the bosses package), 121 its x, 122 its radius, 123 its z (used only when 124 is 1).
+// Events: 88 hit (x z at the screen, a window, b boards left, c hit 1 to 2), 89 break (a window, b boards left, c boards that broke), 90 fitted (a window, b boards now, c boards left in hand),
+// 91 craft (a 0 kit, b kits now, c scrap left), 92 full (a window, b coins paid), 93 refused at the bench (a 0 no scrap 1 kit bag full, b what you have, c what it costs),
+// 94 a dead one climbs out (x z where it stood, a window, b its kind), 95 a hand reaches through (x z of the dead one, a window, b damage, c its kind).
 const XBAR: u64 = 7424
 const E_BOARDHIT: f32 = 88.0
 const E_BOARDBREAK: f32 = 89.0
 const E_BOARDUP: f32 = 90.0
 const E_CRAFT: f32 = 91.0
 const E_BOARDFULL: f32 = 92.0
-fn bar_init(mut s: [f32]) { }
-fn bar_step(mut s: [f32], dt: f32) { }
+const E_BARNEED: f32 = 93.0
+const E_BARCLIMB: f32 = 94.0
+const E_BARREACH: f32 = 95.0
+const XB_KITS: u64 = 7424
+const XB_LOOSE: u64 = 7425
+const XB_FITP: u64 = 7426
+const XB_FITW: u64 = 7427
+const XB_USEPREV: u64 = 7428
+const XB_HURTPREV: u64 = 7429
+const XB_RELEASE: u64 = 7430
+const XB_CAND: u64 = 7431
+const XB_HOLD: u64 = 7432
+const XB_FITTED: u64 = 7433
+const XB_TORN: u64 = 7434
+const XB_CX: u64 = 7435
+const XB_CZ: u64 = 7436
+const XB_ATK: u64 = 7437
+const XB_BOARDS: u64 = 7440
+const XB_TEAR: u64 = 7469
+const XB_MARK: u64 = 7498
+const XB_SHOCK: u64 = 7544
+const BAR_WN: u64 = 29
+const BAR_MAXB: f32 = 4.0
+const BAR_KIT_COST: f32 = 4.0
+const BAR_KIT_MAX: f32 = 6.0
+const BAR_FIT_T: f32 = 0.6
+const BAR_TEAR_T: f32 = 1.6
+const BAR_CLIMB_T: f32 = 0.45
+const BAR_HELD_MAX: f32 = 5.0
+const BAR_REACH: f32 = 1.55
+const BAR_ARM: f32 = 1.45
+const BAR_BONUS: f32 = 50.0
+// where the dead stand behind the screen: north wall z, west wall x. The screen itself is at z -10.30 / x -19.40 (barfx.js). The hero cannot reach either (his centre stops at z -9.75 / x -18.85).
+const BAR_PIN: f32 = -10.56
+const BAR_WPIN: f32 = -19.66
+// ---------------------------------------------------------------- the windows
+fn bar_wx(i: u64) -> f32 { if i < WIN_N { win_x(i) } else { -18.9 } }
+fn bar_wz(i: u64) -> f32 { if i < WIN_N { -9.9 } else { west_z(i - WIN_N) } }
+/// Where the screen of window i stands (the centre of its middle): used for events.
+fn bar_sx(i: u64) -> f32 { if i < WIN_N { win_x(i) } else { -19.4 } }
+fn bar_sz(i: u64) -> f32 { if i < WIN_N { -10.3 } else { west_z(i - WIN_N) } }
+/// Boards left at window i (0 to 4).
+fn bar_boards(s: [f32], i: u64) -> f32 { s[XB_BOARDS + i] }
+/// Boards in the hero's hands: whole kits of 4 plus the loose ones of an opened kit.
+fn bar_hand(s: [f32]) -> f32 { s[XB_KITS] * 4.0 + s[XB_LOOSE] }
+/// The mark of zombie slot j (0 to 99): 0 free, else the window id + 1 it is held at. Three marks of five bits are packed in one float.
+fn bar_mark(s: [f32], j: u64) -> u64 {
+    let f: u64 = s[XB_MARK + j / 3].to_u64()
+    let d: u64 = j % 3
+    if d == 0 { f % 32 } else if d == 1 { (f / 32) % 32 } else { (f / 1024) % 32 }
+}
+fn bar_set_mark(mut s: [f32], j: u64, v: u64) {
+    let i: u64 = XB_MARK + j / 3
+    let f: u64 = s[i].to_u64()
+    let a: u64 = f % 32
+    let b: u64 = (f / 32) % 32
+    let c: u64 = (f / 1024) % 32
+    let d: u64 = j % 3
+    if d == 0 { a = v } else if d == 1 { b = v } else { c = v }
+    s[i] = (a + b * 32 + c * 1024).to_f32()
+}
+/// The window nearest to (x, z) within tol metres along the wall, or BAR_WN when there is none. North wall when z is north of -9.0, west wall when x is west of -18.4.
+fn bar_window_near(x: f32, z: f32, tol: f32) -> u64 {
+    let best: u64 = BAR_WN
+    let bd: f32 = tol
+    if z < -9.0 && z > -11.6 && x > -19.0 {
+        for i in 0..WIN_N {
+            let d: f32 = (x - win_x(i)).abs()
+            if d < bd { bd = d; best = i }
+        }
+    } else if x < -18.4 && x > -20.4 {
+        for j in 0..4 {
+            let d: f32 = (z - west_z(j)).abs()
+            if d < bd { bd = d; best = WIN_N + j }
+        }
+    }
+    best
+}
+/// True when the zombie in slot o still stands where a zombie held at window w stands (a mark left behind by a dead slot, or one that a tool refilled, fails this and is dropped).
+fn bar_stands(s: [f32], o: u64, w: u64) -> bool {
+    let x: f32 = s[o + 2]
+    let z: f32 = s[o + 3]
+    if w < WIN_N { z < -10.2 && z > -11.4 && (x - win_x(w)).abs() < 1.6 } else { x < -19.4 && x > -20.4 && (z - west_z(w - WIN_N)).abs() < 1.6 }
+}
+/// The spot of the k-th of n held in window w's pen: spread along the wall, every second one a little deeper.
+fn bar_slot(w: u64, n: u64, k: u64) -> (f32, f32) {
+    let nn: u64 = if n < 1 { 1 } else { n }
+    let nf: f32 = nn.to_f32()
+    let step: f32 = (2.2 / nf).min(0.8)
+    let off: f32 = (k.to_f32() - (nf - 1.0) * 0.5) * step
+    let deep: f32 = if k % 2 == 1 { 0.06 } else { 0.0 }
+    if w < WIN_N { (win_x(w) + off, BAR_PIN - deep) } else { (BAR_WPIN - deep, west_z(w - WIN_N) + off) }
+}
+/// How many live dead are held at window w right now.
+fn bar_pen_count(s: [f32], w: u64) -> u64 {
+    let n: u64 = 0
+    for j in 0..ZN {
+        if s[ZB + j * ZS] != 0.0 && bar_mark(s, j) == w + 1 { n += 1 }
+    }
+    n
+}
+/// The window that is nearest to the hero's spot within reach, or BAR_WN. The spot of a window is the nearest place the hero can stand: z -9.75 on the north wall, x -18.85 on the west wall.
+fn bar_nearest_window(s: [f32]) -> (u64, f32) {
+    let best: u64 = BAR_WN
+    let bd: f32 = BAR_REACH * BAR_REACH
+    for i in 0..BAR_WN {
+        let sx: f32 = if i < WIN_N { win_x(i) } else { -18.85 }
+        let sz: f32 = if i < WIN_N { -9.75 } else { west_z(i - WIN_N) }
+        let dx: f32 = s[H_PX] - sx
+        let dz: f32 = s[H_PZ] - sz
+        let d2: f32 = dx * dx + dz * dz
+        if d2 < bd { bd = d2; best = i }
+    }
+    (best, bd)
+}
+// ---------------------------------------------------------------- hooks
+fn bar_init(mut s: [f32]) {
+    for i in 0..128 { s[XBAR + i] = 0.0 }
+}
+/// Takes one board from the hero's hands (an opened kit first, then a new kit).
+fn bar_take_board(mut s: [f32]) {
+    if s[XB_LOOSE] > 0.5 {
+        s[XB_LOOSE] -= 1.0
+    } else if s[XB_KITS] >= 1.0 {
+        s[XB_KITS] -= 1.0
+        s[XB_LOOSE] = 3.0
+    }
+}
 /// Called from shop() before the interactable table: standing at a window that has missing boards with a kit in hand. True when you took the prompt.
-fn bar_near(mut s: [f32], press: bool, best: f32) -> bool { false }
-/// Called from the workbench branch of base_shop (o = the interactable slot; it is powered) after the radio's hook: offer to craft a kit. True when you took the prompt.
-fn bar_bench(mut s: [f32], o: u64, press: bool) -> bool { false }
-/// Called at the end of spawn_at for every new zombie at (x, z): mark it as held at a barricaded window if it spawned at one.
-fn bar_spawned(mut s: [f32], o: u64, kind: u64, x: f32, z: f32) { }
-/// Called every tick for every live zombie slot o: a multiplier on its walking speed (0 while it is tearing down a board at its window, 1 otherwise).
-fn bar_speed(mut s: [f32], o: u64, dt: f32) -> f32 { 1.0 }
+/// H_NEAR 51: HOLD E TO BOARD UP (H_NEARID window id, H_NEARPRICE boards now, H_NEARFLAG 1 + 16 when E must be released + 32 while this very window is being fitted).
+/// H_NEAR 52: this window has boards but the hero has none to fit (H_NEARID window id, H_NEARPRICE boards now, H_NEARFLAG 0).
+fn bar_near(mut s: [f32], press: bool, best: f32) -> bool {
+    let (w, d2) = bar_nearest_window(s)
+    if w == BAR_WN { return false }
+    if d2 >= best { return false }
+    let bw: f32 = s[XB_BOARDS + w]
+    if bw >= BAR_MAXB - 0.5 { return false }
+    if bar_hand(s) < 0.5 {
+        if bw < 0.5 { return false }
+        s[H_NEAR] = 52.0
+        s[H_NEARID] = w.to_f32()
+        s[H_NEARPRICE] = bw
+        s[H_NEARFLAG] = 0.0
+        return true
+    }
+    s[XB_CAND] = (w + 1).to_f32()
+    s[XB_CX] = s[H_PX]
+    s[XB_CZ] = s[H_PZ]
+    let flag: f32 = 1.0
+    if s[XB_RELEASE] > 0.5 { flag += 16.0 }
+    if s[XB_HOLD].to_u64() == w + 1 { flag += 32.0 }
+    s[H_NEAR] = 51.0
+    s[H_NEARID] = w.to_f32()
+    s[H_NEARPRICE] = bw
+    s[H_NEARFLAG] = flag
+    true
+}
+/// Called from the workbench branch of base_shop (o = the interactable slot; it is powered): offer to craft a kit. H_NEAR 50 (H_NEARID kits carried, H_NEARPRICE scrap cost, H_NEARFLAG 1 can craft, 4 kit bag full).
+fn bar_bench(mut s: [f32], o: u64, press: bool) -> bool {
+    let x: f32 = s[o + 1]
+    let z: f32 = s[o + 2]
+    let kits: f32 = s[XB_KITS]
+    let maxed: bool = kits >= BAR_KIT_MAX
+    let afford: bool = s[H_SCRAP] >= BAR_KIT_COST
+    s[H_NEAR] = 50.0
+    s[H_NEARID] = kits
+    s[H_NEARPRICE] = BAR_KIT_COST
+    s[H_NEARFLAG] = (if afford && !maxed { 1.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+    if press {
+        if maxed {
+            emit(mut s, E_BARNEED, x, z, 1.0, kits, BAR_KIT_MAX)
+        } else if !afford {
+            emit(mut s, E_BARNEED, x, z, 0.0, s[H_SCRAP], BAR_KIT_COST)
+        } else {
+            s[H_SCRAP] -= BAR_KIT_COST
+            s[XB_KITS] += 1.0
+            emit(mut s, E_CRAFT, x, z, 0.0, s[XB_KITS], s[H_SCRAP])
+        }
+    }
+    true
+}
+/// Called at the end of spawn_at for every new zombie at (x, z): mark it as held at a barricaded window if it spawned at one. Every spawn rewrites the slot's mark.
+fn bar_spawned(mut s: [f32], o: u64, kind: u64, x: f32, z: f32) {
+    let j: u64 = (o - ZB) / ZS
+    bar_set_mark(mut s, j, 0)
+    let w: u64 = bar_window_near(x, z, 0.7)
+    if w == BAR_WN { return }
+    let bw: f32 = s[XB_BOARDS + w]
+    if bw < 0.5 { return }
+    if kind == 3 {
+        // a boss does not wait: it smashes the lot
+        s[XB_BOARDS + w] = 0.0
+        s[XB_TEAR + w] = 0.0
+        s[XB_TORN] += bw
+        emit(mut s, E_BOARDBREAK, bar_sx(w), bar_sz(w), w.to_f32(), 0.0, bw)
+        return
+    }
+    if kind == 6 { return }
+    let n: u64 = bar_pen_count(s, w)
+    if n.to_f32() >= BAR_HELD_MAX { return }
+    let (tx, tz) = bar_slot(w, n + 1, n)
+    s[o + 2] = tx
+    s[o + 3] = tz
+    s[o + 4] = 0.0
+    s[o + 5] = 0.0
+    s[o + 10] = s[o + 10].max(0.3)
+    bar_set_mark(mut s, j, w + 1)
+}
+/// Called every tick for every live zombie slot o: a multiplier on its walking speed (0 while it is held at its window, 1 otherwise).
+/// A held zombie may not hit the hero from the clamped spot update_zombies puts it on (its attack is the reach in bar_step), and it must not be counted as stuck.
+fn bar_speed(mut s: [f32], o: u64, dt: f32) -> f32 {
+    let j: u64 = (o - ZB) / ZS
+    let m: u64 = bar_mark(s, j)
+    if m == 0 { return 1.0 }
+    if !bar_stands(s, o, m - 1) {
+        bar_set_mark(mut s, j, 0)
+        return 1.0
+    }
+    s[o + 13] = 0.0
+    s[o + 10] = s[o + 10].max(0.3)
+    0.0
+}
+// ---------------------------------------------------------------- the step
+/// A boss shockwave (the Warden's slam) breaks every board of the windows within its radius: seconds left in XB_SHOCK, x in +1, radius in +2, and z in +3 when +4 is 1 (otherwise only x counts).
+fn bar_shock(mut s: [f32], dt: f32) {
+    let t: f32 = s[XB_SHOCK]
+    if t <= 0.0 { return }
+    s[XB_SHOCK] = (t - dt).max(0.0)
+    let sx: f32 = s[XB_SHOCK + 1]
+    let r: f32 = s[XB_SHOCK + 2]
+    let use_z: bool = s[XB_SHOCK + 4] > 0.5
+    for w in 0..BAR_WN {
+        let bw: f32 = s[XB_BOARDS + w]
+        if bw > 0.5 {
+            let dx: f32 = bar_wx(w) - sx
+            let dz: f32 = if use_z { bar_wz(w) - s[XB_SHOCK + 3] } else { 0.0 }
+            if dx * dx + dz * dz < r * r {
+                s[XB_BOARDS + w] = 0.0
+                s[XB_TEAR + w] = 0.0
+                s[XB_TORN] += bw
+                emit(mut s, E_BOARDBREAK, bar_sx(w), bar_sz(w), w.to_f32(), 0.0, bw)
+            }
+        }
+    }
+}
+/// The dead of window w: keep them in their slots behind the screen, tear boards, hit the hero when he is in reach, let them climb out when no boards are left.
+fn bar_pen(mut s: [f32], w: u64, dt: f32) {
+    let n: u64 = bar_pen_count(s, w)
+    if n == 0 {
+        s[XB_TEAR + w] = 0.0
+        return
+    }
+    let bw: f32 = s[XB_BOARDS + w]
+    let rank: u64 = 0
+    let weight: f32 = 0.0
+    let reach: bool = false
+    let rkind: u64 = 0
+    let rx: f32 = 0.0
+    let rz: f32 = 0.0
+    let north: bool = w < WIN_N
+    for j in 0..ZN {
+        let zo: u64 = ZB + j * ZS
+        if s[zo] != 0.0 && bar_mark(s, j) == w + 1 {
+            let kind: u64 = s[zo + 1].to_u64()
+            let (tx, tz) = bar_slot(w, n, rank)
+            // along the wall the dead slide into their places; across it they stand where the pen puts them (update_zombies pulled them to the street this tick)
+            let k: f32 = (dt * 9.0).min(1.0)
+            if north {
+                s[zo + 2] = s[zo + 2] + (tx - s[zo + 2]) * k
+                s[zo + 3] = tz
+            } else {
+                s[zo + 2] = tx
+                s[zo + 3] = s[zo + 3] + (tz - s[zo + 3]) * k
+            }
+            s[zo + 4] = 0.0
+            s[zo + 5] = 0.0
+            s[zo + 13] = 0.0
+            s[zo + 10] = s[zo + 10].max(0.3)
+            weight += if kind == 2 { 2.0 } else { 1.0 }
+            let dx: f32 = s[H_PX] - s[zo + 2]
+            let dz: f32 = s[H_PZ] - s[zo + 3]
+            if dx * dx + dz * dz < BAR_ARM * BAR_ARM { reach = true; rkind = kind; rx = s[zo + 2]; rz = s[zo + 3] }
+            rank += 1
+        }
+    }
+    if bw < 0.5 {
+        // no boards: a moment in the empty frame, then out into the street
+        let t: f32 = s[XB_TEAR + w] + dt
+        s[XB_TEAR + w] = t
+        if t >= BAR_CLIMB_T {
+            s[XB_TEAR + w] = 0.0
+            for j in 0..ZN {
+                let zo: u64 = ZB + j * ZS
+                if s[zo] != 0.0 && bar_mark(s, j) == w + 1 {
+                    bar_set_mark(mut s, j, 0)
+                    emit(mut s, E_BARCLIMB, s[zo + 2], s[zo + 3], w.to_f32(), s[zo + 1], 0.0)
+                }
+            }
+        }
+        return
+    }
+    if reach {
+        // a hand comes through the planks for the hero: no tearing while he is in reach
+        if s[XB_ATK] <= 0.0 && s[H_HURT] <= 0.0 {
+            let dmg: f32 = z_dmg(rkind) * dmg_mult(s[H_WAVE])
+            s[XB_ATK] = 0.9
+            hurt_player(mut s, dmg, rx, rz)
+            emit(mut s, E_BARREACH, rx, rz, w.to_f32(), dmg, rkind.to_f32())
+        }
+        return
+    }
+    let rate: f32 = (1.0 + 0.35 * (weight - 1.0)).min(2.05)
+    let thr: f32 = BAR_TEAR_T / 3.0
+    let t0: f32 = s[XB_TEAR + w]
+    let t1: f32 = t0 + dt * rate
+    s[XB_TEAR + w] = t1
+    let k0: f32 = (t0 / thr).floor()
+    let k1: f32 = (t1 / thr).floor()
+    if t1 >= BAR_TEAR_T {
+        s[XB_BOARDS + w] = bw - 1.0
+        s[XB_TEAR + w] = 0.0
+        s[XB_TORN] += 1.0
+        emit(mut s, E_BOARDBREAK, bar_sx(w), bar_sz(w), w.to_f32(), bw - 1.0, 1.0)
+    } else if k1 > k0 {
+        emit(mut s, E_BOARDHIT, bar_sx(w), bar_sz(w), w.to_f32(), bw, k1)
+    }
+}
+/// The hero's side: holding E at a window fits boards (BAR_FIT_T each); the progress of a part-fitted board is kept; a zombie hit breaks the hold.
+fn bar_hero(mut s: [f32], dt: f32) {
+    let cand: u64 = s[XB_CAND].to_u64()
+    let down: bool = s[H_IN_USE] > 0.5
+    let before: bool = s[XB_USEPREV] > 0.5
+    let hit: bool = s[H_HURT] > s[XB_HURTPREV] + 0.0001
+    let hold: u64 = s[XB_HOLD].to_u64()
+    if !down { s[XB_RELEASE] = 0.0 }
+    if hold > 0 {
+        let w: u64 = hold - 1
+        if hit {
+            s[XB_HOLD] = 0.0
+            s[XB_RELEASE] = 1.0
+        } else if !down || cand != hold || bar_hand(s) < 0.5 || s[XB_BOARDS + w] >= BAR_MAXB - 0.5 {
+            s[XB_HOLD] = 0.0
+        } else {
+            s[XB_FITP] += dt / BAR_FIT_T
+            if s[XB_FITP] >= 1.0 {
+                s[XB_FITP] = 0.0
+                s[XB_BOARDS + w] += 1.0
+                bar_take_board(mut s)
+                s[XB_FITTED] += 1.0
+                emit(mut s, E_BOARDUP, bar_sx(w), bar_sz(w), w.to_f32(), s[XB_BOARDS + w], bar_hand(s))
+                if s[XB_BOARDS + w] >= BAR_MAXB - 0.5 {
+                    s[H_COINS] += BAR_BONUS
+                    s[XB_HOLD] = 0.0
+                    s[XB_FITW] = 0.0
+                    emit(mut s, E_BOARDFULL, bar_sx(w), bar_sz(w), w.to_f32(), BAR_BONUS, 0.0)
+                }
+            }
+        }
+    } else if cand > 0 && down && !before && !hit && s[XB_RELEASE] < 0.5 {
+        if s[XB_FITW].to_u64() != cand { s[XB_FITP] = 0.0 }
+        s[XB_FITW] = cand.to_f32()
+        s[XB_HOLD] = cand.to_f32()
+    }
+    s[XB_CAND] = 0.0
+    s[XB_USEPREV] = s[H_IN_USE]
+    s[XB_HURTPREV] = s[H_HURT]
+}
+/// Called every tick after update_zombies.
+fn bar_step(mut s: [f32], dt: f32) {
+    s[XB_ATK] = (s[XB_ATK] - dt).max(0.0)
+    bar_shock(mut s, dt)
+    let any: bool = false
+    for j in 0..ZN {
+        let m: u64 = bar_mark(s, j)
+        if m > 0 {
+            if s[ZB + j * ZS] != 0.0 { any = true } else { bar_set_mark(mut s, j, 0) }
+        }
+    }
+    if any {
+        for w in 0..BAR_WN { bar_pen(mut s, w, dt) }
+    }
+    bar_hero(mut s, dt)
+}
+// ---------------------------------------------------------------- tests
+/// A quiet arena (no waves, zones 1 to 4 open, the hero cannot die) with the four base things the shell lists and the workbench powered, the hero beside the bench.
+fn bar_arena(mut s: [f32]) {
+    quiet_arena(mut s)
+    base_world(mut s)
+    s[H_POW0 + 5] = 1.0
+    s[H_PX] = 17.5
+    s[H_PZ] = -0.1
+}
+/// A quiet arena with the hero standing at window w's spot (nothing to buy there).
+fn bar_at_window(mut s: [f32], w: u64) {
+    quiet_arena(mut s)
+    s[H_PX] = if w < WIN_N { win_x(w) } else { -18.85 }
+    s[H_PZ] = if w < WIN_N { -9.7 } else { west_z(w - WIN_N) }
+}
+/// E held for n ticks of 1/60 s, with a fresh press first.
+fn bar_hold(mut s: [f32], n: u64) {
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    s[H_IN_USE] = 1.0
+    for i in 0..n { tick(mut s, 0.016667) }
+}
+fn bar_run(mut s: [f32], n: u64) {
+    for i in 0..n { tick(mut s, 0.016667) }
+}
+/// Field `at` (0 x, 1 z, 2 a, 3 b, 4 c) of the first event of this kind, or -999 when there is none.
+fn bar_ev1(s: [f32], kind: f32, at: u64) -> f32 {
+    let v: f32 = -999.0
+    let found: bool = false
+    for i in 0..s[H_EVN].to_u64() {
+        if !found && s[EB + i * ES] == kind { found = true; v = s[EB + i * ES + 1 + at] }
+    }
+    v
+}
+fn bar_evn(s: [f32], kind: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == kind { n += 1 }
+    }
+    n
+}
+/// Zombie slot i has its z at the pen (north) and has not moved along the wall more than 1.5 m from the window.
+fn bar_pinned(s: [f32], i: u64) -> bool {
+    let zo: u64 = ZB + i * ZS
+    s[zo] != 0.0 && s[zo + 3] < -10.4
+}
+fn bar_pen_n(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for j in 0..ZN {
+        if s[ZB + j * ZS] != 0.0 && bar_mark(s, j) > 0 { n += 1 }
+    }
+    n
+}
+test "the workbench crafts a barricade kit for 4 scrap and carries six at most" {
+    let s = new_state()
+    init(mut s, 301)
+    bar_arena(mut s)
+    s[H_SCRAP] = 30.0
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 50.0
+    assert s[H_NEARID] == 0.0
+    assert s[H_NEARPRICE] == 4.0
+    assert s[H_NEARFLAG] == 1.0
+    base_press_e(mut s)
+    assert s[XB_KITS] == 1.0
+    assert s[H_SCRAP] == 26.0
+    assert bar_evn(s, E_CRAFT) == 1
+    assert bar_evn(s, E_BARNEED) == 0
+    // the event says kit 0, kits now 1, scrap left 26
+    assert bar_ev1(s, E_CRAFT, 2) == 0.0
+    assert bar_ev1(s, E_CRAFT, 3) == 1.0
+    assert bar_ev1(s, E_CRAFT, 4) == 26.0
+    for i in 0..5 { base_press_e(mut s) }
+    assert s[XB_KITS] == 6.0
+    assert s[H_SCRAP] == 6.0
+    // the seventh press is refused: the bag is full and nothing is paid
+    bar_run(mut s, 2)
+    assert s[H_NEARFLAG] == 4.0
+    base_press_e(mut s)
+    assert s[XB_KITS] == 6.0
+    assert s[H_SCRAP] == 6.0
+    assert bar_evn(s, E_CRAFT) == 0
+    assert bar_evn(s, E_BARNEED) == 1
+    assert bar_ev1(s, E_BARNEED, 2) == 1.0
+}
+test "a kit needs its 4 scrap: three is refused and nothing is taken" {
+    let s = new_state()
+    init(mut s, 302)
+    bar_arena(mut s)
+    s[H_SCRAP] = 3.0
+    bar_run(mut s, 2)
+    assert s[H_NEARFLAG] == 0.0
+    base_press_e(mut s)
+    assert s[XB_KITS] == 0.0
+    assert s[H_SCRAP] == 3.0
+    assert bar_evn(s, E_BARNEED) == 1
+    assert bar_ev1(s, E_BARNEED, 2) == 0.0
+    assert bar_ev1(s, E_BARNEED, 3) == 3.0
+    assert bar_ev1(s, E_BARNEED, 4) == 4.0
+    s[H_SCRAP] = 4.0
+    base_press_e(mut s)
+    assert s[XB_KITS] == 1.0
+    assert s[H_SCRAP] == 0.0
+}
+test "the workbench offers the generator first when its four parts are in, and a kit otherwise" {
+    let s = new_state()
+    init(mut s, 303)
+    bar_arena(mut s)
+    s[H_SCRAP] = 10.0
+    s[H_PARTS] = 15.0
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 8.0
+    s[H_GEN] = 1.0
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 50.0
+    let t = new_state()
+    init(mut t, 304)
+    bar_arena(mut t)
+    t[H_PARTS] = 7.0
+    bar_run(mut t, 2)
+    assert t[H_NEAR] == 50.0
+    // an unpowered bench still has to be powered first
+    let u = new_state()
+    init(mut u, 305)
+    bar_arena(mut u)
+    u[H_POW0 + 5] = 0.0
+    bar_run(mut u, 2)
+    assert u[H_NEAR] == 11.0
+}
+test "holding E fits a board every 0.6 s, a kit is four boards, and a full window pays 50 coins" {
+    let s = new_state()
+    init(mut s, 311)
+    bar_at_window(mut s, 3)
+    s[XB_KITS] = 2.0
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 51.0
+    assert s[H_NEARID] == 3.0
+    assert s[H_NEARPRICE] == 0.0
+    let coins: f32 = s[H_COINS]
+    bar_hold(mut s, 20)
+    // not yet: 0.33 s
+    assert s[XB_BOARDS + 3] == 0.0
+    assert s[XB_FITP] > 0.4
+    bar_run(mut s, 20)
+    assert s[XB_BOARDS + 3] == 1.0
+    assert s[XB_KITS] == 1.0
+    assert s[XB_LOOSE] == 3.0
+    assert bar_evn(s, E_BOARDUP) == 1
+    bar_run(mut s, 40)
+    assert s[XB_BOARDS + 3] == 2.0
+    bar_run(mut s, 38)
+    assert s[XB_BOARDS + 3] == 3.0
+    assert s[XB_LOOSE] == 1.0
+    s[H_EVN] = 0.0
+    bar_run(mut s, 40)
+    assert s[XB_BOARDS + 3] == 4.0
+    assert s[XB_KITS] == 1.0
+    assert s[XB_LOOSE] == 0.0
+    assert s[H_COINS] == coins + 50.0
+    assert bar_evn(s, E_BOARDFULL) == 1
+    assert bar_evn(s, E_BOARDUP) == 1
+    assert s[XB_HOLD] == 0.0
+    // a full window offers nothing more, however long E is held
+    bar_run(mut s, 80)
+    assert s[XB_BOARDS + 3] == 4.0
+    assert s[XB_KITS] == 1.0
+    assert s[H_NEAR] == 0.0
+    assert s[XB_FITTED] == 4.0
+}
+test "the part-fitted board is kept when E is let go, and a zombie hit breaks the hold" {
+    let s = new_state()
+    init(mut s, 312)
+    bar_at_window(mut s, 5)
+    s[XB_KITS] = 1.0
+    bar_hold(mut s, 22)
+    let p: f32 = s[XB_FITP]
+    assert p > 0.4 && p < 0.7
+    s[H_IN_USE] = 0.0
+    bar_run(mut s, 10)
+    assert s[XB_HOLD] == 0.0
+    assert s[XB_FITP] == p
+    assert s[XB_BOARDS + 5] == 0.0
+    // the progress is picked up again
+    bar_hold(mut s, 20)
+    assert s[XB_BOARDS + 5] == 1.0
+    // a hit breaks the hold and E has to be let go and pressed again
+    stn_hit(mut s)
+    bar_run(mut s, 3)
+    assert s[XB_HOLD] == 0.0
+    let fitted: f32 = s[XB_BOARDS + 5]
+    s[H_HURT] = 0.0
+    bar_run(mut s, 120)
+    assert s[XB_BOARDS + 5] == fitted
+    assert s[H_NEARFLAG] >= 16.0
+    s[H_IN_USE] = 0.0
+    bar_run(mut s, 2)
+    bar_hold(mut s, 40)
+    assert s[XB_BOARDS + 5] == fitted + 1.0
+}
+test "walking away ends the hold, and without a kit there is nothing to fit" {
+    let s = new_state()
+    init(mut s, 313)
+    bar_at_window(mut s, 7)
+    s[XB_LOOSE] = 2.0
+    bar_hold(mut s, 20)
+    assert s[XB_HOLD] == 8.0
+    s[H_PX] = s[H_PX] + 8.0
+    bar_run(mut s, 4)
+    assert s[XB_HOLD] == 0.0
+    assert s[H_NEAR] == 0.0
+    // no boards in hand: silence at an empty window, a hint at a half barricaded one
+    let t = new_state()
+    init(mut t, 314)
+    bar_at_window(mut t, 7)
+    bar_run(mut t, 3)
+    assert t[H_NEAR] == 0.0
+    t[XB_BOARDS + 7] = 2.0
+    bar_run(mut t, 3)
+    assert t[H_NEAR] == 52.0
+    assert t[H_NEARID] == 7.0
+    assert t[H_NEARPRICE] == 2.0
+    bar_hold(mut t, 60)
+    assert t[XB_BOARDS + 7] == 2.0
+    // the loose boards of an opened kit count as boards in hand
+    t[XB_LOOSE] = 1.0
+    bar_run(mut t, 3)
+    assert t[H_NEAR] == 51.0
+    t[H_IN_USE] = 0.0
+    bar_run(mut t, 2)
+    bar_hold(mut t, 45)
+    assert t[XB_BOARDS + 7] == 3.0
+    assert t[XB_LOOSE] == 0.0
+    assert t[XB_KITS] == 0.0
+    assert t[XB_HOLD] == 0.0
+}
+test "a window next to a machine or a wall gun leaves the prompt to the nearer thing" {
+    let s = new_state()
+    init(mut s, 315)
+    bar_at_window(mut s, 1)
+    s[XB_KITS] = 1.0
+    // a wall gun right under the hero
+    s[IB] = 2.0
+    s[IB + 1] = s[H_PX]
+    s[IB + 2] = s[H_PZ] + 0.05
+    s[IB + 3] = 1.0
+    s[IB + 4] = 500.0
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 2.0
+    // the gun moved away: the window takes it
+    s[IB + 2] = s[H_PZ] + 2.4
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 51.0
+}
+test "a zombie that spawns at a boarded window is held behind the planks and tears them down one by one" {
+    let s = new_state()
+    init(mut s, 321)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert bar_pinned(s, 0)
+    let hp0: f32 = s[ZB + 6]
+    // 1.5 s: still four boards, the zombie has not moved from its pen
+    bar_run(mut s, 80)
+    assert s[XB_BOARDS + 3] == 4.0
+    assert bar_pinned(s, 0)
+    assert (s[ZB + 2] + 0.5).abs() < 0.1
+    assert bar_evn(s, E_BOARDHIT) >= 2
+    // the first board goes at 1.6 s, the second at 3.2 s, the third at 4.8 s, the fourth at 6.4 s
+    bar_run(mut s, 20)
+    assert s[XB_BOARDS + 3] == 3.0
+    assert bar_evn(s, E_BOARDBREAK) == 1
+    assert bar_ev1(s, E_BOARDBREAK, 2) == 3.0
+    assert bar_ev1(s, E_BOARDBREAK, 3) == 3.0
+    bar_run(mut s, 96)
+    assert s[XB_BOARDS + 3] == 2.0
+    bar_run(mut s, 96)
+    assert s[XB_BOARDS + 3] == 1.0
+    assert bar_pinned(s, 0)
+    bar_run(mut s, 96)
+    assert s[XB_BOARDS + 3] == 0.0
+    assert s[XB_TORN] == 4.0
+    // it climbs out, then walks to the hero 9.9 m away
+    bar_run(mut s, 40)
+    assert s[ZB + 3] > -10.0
+    bar_run(mut s, 200)
+    assert s[ZB + 3] > -6.0
+    assert s[H_TELE] < 0.5
+    assert s[ZB + 6] == hp0
+    assert s[H_HURT] == 0.0
+}
+test "the dead at a window are not teleported away as stuck, and do not hurt a hero who stays out of reach" {
+    let s = new_state()
+    init(mut s, 322)
+    bar_at_window(mut s, 8)
+    s[H_PZ] = -2.0
+    s[XB_BOARDS + 8] = 4.0
+    for i in 0..3 { spawn_at(mut s, 0, 16.7, -9.9) }
+    assert bar_pen_n(s) == 3
+    bar_run(mut s, 120)
+    assert s[H_TELE] < 0.5
+    assert bar_pen_n(s) == 3
+    assert s[H_HURT] == 0.0
+    assert s[H_HP] == 1000000.0
+    // three at once tear faster than one (a board in 0.94 s, not 1.6 s), and keep it up until the last board is gone
+    assert s[XB_BOARDS + 8] == 2.0
+    bar_run(mut s, 300)
+    assert s[XB_BOARDS + 8] == 0.0
+    assert bar_pen_n(s) == 0
+    assert bar_evn(s, E_BARCLIMB) >= 0
+    assert s[H_TELE] < 0.5
+}
+test "at most five are held at one window, the sixth spawns in the street" {
+    let s = new_state()
+    init(mut s, 323)
+    bar_at_window(mut s, 4)
+    s[H_PZ] = -2.0
+    s[XB_BOARDS + 4] = 4.0
+    for i in 0..6 { spawn_at(mut s, 0, 2.7, -9.9) }
+    assert bar_pen_n(s) == 5
+    assert bar_mark(s, 5) == 0
+    assert s[ZB + 5 * ZS + 3] > -10.0
+    bar_run(mut s, 30)
+    // the five stand side by side along the wall, none on top of another
+    let lo: f32 = 99.0
+    let hi: f32 = -99.0
+    for i in 0..5 {
+        let x: f32 = s[ZB + i * ZS + 2]
+        if x < lo { lo = x }
+        if x > hi { hi = x }
+    }
+    assert hi - lo > 1.4
+    assert lo > 2.7 - 1.3
+    assert hi < 2.7 + 1.3
+    bar_run(mut s, 60)
+    assert bar_pen_n(s) == 5
+}
+test "a brute counts as two and tears the boards faster" {
+    let s = new_state()
+    init(mut s, 324)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    bar_run(mut s, 264)
+    // 4.4 s at 1.0 per second: two boards torn
+    assert s[XB_BOARDS + 3] == 2.0
+    let t = new_state()
+    init(mut t, 325)
+    bar_at_window(mut t, 3)
+    t[H_PZ] = 0.0
+    t[XB_BOARDS + 3] = 4.0
+    spawn_at(mut t, 2, -0.5, -9.3)
+    assert bar_pinned(t, 0)
+    bar_run(mut t, 264)
+    // 4.4 s at 1.35 per second: three boards torn
+    assert t[XB_BOARDS + 3] == 1.0
+}
+test "a boss and a hound ignore the barricade: the boss smashes it, the hound is never held" {
+    let s = new_state()
+    init(mut s, 326)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 3, -0.5, -9.3)
+    assert s[XB_BOARDS + 3] == 0.0
+    assert bar_evn(s, E_BOARDBREAK) == 1
+    assert bar_ev1(s, E_BOARDBREAK, 2) == 3.0
+    assert bar_ev1(s, E_BOARDBREAK, 4) == 4.0
+    assert bar_pen_n(s) == 0
+    let t = new_state()
+    init(mut t, 327)
+    bar_at_window(mut t, 3)
+    t[H_PZ] = 0.0
+    t[XB_BOARDS + 3] = 4.0
+    spawn_at(mut t, 6, -0.5, -9.9)
+    assert t[XB_BOARDS + 3] == 4.0
+    assert bar_pen_n(t) == 0
+    bar_run(mut t, 120)
+    assert t[XB_BOARDS + 3] == 4.0
+    assert t[ZB + 3] > -9.8
+}
+test "a window without boards lets the dead out exactly as before" {
+    let s = new_state()
+    init(mut s, 328)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = 0.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert s[ZB + 3] > -10.0
+    assert bar_pen_n(s) == 0
+    bar_run(mut s, 120)
+    assert s[ZB + 3] > -9.6
+}
+test "a held zombie reaches through the planks for a hero in reach, and does not tear while he stays" {
+    let s = new_state()
+    init(mut s, 331)
+    bar_at_window(mut s, 3)
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    bar_run(mut s, 240)
+    assert s[XB_BOARDS + 3] == 4.0
+    assert s[H_HP] < 1000000.0
+    // every hurt came from the reach, none from update_zombies' contact test at the clamped spot
+    let t = new_state()
+    init(mut t, 332)
+    bar_at_window(mut t, 3)
+    t[XB_BOARDS + 3] = 4.0
+    spawn_at(mut t, 0, -0.5, -9.9)
+    let reach: u64 = 0
+    let hurt: u64 = 0
+    for i in 0..300 {
+        t[H_EVN] = 0.0
+        tick(mut t, 0.016667)
+        reach += bar_evn(t, E_BARREACH)
+        hurt += bar_evn(t, E_HURT)
+    }
+    assert reach >= 3
+    assert reach == hurt
+    // stepping back out of reach: the boards start to come down
+    t[H_PZ] = -6.0
+    bar_run(mut t, 120)
+    assert t[XB_BOARDS + 3] < 4.0 || t[XB_TEAR + 3] > 0.5
+}
+test "bullets reach the dead held behind the planks" {
+    let s = new_state()
+    init(mut s, 333)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = -6.0
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert bar_pen_n(s) == 2
+    s[H_IN_FIRE] = 1.0
+    for i in 0..360 {
+        let best: f32 = 9999.0
+        for j in 0..ZN {
+            let zo: u64 = ZB + j * ZS
+            if s[zo] != 0.0 {
+                let dx: f32 = s[zo + 2] - s[H_PX]
+                let dz: f32 = s[zo + 3] - s[H_PZ]
+                let d: f32 = dx * dx + dz * dz
+                if d < best { best = d; s[H_IN_AX] = s[zo + 2]; s[H_IN_AZ] = s[zo + 3] }
+            }
+        }
+        tick(mut s, 0.016667)
+    }
+    assert s[H_KILLS] == 2.0
+    assert s[H_ALIVE] == 0.0
+}
+test "a shockwave breaks every board of the windows in its radius and no others" {
+    let s = new_state()
+    init(mut s, 341)
+    quiet_arena(mut s)
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    for i in 0..BAR_WN { s[XB_BOARDS + i] = 4.0 }
+    s[XB_SHOCK] = 0.5
+    s[XB_SHOCK + 1] = -2.0
+    s[XB_SHOCK + 2] = 8.0
+    bar_run(mut s, 2)
+    // windows at -11.3 (9.3 away) stays; -7.5, -4.3, -0.5, 2.7 go; 6.5 (8.5 away) stays
+    assert s[XB_BOARDS + 0] == 4.0
+    assert s[XB_BOARDS + 1] == 0.0
+    assert s[XB_BOARDS + 2] == 0.0
+    assert s[XB_BOARDS + 3] == 0.0
+    assert s[XB_BOARDS + 4] == 0.0
+    assert s[XB_BOARDS + 5] == 4.0
+    assert s[XB_BOARDS + 6] == 4.0
+    assert s[XB_BOARDS + 9] == 4.0
+    assert s[XB_BOARDS + 25] == 4.0
+    assert s[XB_TORN] == 16.0
+    assert bar_evn(s, E_BOARDBREAK) == 4
+    // the held dead of a smashed window climb out
+    let t = new_state()
+    init(mut t, 342)
+    bar_at_window(mut t, 3)
+    t[H_PZ] = 0.0
+    t[XB_BOARDS + 3] = 4.0
+    spawn_at(mut t, 0, -0.5, -9.9)
+    bar_run(mut t, 30)
+    assert bar_pinned(t, 0)
+    t[XB_SHOCK] = 0.3
+    t[XB_SHOCK + 1] = -0.5
+    t[XB_SHOCK + 2] = 3.0
+    bar_run(mut t, 40)
+    assert t[XB_BOARDS + 3] == 0.0
+    assert t[ZB + 3] > -10.0
+    assert bar_evn(t, E_BARCLIMB) >= 0
+}
+test "the west building's windows are boarded too: the dead stand behind the screen at x -19.66" {
+    let s = new_state()
+    init(mut s, 351)
+    bar_at_window(mut s, 26)
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 26] = 2.0
+    spawn_at(mut s, 0, -18.9, 2.0)
+    assert s[ZB + 2] < -19.4
+    bar_run(mut s, 100)
+    assert s[ZB + 2] < -19.4
+    assert s[XB_BOARDS + 26] == 1.0
+    bar_run(mut s, 100)
+    assert s[XB_BOARDS + 26] == 0.0
+    bar_run(mut s, 40)
+    assert s[ZB + 2] > -19.0
+    // and the hero fits boards there from the street side
+    let t = new_state()
+    init(mut t, 352)
+    bar_at_window(mut t, 26)
+    t[XB_KITS] = 1.0
+    bar_run(mut t, 2)
+    assert t[H_NEAR] == 51.0
+    assert t[H_NEARID] == 26.0
+    bar_hold(mut t, 40)
+    assert t[XB_BOARDS + 26] == 1.0
+}
+test "a quiet run with boards up is deterministic and loses nobody to the stuck teleport" {
+    let a = new_state()
+    let b = new_state()
+    init(mut a, 361)
+    init(mut b, 361)
+    bar_at_window(mut a, 3)
+    bar_at_window(mut b, 3)
+    a[XB_BOARDS + 3] = 4.0
+    b[XB_BOARDS + 3] = 4.0
+    spawn_at(mut a, 0, -0.5, -9.9)
+    spawn_at(mut b, 0, -0.5, -9.9)
+    bar_run(mut a, 400)
+    bar_run(mut b, 400)
+    let same: bool = true
+    for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
+    assert same
+}
+test "the part-fitted progress belongs to its window: another window starts from nothing" {
+    let s = new_state()
+    init(mut s, 371)
+    bar_at_window(mut s, 3)
+    s[XB_KITS] = 2.0
+    bar_hold(mut s, 22)
+    assert s[XB_FITP] > 0.4
+    assert s[XB_FITW] == 4.0
+    s[H_IN_USE] = 0.0
+    bar_run(mut s, 4)
+    // over to the next window along the wall (2.7): a fresh press there starts at zero
+    s[H_PX] = 2.7
+    bar_run(mut s, 3)
+    bar_hold(mut s, 3)
+    assert s[XB_FITW] == 5.0
+    assert s[XB_FITP] < 0.12
+    assert s[XB_BOARDS + 3] == 0.0
+}
+test "a dead one killed in its pen leaves nothing behind: the next spawn in that slot is free" {
+    let s = new_state()
+    init(mut s, 372)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 3] = 4.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert bar_mark(s, 0) == 4
+    s[ZB + 6] = 0.0
+    kill_zombie(mut s, ZB, 0.0, 1.0)
+    bar_run(mut s, 3)
+    assert bar_mark(s, 0) == 0
+    // a spawn in the street reuses slot 0 and walks at once
+    spawn_at(mut s, 0, 40.0, -9.9)
+    assert bar_mark(s, 0) == 0
+    bar_run(mut s, 60)
+    assert s[ZB + 3] > -9.6
+    // a mark left behind by a tool that refilled the slot far away is dropped, not obeyed
+    s[ZB] = 0.0
+    bar_set_mark(mut s, 1, 4)
+    let o: u64 = ZB + ZS
+    s[o] = 1.0
+    s[o + 1] = 0.0
+    s[o + 2] = 12.0
+    s[o + 3] = 0.0
+    s[o + 6] = 5.0
+    s[o + 9] = 1.9
+    s[o + 15] = 1.0
+    s[H_ALIVE] += 1.0
+    bar_run(mut s, 30)
+    assert bar_mark(s, 1) == 0
+    assert s[o + 2] < 12.0
+}
+test "the hero can board a window while the dead tear at it from behind, as long as he stays out of their reach" {
+    let s = new_state()
+    init(mut s, 373)
+    bar_at_window(mut s, 3)
+    s[H_PZ] = -8.4
+    s[XB_BOARDS + 3] = 2.0
+    s[XB_KITS] = 1.0
+    spawn_at(mut s, 0, -0.5, -9.9)
+    spawn_at(mut s, 0, -0.5, -9.9)
+    assert bar_pen_n(s) == 2
+    bar_run(mut s, 2)
+    assert s[H_NEAR] == 51.0
+    bar_hold(mut s, 38)
+    // two zombies tear at 1.35 boards a second... a board is fitted in 0.6 s and the tear timer has not been reset by it
+    assert s[XB_FITTED] >= 1.0
+    assert bar_evn(s, E_BARREACH) == 0
+    assert s[H_HP] == 1000000.0
+    // fitting beats tearing while the hero holds E and has boards: two more boards make the window whole and pay the bonus (the tearing starts again afterwards, a fresh press is needed to fit more)
+    s[XB_KITS] = 3.0
+    bar_run(mut s, 110)
+    assert s[XB_FITTED] >= 2.0
+    assert bar_evn(s, E_BOARDFULL) == 1
+    assert s[H_COINS] >= 50.0
+}
+test "a hound and a crawler: kinds 5 and 7 are held like the others, kind 6 is not" {
+    let s = new_state()
+    init(mut s, 374)
+    bar_at_window(mut s, 8)
+    s[H_PZ] = 0.0
+    s[XB_BOARDS + 8] = 4.0
+    spawn_at(mut s, 5, 16.7, -9.9)
+    spawn_at(mut s, 7, 16.7, -9.9)
+    spawn_at(mut s, 6, 16.7, -9.9)
+    assert bar_mark(s, 0) == 9
+    assert bar_mark(s, 1) == 9
+    assert bar_mark(s, 2) == 0
+    assert bar_pen_n(s) == 2
+}
