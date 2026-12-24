@@ -153,7 +153,7 @@ function ladle(S, p, fx) {
   for (const s of [-1, 1]) { pipe(st.ink('#6a6674'), [0, 1.8, s * 1.0], [0, 1.8, s * 1.4], .14, 8); pl.ink('#8a8696'); pl.beam([0, 1.8, s * 1.35], [0, 4.1, s * .2], .1, .1); }
   cbox(pl.ink('#d8a020'), .5, .5, .5, 0, 4.2, 0, { c: .05 }); pipe(st.ink('#2a2830'), [0, 4.45, 0], [0, 7.4, 0], .04, 5);
   // the bridge crane over the pit: a beam from wall to wall with a trolley
-  cbox(pl.ink('#7a5a30'), .4, .55, 21.4, 0, 7.6, 0, { c: .05 }); cbox(pl.ink('#2a2830'), 1.0, .5, 1.1, 0, 7.2, 0, { c: .05 }); for (const s of [-1, 1]) { cbox(pl.ink('#4a4654'), .7, 8.0, .7, 0, 4, s * 10.5, { c: .04 }); }
+  cbox(pl.ink('#5a4a40'), .3, .4, 21.4, 0, 7.6, 0, { c: .04 }); cbox(pl.ink('#2a2830'), 1.0, .5, 1.1, 0, 7.2, 0, { c: .05 }); for (const s of [-1, 1]) { cbox(pl.ink('#4a4654'), .7, 8.0, .7, 0, 4, s * 10.5, { c: .04 }); }
   fx.embers.push([p.x, 2.3, p.z]); S.at();
 }
 function slagpot(S, p, fx) {

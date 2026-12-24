@@ -550,7 +550,7 @@ function frame(ts) {
   shadows.reset(); updateHero(f, dt); updateZombies(f, dt); updateCorpses(dt); updatePickups(f, dt); updateGates(f, dt); updateParticles(dt); cfx.frame(dt, f); bfx.frame(dt, f); updateHud(f, dt); cfx.hud(f); bfx.hud(f);
   // camera: follow, lead toward the aim a little
   const aimLead = mode === 'play' ? 1.6 : 0, lx = f[H.IN_AX] - f[H.PX], lz = f[H.IN_AZ] - f[H.PZ], ll = Math.hypot(lx, lz) || 1, k = Math.min(1, dt * 4.5);
-  const tx = clamp(f[H.PX] + lx / ll * aimLead + 3.2, -13, 44 + Math.max(0, f[H.ZONES] - 4) * 23), tz = clamp(f[H.PZ] + lz / ll * aimLead * .6, -5.2, 5.2); camX += (tx - camX) * k; camZ += (tz - camZ) * k;
+  const tx = clamp(f[H.PX] + lx / ll * aimLead + 3.2, -13, 44 + Math.max(0, f[H.ZONES] - 4) * 25), tz = clamp(f[H.PZ] + lz / ll * aimLead * .6, -5.2, 5.2); camX += (tx - camX) * k; camZ += (tz - camZ) * k;
   const sh = shake * shake * .25, jx = (Math.random() - .5) * sh, jz = (Math.random() - .5) * sh; fovK += ((f[H.BOSSHP] > 0 ? 3 : 0) - fovK) * dt;
   CAM.pos.set(camX + jx, 20.5 + fovK * .5, camZ + 13.4 + jz); CAM.look.set(camX + jx, 0, camZ - .8 + jz); CAM.fov = 42 + fovK; focus = { x: camX, z: camZ };
   if (camOv) { CAM.pos.set(...camOv.pos); CAM.look.set(...camOv.look); CAM.fov = camOv.fov || 42; focus = { x: camOv.look[0], z: camOv.look[2] }; }   // tools/zones.mjs: a fixed camera for overview shots
