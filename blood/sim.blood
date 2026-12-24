@@ -1762,6 +1762,7 @@ test "the dead come out of the shopfront windows and the manholes" {
 test "slots, wall guns, perks and Pack-a-Punch" {
     let s = new_state()
     init(mut s, 2)
+    stn_power_all(mut s)
     s[H_COINS] = 20000.0
     s[H_ZONES] = 4.0
     // a wall gun, a perk machine and a Pack-a-Punch machine in a row

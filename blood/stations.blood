@@ -1,17 +1,641 @@
 namespace deadink
 // Stations: the hold-to-power rules for the workbench and the five machines (four perks and Pack-a-Punch).
-// Owner: the stations work package. Round 5 base: stubs only, every hook below does nothing yet.
+// Owner: the stations work package.
+// Every station starts UNPOWERED. Standing within reach of one (it is the nearest thing you can use) and pressing E starts a hold; while E stays down the station's power fills at a steady rate.
+// Letting go of E, or walking out of reach, ends the hold and KEEPS the progress. A zombie hit on the hero (H_HURT jumps up) breaks the hold: E must be let go and pressed again, the progress stays.
+// At 1.0 the station is powered for the rest of the run (init clears it). Only powered machines sell and only a powered workbench builds. The generator has nothing to do with it.
 // Header slots: H_POW0 + id (progress 0 to 1, 1 = powered; ids 0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch, 5 workbench),
-// H_HOLD (station id + 1 being held right now, 0 none), H_HOLDP (its progress). Events 60 to 69 are yours. The spare block XB 7168 to 7295 is yours.
+// H_HOLD (station id + 1 being held right now, 0 none), H_HOLDP (its progress, 0 when none). The spare block XS 7168 to 7295 is mine (layout below).
+// Events 60 to 64, all x z = the spot where the hero stands to use the station (the machine's interactable point), then a = station id:
+//   60 hold started (b = progress so far), 61 a tick (b = progress, c = step 1 to 7 of 8: one every eighth), 62 hold ended by letting go or walking away (b = progress),
+//   63 powered (b = 1, c = how many of the six stations are powered now), 64 a zombie hit broke the hold (b = progress).
+// The prompt: while the nearest thing is an unpowered station H_NEAR is 11 (not the machine's own kind), H_NEARID the station id, H_NEARPRICE 0 and H_NEARFLAG 1 (+16 when E must be released and pressed
+// again after a hit, +32 while this very station is being held).
 const E_HOLDSTART: f32 = 60.0
 const E_HOLDTICK: f32 = 61.0
 const E_HOLDEND: f32 = 62.0
 const E_POWERED: f32 = 63.0
 const E_HOLDHIT: f32 = 64.0
 const XS: u64 = 7168
-fn stations_init(mut s: [f32]) { }
-/// Called every tick after base_step, with the step length. Advances the progress of the station held this frame.
-fn stations_step(mut s: [f32], dt: f32) { }
-/// Called from shop() with the nearest buyable thing's slot o (kinds 1 perk, 3 Pack-a-Punch, 8 workbench are yours to gate). Return true when it is locked
-/// and you have set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt; shop() then stops. Return false to let shop() carry on as before.
-fn stations_gate(mut s: [f32], o: u64) -> bool { false }
+// the spare block: 0 candidate (station id + 1 of the unpowered station that is the nearest thing this tick, 0 none), 1 and 2 where to stand for it, 3 use key last tick,
+// 4 H_HURT last tick, 5 1 = E must be released before a new hold may start, 6 and 7 where the current hold started (for its end event)
+const XS_CAND: u64 = 7168
+const XS_CX: u64 = 7169
+const XS_CZ: u64 = 7170
+const XS_USEPREV: u64 = 7171
+const XS_HURTPREV: u64 = 7172
+const XS_RELEASE: u64 = 7173
+const XS_HX: u64 = 7174
+const XS_HZ: u64 = 7175
+// seconds of holding E to power a station (tune here)
+const STN_N: u64 = 6
+const STN_T_PERK: f32 = 5.0
+const STN_T_PAP: f32 = 8.0
+const STN_T_BENCH: f32 = 8.0
+const STN_STEPS: f32 = 8.0
+/// The station an interactable stands for: kind 1 is the perk id (0 to 3), Pack-a-Punch (kind 3) is 4, the workbench (kind 8) is 5, anything else 99.
+fn stn_id_of(s: [f32], o: u64) -> u64 {
+    let kind: u64 = s[o].to_u64()
+    if kind == 1 {
+        let id: u64 = s[o + 3].to_u64()
+        if id > 3 { return 3 }
+        return id
+    }
+    if kind == 3 { return 4 }
+    if kind == 8 { return 5 }
+    99
+}
+/// Seconds of holding E that power station `id`.
+fn stn_secs(id: u64) -> f32 {
+    if id == 4 { return STN_T_PAP }
+    if id == 5 { return STN_T_BENCH }
+    STN_T_PERK
+}
+fn stn_powered(s: [f32], id: u64) -> bool { s[H_POW0 + id] >= 1.0 }
+fn stn_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..STN_N {
+        if s[H_POW0 + i] >= 1.0 { n += 1 }
+    }
+    n
+}
+fn stations_init(mut s: [f32]) {
+    for i in 0..STN_N { s[H_POW0 + i] = 0.0 }
+    s[H_HOLD] = 0.0
+    s[H_HOLDP] = 0.0
+    for i in 0..16 { s[XS + i] = 0.0 }
+}
+/// Called every tick after base_step, with the step length. Advances the progress of the station held this frame and starts, ends or breaks holds.
+fn stations_step(mut s: [f32], dt: f32) {
+    let cand: u64 = s[XS_CAND].to_u64()
+    let down: bool = s[H_IN_USE] > 0.5
+    let before: bool = s[XS_USEPREV] > 0.5
+    let hit: bool = s[H_HURT] > s[XS_HURTPREV] + 0.0001
+    let hold: u64 = s[H_HOLD].to_u64()
+    if !down { s[XS_RELEASE] = 0.0 }
+    if hold > 0 {
+        let id: u64 = hold - 1
+        let hx: f32 = s[XS_HX]
+        let hz: f32 = s[XS_HZ]
+        if hit {
+            // a zombie got to you: the hold is broken, E has to be pressed again
+            emit(mut s, E_HOLDHIT, hx, hz, id.to_f32(), s[H_POW0 + id], 0.0)
+            s[H_HOLD] = 0.0
+            s[H_HOLDP] = 0.0
+            s[XS_RELEASE] = 1.0
+        } else if !down || cand != hold {
+            // let go, or walked out of reach: the progress is kept
+            emit(mut s, E_HOLDEND, hx, hz, id.to_f32(), s[H_POW0 + id], 0.0)
+            s[H_HOLD] = 0.0
+            s[H_HOLDP] = 0.0
+        } else {
+            let p0: f32 = s[H_POW0 + id]
+            let p1: f32 = (p0 + dt / stn_secs(id)).min(1.0)
+            s[H_POW0 + id] = p1
+            s[H_HOLDP] = p1
+            if p1 >= 1.0 {
+                s[H_POW0 + id] = 1.0
+                s[H_HOLD] = 0.0
+                s[H_HOLDP] = 0.0
+                emit(mut s, E_POWERED, hx, hz, id.to_f32(), 1.0, stn_count(s).to_f32())
+            } else {
+                let k0: f32 = (p0 * STN_STEPS).floor()
+                let k1: f32 = (p1 * STN_STEPS).floor()
+                if k1 > k0 { emit(mut s, E_HOLDTICK, hx, hz, id.to_f32(), p1, k1) }
+            }
+        }
+    } else if cand > 0 && down && !before && !hit && s[XS_RELEASE] < 0.5 {
+        // a fresh press next to an unpowered station starts a hold
+        s[H_HOLD] = cand.to_f32()
+        s[H_HOLDP] = s[H_POW0 + cand - 1]
+        s[XS_HX] = s[XS_CX]
+        s[XS_HZ] = s[XS_CZ]
+        emit(mut s, E_HOLDSTART, s[XS_CX], s[XS_CZ], (cand - 1).to_f32(), s[H_POW0 + cand - 1], 0.0)
+    }
+    s[XS_CAND] = 0.0
+    s[XS_USEPREV] = s[H_IN_USE]
+    s[XS_HURTPREV] = s[H_HURT]
+}
+/// Called from shop() with the nearest buyable thing's slot o (kinds 1 perk, 3 Pack-a-Punch, 8 workbench are mine to gate). Returns true when it is locked
+/// and the prompt is set (H_NEAR 11, see the top); shop() then stops. Returns false to let shop() carry on as before.
+fn stations_gate(mut s: [f32], o: u64) -> bool {
+    let id: u64 = stn_id_of(s, o)
+    if id >= STN_N { return false }
+    if stn_powered(s, id) { return false }
+    s[XS_CAND] = (id + 1).to_f32()
+    s[XS_CX] = s[o + 1]
+    s[XS_CZ] = s[o + 2]
+    let flag: f32 = 1.0
+    if s[XS_RELEASE] > 0.5 { flag += 16.0 }
+    if s[H_HOLD].to_u64() == id + 1 { flag += 32.0 }
+    s[H_NEAR] = 11.0
+    s[H_NEARID] = id.to_f32()
+    s[H_NEARPRICE] = 0.0
+    s[H_NEARFLAG] = flag
+    true
+}
+// ---------------------------------------------------------------- tests
+/// Where the six stations stand in the tests (slots 20 to 25 of the interactable table): where the hero stands to use them, as world.js lists them.
+fn stn_world(mut s: [f32]) {
+    let k: [f32; 6] = [1.0, 1.0, 1.0, 1.0, 3.0, 8.0]
+    let px: [f32; 6] = [18.4, -17.6, -15.2, 32.65, 39.6, 15.8]
+    let pz: [f32; 6] = [-8.9, -8.9, -8.9, -8.9, -8.75, 7.85]
+    let pid: [f32; 6] = [0.0, 1.0, 2.0, 3.0, 0.0, 0.0]
+    for i in 0..6 {
+        let o: u64 = IB + (20 + i) * IS
+        s[o] = k[i]
+        s[o + 1] = px[i]
+        s[o + 2] = pz[i]
+        s[o + 3] = pid[i]
+    }
+}
+/// A quiet arena with the six stations and the hero standing at station `id`.
+fn stn_arena(mut s: [f32], id: u64) {
+    quiet_arena(mut s)
+    s[H_ZONES] = 6.0
+    stn_world(mut s)
+    s[H_COINS] = 50000.0
+    stn_stand(mut s, id)
+}
+fn stn_stand(mut s: [f32], id: u64) {
+    let o: u64 = IB + (20 + id) * IS
+    s[H_PX] = s[o + 1]
+    s[H_PZ] = s[o + 2]
+}
+/// Every station powered at once (for the tests of things that are sold or built once the power is on).
+fn stn_power_all(mut s: [f32]) {
+    for i in 0..STN_N { s[H_POW0 + i] = 1.0 }
+}
+/// Holds E down for n steps of 1/60 s, starting with a fresh press (E up for one step first).
+fn stn_hold(mut s: [f32], n: u64) {
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    s[H_IN_USE] = 1.0
+    for i in 0..n { tick(mut s, 0.016667) }
+}
+/// The use key held on without a fresh press (as after a hit, or after arriving with E down).
+fn stn_keep(mut s: [f32], n: u64) {
+    s[H_IN_USE] = 1.0
+    for i in 0..n { tick(mut s, 0.016667) }
+}
+fn stn_release(mut s: [f32]) {
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+}
+fn stn_events(s: [f32], kind: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == kind { n += 1 }
+    }
+    n
+}
+fn stn_near(a: f32, b: f32) -> bool { (a - b).abs() < 0.02 }
+/// A zombie's hit on the hero (5 damage from a metre east), through the real hurt_player.
+fn stn_hit(mut s: [f32]) {
+    let x: f32 = s[H_PX] + 1.0
+    let z: f32 = s[H_PZ]
+    hurt_player(mut s, 5.0, x, z)
+}
+test "every station starts unpowered, nothing is held, and a new run clears the power" {
+    let s = new_state()
+    init(mut s, 201)
+    for i in 0..6 { assert s[H_POW0 + i] == 0.0 }
+    assert s[H_HOLD] == 0.0
+    assert s[H_HOLDP] == 0.0
+    stn_power_all(mut s)
+    s[H_HOLD] = 3.0
+    s[H_HOLDP] = 0.4
+    init(mut s, 202)
+    for i in 0..6 { assert s[H_POW0 + i] == 0.0 }
+    assert s[H_HOLD] == 0.0
+    assert s[H_HOLDP] == 0.0
+    assert stn_count(s) == 0
+}
+test "the nearest unpowered station says HOLD E: kind 11, the station id, and the hero's key does nothing else" {
+    let s = new_state()
+    init(mut s, 203)
+    stn_arena(mut s, 1)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 11.0
+    assert s[H_NEARID] == 1.0
+    assert s[H_NEARFLAG] == 1.0
+    assert s[H_NEARPRICE] == 0.0
+    stn_stand(mut s, 4)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 11.0
+    assert s[H_NEARID] == 4.0
+    stn_stand(mut s, 5)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 11.0
+    assert s[H_NEARID] == 5.0
+    // far from every station: nothing to say
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 0.0
+}
+test "holding E fills the power at a steady rate: perks 5 s, Pack-a-Punch 8 s, the workbench 8 s" {
+    assert stn_secs(0) == 5.0
+    assert stn_secs(3) == 5.0
+    assert stn_secs(4) == 8.0
+    assert stn_secs(5) == 8.0
+    let s = new_state()
+    init(mut s, 204)
+    stn_arena(mut s, 0)
+    // 2.5 s of 5: half way (the first step is the fresh press and starts the hold)
+    stn_hold(mut s, 150)
+    assert s[H_HOLD] == 1.0
+    assert stn_near(s[H_POW0], 0.5)
+    assert stn_near(s[H_HOLDP], 0.5)
+    assert s[H_POW0 + 1] == 0.0
+    stn_keep(mut s, 160)
+    assert s[H_POW0] == 1.0
+    assert s[H_HOLD] == 0.0
+    // Pack-a-Punch: 8 s is 480 steps, a quarter after 2 s
+    let t = new_state()
+    init(mut t, 205)
+    stn_arena(mut t, 4)
+    stn_hold(mut t, 120)
+    assert stn_near(t[H_POW0 + 4], 0.25)
+    stn_keep(mut t, 370)
+    assert t[H_POW0 + 4] == 1.0
+    // the workbench
+    let u = new_state()
+    init(mut u, 206)
+    stn_arena(mut u, 5)
+    stn_hold(mut u, 240)
+    assert stn_near(u[H_POW0 + 5], 0.5)
+    stn_keep(mut u, 245)
+    assert u[H_POW0 + 5] == 1.0
+}
+test "progress rises only while E is held, and only within reach" {
+    let s = new_state()
+    init(mut s, 207)
+    stn_arena(mut s, 2)
+    // no press: nothing happens, however long the hero waits
+    for i in 0..120 { tick(mut s, 0.016667) }
+    assert s[H_POW0 + 2] == 0.0
+    assert s[H_HOLD] == 0.0
+    // out of reach (3 m from the machine's spot): E does nothing
+    s[H_PX] = s[IB + 22 * IS + 1] + 3.0
+    stn_hold(mut s, 120)
+    assert s[H_POW0 + 2] == 0.0
+    assert s[H_HOLD] == 0.0
+    // in reach it works
+    stn_stand(mut s, 2)
+    stn_release(mut s)
+    stn_hold(mut s, 60)
+    assert s[H_POW0 + 2] > 0.15
+    // E held down while arriving does not start a hold (it needs a fresh press)
+    let t = new_state()
+    init(mut t, 208)
+    stn_arena(mut t, 2)
+    t[H_PX] = t[IB + 22 * IS + 1] + 4.0
+    t[H_IN_USE] = 1.0
+    for i in 0..10 { tick(mut t, 0.016667) }
+    stn_stand(mut t, 2)
+    for i in 0..120 { tick(mut t, 0.016667) }
+    assert t[H_POW0 + 2] == 0.0
+    assert t[H_HOLD] == 0.0
+    // let go and press again: now it runs
+    stn_release(mut t)
+    stn_hold(mut t, 60)
+    assert t[H_POW0 + 2] > 0.15
+}
+test "letting go of E keeps the progress, and a new press carries on from it" {
+    let s = new_state()
+    init(mut s, 209)
+    stn_arena(mut s, 0)
+    stn_hold(mut s, 100)
+    let p: f32 = s[H_POW0]
+    assert p > 0.3 && p < 0.4
+    stn_release(mut s)
+    assert s[H_HOLD] == 0.0
+    assert s[H_HOLDP] == 0.0
+    assert s[H_POW0] == p
+    for i in 0..300 { tick(mut s, 0.016667) }
+    assert s[H_POW0] == p
+    stn_hold(mut s, 100)
+    assert s[H_POW0] > p + 0.3
+    assert s[H_POW0] < 0.8
+}
+test "walking out of reach ends the hold and keeps the progress" {
+    let s = new_state()
+    init(mut s, 210)
+    stn_arena(mut s, 1)
+    stn_hold(mut s, 90)
+    assert s[H_HOLD] == 2.0
+    let p: f32 = s[H_POW0 + 1]
+    assert p > 0.25
+    s[H_PX] = s[H_PX] + 6.0
+    s[H_EVN] = 0.0
+    stn_keep(mut s, 120)
+    assert s[H_HOLD] == 0.0
+    assert s[H_POW0 + 1] == p
+    assert stn_events(s, E_HOLDEND) == 1
+    // back again with E still down: no hold until it is pressed anew
+    stn_stand(mut s, 1)
+    stn_keep(mut s, 60)
+    assert s[H_POW0 + 1] == p
+    stn_release(mut s)
+    stn_hold(mut s, 30)
+    assert s[H_POW0 + 1] > p
+}
+test "a zombie hit breaks the hold: E must be let go and pressed again, and the progress stays" {
+    let s = new_state()
+    init(mut s, 211)
+    stn_arena(mut s, 0)
+    stn_hold(mut s, 100)
+    assert s[H_HOLD] == 1.0
+    let p: f32 = s[H_POW0]
+    assert p > 0.3
+    s[H_EVN] = 0.0
+    stn_hit(mut s)
+    tick(mut s, 0.016667)
+    assert s[H_HOLD] == 0.0
+    assert s[H_HOLDP] == 0.0
+    assert stn_events(s, E_HOLDHIT) == 1
+    assert stn_events(s, E_HOLDEND) == 0
+    assert s[H_POW0] >= p - 0.001 && s[H_POW0] <= p + 0.01
+    let kept: f32 = s[H_POW0]
+    // E is still down: the hold does not come back, however long the hero stands there
+    stn_keep(mut s, 120)
+    assert s[H_HOLD] == 0.0
+    assert s[H_POW0] == kept
+    assert s[H_NEARFLAG] == 17.0
+    // let go (the prompt is plain again), press again, and it carries on
+    stn_release(mut s)
+    tick(mut s, 0.016667)
+    assert s[H_NEARFLAG] == 1.0
+    stn_hold(mut s, 60)
+    assert s[H_HOLD] == 1.0
+    assert s[H_POW0] > kept + 0.1
+}
+test "a hit while the hero is not holding changes nothing, and each new hit breaks a new hold" {
+    let s = new_state()
+    init(mut s, 212)
+    stn_arena(mut s, 3)
+    stn_hit(mut s)
+    for i in 0..40 { tick(mut s, 0.016667) }
+    stn_hold(mut s, 30)
+    assert s[H_HOLD] == 4.0
+    // the 0.4 s of grace after the first hit are over: a second hit counts
+    s[H_EVN] = 0.0
+    stn_hit(mut s)
+    tick(mut s, 0.016667)
+    assert s[H_HOLD] == 0.0
+    assert stn_events(s, E_HOLDHIT) == 1
+    stn_release(mut s)
+    stn_hold(mut s, 30)
+    assert s[H_HOLD] == 4.0
+    for i in 0..40 { tick(mut s, 0.016667) }
+    s[H_EVN] = 0.0
+    stn_hit(mut s)
+    tick(mut s, 0.016667)
+    assert s[H_HOLD] == 0.0
+    assert stn_events(s, E_HOLDHIT) == 1
+}
+test "a real zombie that reaches the hero breaks the hold" {
+    let s = new_state()
+    init(mut s, 213)
+    stn_arena(mut s, 0)
+    s[H_HP] = 100.0
+    s[H_MAXHP] = 100.0
+    stn_hold(mut s, 60)
+    assert s[H_HOLD] == 1.0
+    let zx: f32 = s[H_PX] + 1.0
+    let zz: f32 = s[H_PZ] + 0.4
+    spawn_at(mut s, 0, zx, zz)
+    let broke: bool = false
+    s[H_IN_USE] = 1.0
+    for i in 0..240 {
+        tick(mut s, 0.016667)
+        if s[H_HP] < 99.0 { broke = true }
+    }
+    assert broke
+    assert s[H_HOLD] == 0.0
+    assert s[H_POW0] > 0.0
+    assert s[H_POW0] < 1.0
+}
+test "full progress powers a station for good, once, with its events: start, eight steps, powered" {
+    let s = new_state()
+    init(mut s, 214)
+    stn_arena(mut s, 1)
+    let ticks: u64 = 0
+    let started: u64 = 0
+    let powered: u64 = 0
+    let last: f32 = 0.0
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    s[H_IN_USE] = 1.0
+    s[H_EVN] = 0.0
+    for i in 0..400 {
+        tick(mut s, 0.016667)
+        for e in 0..s[H_EVN].to_u64() {
+            let o: u64 = EB + e * ES
+            if s[o] == E_HOLDSTART { started += 1 }
+            if s[o] == E_HOLDTICK {
+                ticks += 1
+                // steps climb 1, 2, ... 7 and the progress is the step over eight, a little more
+                assert s[o + 5] == last + 1.0
+                last = s[o + 5]
+                assert s[o + 4] >= s[o + 5] / 8.0
+                assert s[o + 4] < (s[o + 5] + 1.0) / 8.0 + 0.001
+                assert s[o + 3] == 1.0
+            }
+            if s[o] == E_POWERED {
+                powered += 1
+                assert s[o + 3] == 1.0
+                assert s[o + 4] == 1.0
+                assert s[o + 5] == 1.0
+                assert stn_near(s[o + 1], -17.6)
+                assert stn_near(s[o + 2], -8.9)
+            }
+        }
+        s[H_EVN] = 0.0
+    }
+    assert started == 1
+    assert ticks == 7
+    assert last == 7.0
+    assert powered == 1
+    assert s[H_POW0 + 1] == 1.0
+    assert s[H_HOLD] == 0.0
+    assert stn_count(s) == 1
+    // still holding after it is done: no second power event, and nothing was bought by the same press
+    assert s[H_PERK + 1] == 0.0
+    assert s[H_COINS] == 50000.0
+    assert s[H_NEAR] == 1.0
+    // the other stations are untouched
+    assert s[H_POW0] == 0.0
+    assert s[H_POW0 + 2] == 0.0
+    assert s[H_POW0 + 5] == 0.0
+}
+test "the power events carry the station and where the hero stood, and a hold that stops says how far it got" {
+    let s = new_state()
+    init(mut s, 215)
+    stn_arena(mut s, 5)
+    s[H_EVN] = 0.0
+    stn_hold(mut s, 130)
+    assert stn_events(s, E_HOLDSTART) == 1
+    assert stn_events(s, E_HOLDTICK) == 2
+    s[H_EVN] = 0.0
+    stn_release(mut s)
+    assert stn_events(s, E_HOLDEND) == 1
+    let e: u64 = EB
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == E_HOLDEND { e = EB + i * ES }
+    }
+    assert s[e + 3] == 5.0
+    assert stn_near(s[e + 1], 15.8)
+    assert stn_near(s[e + 2], 7.85)
+    assert s[e + 4] > 0.25 && s[e + 4] < 0.3
+}
+test "an unpowered machine does not sell: no perk, no coins, no Pack-a-Punch, and no deny sound either" {
+    let s = new_state()
+    init(mut s, 216)
+    stn_arena(mut s, 1)
+    // a perk
+    s[H_EVN] = 0.0
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_PERK + 1] == 0.0
+    assert s[H_COINS] == 50000.0
+    assert stn_events(s, E_PERK) == 0
+    assert stn_events(s, E_DENY) == 0
+    // Pack-a-Punch
+    let t = new_state()
+    init(mut t, 217)
+    stn_arena(mut t, 4)
+    t[H_EVN] = 0.0
+    stn_hold(mut t, 4)
+    assert t[H_LEVEL] == 0.0
+    assert t[H_COINS] == 50000.0
+    assert stn_events(t, E_PAP) == 0
+    // powering one machine does not unlock its neighbour
+    let u = new_state()
+    init(mut u, 218)
+    stn_arena(mut u, 1)
+    u[H_POW0 + 1] = 1.0
+    stn_stand(mut u, 2)
+    stn_hold(mut u, 4)
+    assert u[H_PERK + 2] == 0.0
+    assert u[H_COINS] == 50000.0
+}
+test "a powered machine sells as before: four perk machines, four levels and the usual prices, then Pack-a-Punch" {
+    let s = new_state()
+    init(mut s, 219)
+    stn_arena(mut s, 0)
+    stn_power_all(mut s)
+    let c0: f32 = s[H_COINS]
+    base_press_e(mut s)
+    assert s[H_PERK] == 1.0
+    assert s[H_COINS] == c0 - perk_price(0, 0.0)
+    assert s[H_NEAR] == 1.0
+    base_press_e(mut s)
+    assert s[H_PERK] == 2.0
+    stn_stand(mut s, 1)
+    base_press_e(mut s)
+    assert s[H_PERK + 1] == 1.0
+    assert s[H_MAXHP] == 125.0
+    stn_stand(mut s, 2)
+    base_press_e(mut s)
+    assert s[H_PERK + 2] == 1.0
+    stn_stand(mut s, 3)
+    base_press_e(mut s)
+    assert s[H_PERK + 3] == 1.0
+    stn_stand(mut s, 4)
+    s[H_COINS] = 20000.0
+    base_press_e(mut s)
+    assert s[H_LEVEL] == 1.0
+    assert s[H_COINS] == 20000.0 - 2500.0
+    assert stn_events(s, E_PAP) == 1
+    assert s[H_NEAR] == 3.0
+}
+test "a station is powered one at a time: a half-powered machine stays shut until it is full" {
+    let s = new_state()
+    init(mut s, 220)
+    stn_arena(mut s, 3)
+    stn_hold(mut s, 200)
+    assert s[H_POW0 + 3] > 0.6 && s[H_POW0 + 3] < 0.7
+    stn_release(mut s)
+    base_press_e(mut s)
+    assert s[H_PERK + 3] == 0.0
+    assert s[H_COINS] == 50000.0
+    assert s[H_NEAR] == 11.0
+    stn_hold(mut s, 120)
+    stn_keep(mut s, 10)
+    assert s[H_POW0 + 3] == 1.0
+    stn_release(mut s)
+    base_press_e(mut s)
+    assert s[H_PERK + 3] == 1.0
+}
+test "the workbench builds the generator only after it is powered" {
+    let s = new_state()
+    init(mut s, 221)
+    stn_arena(mut s, 5)
+    s[H_PARTS] = 15.0
+    // all four parts, but no power: pressing E starts the hold and builds nothing
+    base_press_e(mut s)
+    assert s[H_GEN] == 0.0
+    assert s[H_PARTS] == 15.0
+    assert s[H_NEAR] == 11.0
+    assert s[H_NEARID] == 5.0
+    stn_hold(mut s, 60)
+    assert s[H_GEN] == 0.0
+    assert s[H_POW0 + 5] > 0.0
+    // the parts alone do not power it, and the power alone does not build it
+    stn_keep(mut s, 450)
+    assert s[H_POW0 + 5] == 1.0
+    assert s[H_GEN] == 0.0
+    stn_release(mut s)
+    s[H_EVN] = 0.0
+    base_press_e(mut s)
+    assert s[H_GEN] == 1.0
+    assert s[H_PARTS] == 0.0
+    assert stn_events(s, E_GBUILD) == 1
+    // and a powered bench with no parts still says what it needs
+    let t = new_state()
+    init(mut t, 222)
+    stn_arena(mut t, 5)
+    t[H_POW0 + 5] = 1.0
+    t[H_PARTS] = 7.0
+    base_press_e(mut t)
+    assert t[H_GEN] == 0.0
+    assert t[H_NEAR] == 8.0
+    assert t[H_NEARID] == 3.0
+    assert stn_events(t, E_NEED) == 1
+}
+test "the dispenser and the ammo crate need no power" {
+    let s = new_state()
+    init(mut s, 223)
+    quiet_arena(mut s)
+    base_world(mut s)
+    s[H_COINS] = 5000.0
+    s[H_PX] = s[IB + 30 * IS + 1]
+    s[H_PZ] = s[IB + 30 * IS + 2]
+    base_press_e(mut s)
+    assert s[H_KITS] == 1.0
+    assert s[H_NEAR] == 6.0
+    s[H_PX] = s[IB + 31 * IS + 1]
+    s[H_PZ] = s[IB + 31 * IS + 2]
+    base_press_e(mut s)
+    assert s[H_TAMMO] == 1.0
+}
+test "walking about inside reach does not stop a hold, and a dead hero holds nothing" {
+    let s = new_state()
+    init(mut s, 224)
+    stn_arena(mut s, 0)
+    stn_hold(mut s, 60)
+    assert s[H_HOLD] == 1.0
+    s[H_IN_MX] = 0.2
+    for i in 0..10 { tick(mut s, 0.016667) }
+    assert s[H_HOLD] == 1.0
+    assert s[H_POW0] > 0.15
+    s[H_IN_MX] = 0.0
+    let p: f32 = s[H_POW0]
+    s[H_STATE] = 2.0
+    for i in 0..60 { tick(mut s, 0.016667) }
+    assert s[H_POW0] == p
+}
