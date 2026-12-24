@@ -8,7 +8,8 @@ import { roadblock as makeRoadblock } from './props.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
 import { loadBlood } from './sim.js';
 import { Sound, TRACK_NAMES } from './audio.js';
-import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
+import { perkBadge, gunIcon, lockIcon, skull, heartIcon } from './hud.js';
+import { poseFists, addWraps, addBandolier } from './arsenal_art.js';
 import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
 import { createR6Fx } from './r6fx.js';
@@ -22,7 +23,7 @@ import { chars } from './chars.js';
 import { heroTick } from './heroes.js';
 import { createCharCard } from './charcard.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
-import { H, HR5, XAR, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
+import { H, HR5, XAR, PERK_MAX, perkLvl, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
 
 const $ = (id) => document.getElementById(id), root = $('root'), hud = $('hud');
 const rr = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
@@ -73,7 +74,7 @@ const world = buildWorld(stage), scene = stage.scene, LAMPS = world.LAMPS;
 const batched = batchStatic([world.props, world.wreck.g, world.cop.g].filter(Boolean), scene); sinkFloorBottoms(scene);   // props and the two cars never move: one mesh per look instead of a mesh per part (batch.js); the other static meshes (the yard, the foundry) get their floor-level box bottoms sunk too
 // Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
 // the two feature modules (combat, base defense) get a context whose helpers are filled in lazily, because most of them are defined further down
-const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT };
+const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT, shake: (k) => { shake += k; }, freeze: (t) => { freeze = Math.max(freeze, t); }, mode: () => mode };
 const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx), r6 = createR6Fx(ctx);
 chars.load(); lego.init(ctx); voice.init(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders, ...r6.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables, ...r6.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); f[HR5.CHAR] = chars.selected; };
@@ -446,7 +447,7 @@ const corpseLayer = createCorpseLayer({ scene, stage, crowd, shadows, state: () 
 const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8];
 function hitOf(f, x, z, dx, dz, kind) {
   const bullet = dx * dx + dz * dz > .01;   // a kill with no direction (fire, ice) was not a hit: the body only slumps
-  let F = bullet ? THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3 : .12, ux = dx, uz = dz;
+  let F = bullet ? (f[XAR.UNARMED] > .5 ? (f[XAR.SWK] === 2 ? .62 : .34) : THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3) : .12, ux = dx, uz = dz;
   for (let e = 0; e < blastLog.length; e++) { const b = blastLog[e], d = Math.hypot(x - b.x, z - b.z); if (d < b.r + 1.2) { F = 1.25; if (d > .05) { ux = (x - b.x) / d; uz = (z - b.z) / d; } break; } }
   const last = mode === 'play' && f[H.LEFT] < .5 && f[H.WAVE] > 0;   // the last of a wave: it flies further, in slow motion
   return { f: last ? Math.max(F, .95) : F, slow: last ? .4 : 1, ux, uz, last };
@@ -491,7 +492,7 @@ function updatePickups(f, dt) {
   let nc = 0, ns = 0, nk = 0; const t = clockT, M = drops;
   for (let i = 0; i < PN; i++) {
     const o = PB + i * PS; let g = slotP[i];
-    if (f[o] && f[o + 1] === 8) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts: basefx.js draws them
+    if (f[o] && (f[o + 1] === 8 || f[o + 1] === 10)) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts: basefx.js draws them; the gun that flew out of the trunk (kind 10): arsenalfx.js
     if (f[o]) {
       const kind = f[o + 1] | 0, x = f[o + 2], z = f[o + 3], ph = f[o + 6], val = f[o + 4], life = f[o + 5], age = (kind === 0 ? 40 : 16) - life;
       const u = Math.min(1, age / .5), b2 = Math.max(0, age - .5) / .22, rise = Math.sin(u * Math.PI) * (1 - u * .35) * 1.5 + (b2 < 1 ? Math.sin(b2 * Math.PI) * .3 : 0), blink = life > 4 || Math.floor(t * 9) % 2 === 0;
@@ -540,11 +541,15 @@ function heroFx(f, dt) {
 }
 function updateHero(f, dt) {
   heroFx(f, dt);
-  const kind = GUN_NAMES[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0]; if (kind !== heroGun) { heroGun = kind; equip(hero, kind); }
-  const moving = Math.hypot(f[H.PVX], f[H.PVZ]) > .8; (moving ? poseRun : poseShoot)(hero, clockT * 2.4, 0); heroTick(hero, clockT * 2.4, Math.hypot(f[H.PVX], f[H.PVZ]));
+  const fists = f[XAR.UNARMED] > .5, kind = fists ? 'fists' : GUN_NAMES[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0];
+  if (kind !== heroGun) { heroGun = kind; if (fists) { if (hero.gun) { hero.torso.remove(hero.gun); hero.gun = null; hero.gunKind = ''; } } else equip(hero, kind); }   // empty hands: no gun in the rig
+  if (!hero.wraps) { addWraps(hero); addBandolier(hero); } hero.wraps.set(fists); hero.sling.set(f[XAR.BAND] | 0);
+  const moving = Math.hypot(f[H.PVX], f[H.PVZ]) > .8;
+  if (fists) poseFists(hero, clockT * 2.4, { swt: f[XAR.SWT], swk: f[XAR.SWK], moving }); else (moving ? poseRun : poseShoot)(hero, clockT * 2.4, 0);
+  heroTick(hero, clockT * 2.4, Math.hypot(f[H.PVX], f[H.PVZ]));
   hero.torso.rotation.x += f[H.RECOIL] * .12; hero.g.position.set(f[H.PX], 0, f[H.PZ]); hero.g.rotation.y = f[H.FACE]; hero.g.visible = !(f[H.HURT] > 0 && Math.floor(clockT * 22) % 2 === 0); shadows.add(f[H.PX], f[H.PZ], .85);
 }
-let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1, lastWaveShown = -1, lastSlots = '', lastPerks = '';
+let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1, lastWaveShown = -1, lastSlots = '', lastPerks = '', lastOpen = 1;
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 function updateHud(f, dt) {
   const wv = f[H.WAVE] | 0;
@@ -559,13 +564,18 @@ function updateHud(f, dt) {
   const z = zoneAt(f[H.PX]); put(el.zn, z + 1); put(el.zname, ZNAMES[z]); if (el._zk !== z) { el._zk = z; [...el.zonecard.querySelectorAll('.zdots i')].forEach((d, k) => d.classList.toggle('on', k <= z)); if (z > 0) { el.zonecard.classList.remove('flash'); void el.zonecard.offsetWidth; el.zonecard.classList.add('flash'); } }
   // guns: three slots, the one in your hands lit
   const timed = f[H.TLEFT] > 0, cur = f[H.SLOT] | 0, g = timed ? f[H.TGUN] | 0 : f[H.GUN] | 0, pap = timed ? 0 : f[H.LEVEL] | 0;
-  const sig = [0, 1, 2].map((i) => (f[H.SLOTG + i] | 0) + ':' + (i === cur ? pap : f[H.SLOTP + i] | 0)).join(',') + '|' + cur + '|' + timed; if (sig !== lastSlots) { lastSlots = sig; el.slots.innerHTML = [0, 1, 2].map((i) => { const gi = f[H.SLOTG + i] | 0, has = f[H.SLOTG + i] >= 0, p = i === cur ? pap : f[H.SLOTP + i] | 0; return `<div class="slot ${i === cur && !timed ? 'cur' : ''} ${has ? '' : 'empty'}"><b>${i + 1}</b>${has ? gunIcon(GUN_NAMES[gi]) : '<em></em>'}${p ? `<span class="pap">${'★'.repeat(p)}</span>` : ''}</div>`; }).join(''); }
-  put(el.gunName, GNAMES[g] + (pap ? ' ' + ROMAN[pap] : '') + (pap ? ' PAP' : ''));
+  const open = 1 + (f[XAR.MULE] | 0), fists = f[XAR.UNARMED] > .5;
+  const sig = [0, 1, 2].map((i) => (f[H.SLOTG + i] | 0) + ':' + (i === cur ? pap : f[H.SLOTP + i] | 0)).join(',') + '|' + cur + '|' + timed + '|' + open + '|' + fists; if (sig !== lastSlots) { lastSlots = sig; const fresh = open > lastOpen && lastOpen > 0; lastOpen = open; el.slots.innerHTML = [0, 1, 2].map((i) => { const gi = f[H.SLOTG + i] | 0, has = f[H.SLOTG + i] >= 0, p = i === cur ? pap : f[H.SLOTP + i] | 0;
+    if (i >= open) return `<div class="slot locked"><b>${i + 1}</b>${lockIcon()}</div>`;   // Mule Kick has not opened it yet
+    if (fists && i === 0) return `<div class="slot cur fists"><b>1</b>${gunIcon('fist')}</div>`;   // empty hands: the fist is slot 1
+    return `<div class="slot ${i === cur && !timed ? 'cur' : ''} ${has ? '' : 'empty'}${fresh && i === open - 1 ? ' fresh' : ''}"><b>${i + 1}</b>${has ? gunIcon(GUN_NAMES[gi]) : '<em></em>'}${p ? `<span class="pap">${'★'.repeat(p)}</span>` : ''}</div>`; }).join(''); }
+  put(el.gunName, fists ? 'PUNCH' : GNAMES[g] + (pap ? ' ' + ROMAN[pap] : '') + (pap ? ' PAP' : ''));
   if (g !== lastGunId) { lastGunId = g; ammoMax = 1; }
-  if (timed) { put(el.ammo, '∞'); put(el.res, Math.ceil(f[H.TLEFT]) + 's'); }
+  if (fists) { put(el.ammo, ''); put(el.res, ''); }
+  else if (timed) { put(el.ammo, '∞'); put(el.res, Math.ceil(f[H.TLEFT]) + 's'); }
   else { const rl = f[H.RELOAD] > 0, am = Math.floor(f[H.AMMO]); ammoMax = Math.max(ammoMax, am); put(el.ammo, rl ? '...' : am); put(el.res, '/ ' + (f[H.RES] > 9000 ? '∞' : Math.floor(f[H.RES]))); }
   // perks you own, with their level
-  const psig = [0, 1, 2, 3].map((i) => f[H.PERK + i] | 0).join(''); if (psig !== lastPerks) { const grew = lastPerks && psig !== lastPerks; lastPerks = psig; el.perks.innerHTML = [0, 1, 2, 3].map((i) => (f[H.PERK + i] | 0) ? perkBadge(i, f[H.PERK + i] | 0, ROMAN, grew) : '').join(''); }
+  const psig = PERKS.map((_, i) => perkLvl(f, i)).join(','); if (psig !== lastPerks) { const grew = lastPerks && psig !== lastPerks; lastPerks = psig; el.perks.innerHTML = PERKS.map((_, i) => perkLvl(f, i) ? perkBadge(i, perkLvl(f, i), ROMAN, grew) : '').join(''); }
   const bossHp = f[H.BOSSHP]; sty(el.bossbar, 'display', bossHp > 0 ? 'block' : 'none'); sty(el.bossfill, 'width', clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100).toFixed(1) + '%'); put(el.bossname, BOSSES[f[H.BKIND] | 0] + ((f[H.BTIER] | 0) > 3 ? ' · TIER ' + (f[H.BTIER] | 0) : ''));
   sty(el.vig, 'opacity', Math.max(hurtFx * 1.4, f[H.HP] < f[H.MAXHP] * .3 ? .35 + .25 * Math.sin(clockT * 7) : 0).toFixed(2)); sty(el.rage, 'opacity', (f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0).toFixed(2));
   // what the use key would do here, then the gates
@@ -573,8 +583,8 @@ function updateHud(f, dt) {
   if (near) {
     const id = f[H.NEARID] | 0, price = f[H.NEARPRICE], fl = f[H.NEARFLAG] | 0, afford = fl & 1, ammo = fl & 2, maxed = fl & 4;
     const nl = near > 3 ? (cfx.nearLabel(near, id, f, fl) || bfx.nearLabel(near, id, f, fl) || r6.nearLabel(near, id, f, fl)) : null;
-    const name = nl ? nl.name : near === 1 ? PERKS[id].name + ' ' + ROMAN[Math.min(4, (f[H.PERK + id] | 0) + 1)] : near === 2 ? GUN_LABEL[id] + (ammo ? ' AMMO' : '') : 'PACK-A-PUNCH ' + GUN_LABEL[f[H.GUN] | 0];
-    if (maxed) msg = name.replace(/ I+V?$| IV$/, '') + ' is maxed out'; else buy = `<div class="prompt${afford ? '' : ' poor'}">${BTN_KEYS('E')}<span class="pn">${name}</span><span class="pp"><svg width="26" height="26" viewBox="0 0 46 46"><circle cx="23" cy="23" r="20" fill="#f1c232" stroke="#05040c" stroke-width="5"/><circle cx="23" cy="23" r="12" fill="none" stroke="#a8761a" stroke-width="4"/></svg>${fmt(price)}</span></div>`;
+    const name = nl ? nl.name : near === 1 ? PERKS[id].name + ' ' + ROMAN[Math.min(PERK_MAX[id], perkLvl(f, id) + 1)] : near === 2 ? GUN_LABEL[id] + (ammo ? ' AMMO' : '') : 'PACK-A-PUNCH ' + (f[XAR.UNARMED] > .5 ? 'NEEDS A GUN' : GUN_LABEL[f[H.GUN] | 0]);
+    if (maxed) msg = f[XAR.UNARMED] > .5 && near === 3 ? 'pack-a-punch needs a gun' : name.replace(/ I+V?$| IV$/, '') + ' is maxed out'; else if (nl && nl.html) buy = nl.html; else buy = `<div class="prompt${afford ? '' : ' poor'}">${BTN_KEYS('E')}<span class="pn">${name}</span><span class="pp"><svg width="26" height="26" viewBox="0 0 46 46"><circle cx="23" cy="23" r="20" fill="#f1c232" stroke="#05040c" stroke-width="5"/><circle cx="23" cy="23" r="12" fill="none" stroke="#a8761a" stroke-width="4"/></svg>${fmt(price)}</span></div>`;
   } else if (zn < ZONE_COUNT) { const gx = gateX[zn - 1], pr = f[H.PRICE0 + zn - 1]; if (Math.abs(px - gx) < 9) msg = f[H.COINS] >= pr ? 'walk into the gate' : 'zone ' + (zn + 1) + ' gate costs ' + fmt(pr) + ' coins'; }
   if (performance.now() > msgLock) say(msg, buy);
 }
@@ -654,7 +664,7 @@ function frame(ts) {
   const t0 = performance.now(); stage.live(clockT, pose, { ghost: AD.ghost > 0 ? (AD.ghost--, 0) : .1 }); if (flk) flk.frame(); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
   if (mode === 'title') card.frame(clockT, dt);   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
-  const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
+  const showAim = mode === 'play' && mouse.moved && f[XAR.UNARMED] < .5; el.aim.style.display = showAim ? 'block' : 'none';
   if (showAim) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
   if (crossT > 0 && (crossT -= dt) <= 0) el.cross.className = '';
   updatePops(dt);
@@ -711,7 +721,7 @@ function artefacts() {
 }
 
 // attract mode: the title screen sits on a live game
-mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
+mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); blood.view()[XAR.ARM] = 1; blood.step(1e-4); window.__ms = 0;   // the attract demo behind the title plays with the pistol; a real run starts with fists
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });

@@ -39,6 +39,14 @@ function icon(g, kind, cx, cy, s, c) {
     g.beginPath(); g.moveTo(-7, 17); g.lineTo(-7, -3); g.quadraticCurveTo(-7, -13, 0, -19); g.quadraticCurveTo(7, -13, 7, -3); g.lineTo(7, 17); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#f4e8c8'; g.fillRect(-7, 8, 14, 5); g.strokeRect(-7, 8, 14, 5);
   } else if (kind === 'rate') {                               // a stopwatch
     g.beginPath(); g.arc(0, 3, 14, 0, 6.3); g.fill(); g.stroke(); g.fillRect(-3.5, -17, 7, 6); g.strokeRect(-3.5, -17, 7, 6); g.fillStyle = '#120c1c'; g.beginPath(); g.arc(0, 3, 10, 0, 6.3); g.fill(); g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 3); g.lineTo(6, -3); g.moveTo(0, 3); g.lineTo(0, -5); g.stroke();
+  } else if (kind === 'bandolier') {                          // a leather strap with four cartridges standing in it
+    g.save(); g.rotate(-.45); g.fillStyle = '#8a5a30'; g.beginPath(); g.rect(-21, -3, 42, 9); g.fill(); g.stroke(); g.fillStyle = c;
+    for (let i = 0; i < 4; i++) { const x = -15 + i * 10; g.beginPath(); g.moveTo(x - 3.6, 6); g.lineTo(x - 3.6, -7); g.quadraticCurveTo(x, -17, x + 3.6, -7); g.lineTo(x + 3.6, 6); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#e8b040'; g.fillRect(x - 3.6, 0, 7.2, 6); g.strokeRect(x - 3.6, 0, 7.2, 6); g.fillStyle = c; }
+    g.restore();
+  } else if (kind === 'mule') {                               // a horseshoe, open end up, with three slots in it
+    for (const [w, col] of [[10, '#120c1c'], [5.6, c]]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.arc(0, 3, 13, -Math.PI / 2 + .7, Math.PI * 1.5 - .7); g.stroke(); }
+    g.fillStyle = '#120c1c'; for (const [x, y] of [[-12, 0], [-10, 9], [12, 0], [10, 9]]) { g.beginPath(); g.arc(x, y + 1, 1.8, 0, 6.3); g.fill(); }
+    g.lineWidth = 2.6; g.strokeStyle = '#120c1c'; g.fillStyle = c; for (const [x, h] of [[-6, 11], [0, 16], [6, 11]]) { g.beginPath(); g.rect(x - 2.4, 14 - h, 4.8, h); g.fill(); g.stroke(); }
   } else if (kind === 'armor') {                              // a shield with a cross
     g.beginPath(); g.moveTo(0, -18); g.lineTo(14, -12); g.lineTo(14, 2); g.quadraticCurveTo(14, 11, 0, 19); g.quadraticCurveTo(-14, 11, -14, 2); g.lineTo(-14, -12); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#120c1c'; g.fillRect(-2.5, -9, 5, 20); g.fillRect(-8, -3, 16, 5);
   }

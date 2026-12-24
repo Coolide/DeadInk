@@ -38,10 +38,10 @@ const AR_PUNCHES: u64 = 7571   // punches thrown this run
 const AR_FISTKILLS: u64 = 7572 // the dead killed with fists this run
 const AR_FREE: u64 = 7573      // spare
 // ---------------------------------------------------------------- numbers (tune here)
-// The police car in the plaza (zone 1). web/src/layout.js mirrors these three as COP; world.js builds the car from them. Nose to the north-north-east, so the tail (the trunk) faces the camera.
-const AR_CAR_X: f32 = -5.4
-const AR_CAR_Z: f32 = 3.2
-const AR_CAR_YAW: f32 = 2.7416
+// The police car in the plaza (zone 1). web/src/layout.js mirrors these three as COP; world.js builds the car from them. It lies east to west with its nose to the east (the gate), the side to the camera, and the tail (the trunk) towards the hero's start.
+const AR_CAR_X: f32 = -6.0
+const AR_CAR_Z: f32 = 5.0
+const AR_CAR_YAW: f32 = 1.5708
 const AR_TRUNK_AT: f32 = 2.75   // metres from the centre of the car to the trunk spot, along its axis (the car body ends at 2.3, the hero's body stops at 2.65)
 const AR_REACH: f32 = 1.3       // how far a fist reaches from the hero's centre
 const AR_HITS: f32 = 8.0        // punches the trunk takes
@@ -427,8 +427,8 @@ test "the hero starts with empty hands, one gun slot, a shut trunk behind the po
     let dx: f32 = s[AR_TX] - AR_CAR_X
     let dz: f32 = s[AR_TZ] - AR_CAR_Z
     assert ar_close((dx * dx + dz * dz).sqrt(), 2.75)
-    // the tail faces south (the camera): the trunk is south of the car's middle
-    assert s[AR_TZ] > AR_CAR_Z + 2.0
+    // the tail faces west (the hero's start): the trunk is west of the car's middle
+    assert s[AR_TX] < AR_CAR_X - 2.0
     // the car is in the plaza, west of the first gate
     assert s[AR_TX] > -19.0 && s[AR_TX] < -2.0
 }

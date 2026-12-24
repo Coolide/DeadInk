@@ -3,7 +3,8 @@ import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, c
   streetLamp, neon, building, wallTex, shopTex, wetMat, car, BAKED_PLAIN, HIDE } from '../kit/ps2.js';
 import { crate, barrel, barrier, press, roll, dumpster, cone, woodT } from './props.js';
 import { machine as makeMachine, wallBoard, coinGeo, coinMat, stackGeo, cashGeo, cashMat, noteMat } from './items.js';
-import { WIN_X, WEST_Z, HOLE_X } from './layout.js';
+import { WIN_X, WEST_Z, HOLE_X, COP } from './layout.js';
+import { makeTrunk } from './arsenal_art.js';
 import { zoneColliders } from './zonemap.js';
 import { buildZones } from './zones.js';
 import { groundKit, dressGround } from './ground.js';
@@ -149,7 +150,11 @@ export function buildWorld(stage) {
   jersey(-9, 2.4, .2); jersey(9.5, -3.4, -.3); jersey(14, 4, 1.3); crates(17.6, -8, 1, 0, 1); crates(18.3, -7, .8, .3, 0); drum(17, 8.2, 'green');
   crates(26, -8.4, 1.3, 0, 2); crates(27.4, -8.2, 1, .1, 3); crates(26, -8.4, 1, .4, 1, 1.43); drum(45, -8, 'red'); drum(45.9, -7.2, 'blue'); drum(45.4, 8.4, 'yellow');
   const wreck = car({ paint: '#6a8a5a', plate: 'DEAD 01', dirt: true, shine: .4 }, scene); wreck.g.position.set(-10, 0, -7.2); wreck.g.rotation.y = 1.25; wreck.lean(.03, -.06, 0); col(-10, -7.2, .95, 2.2, 1.25);
-  const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(10.6, 0, 7.2); cop.g.rotation.y = -.55; cop.lean(-.02, .05, 0); col(10.6, 7.2, .95, 2.2, -.55);
+  // round 6: the police car stands in the plaza, tail to the camera, with the first gun in its trunk (blood/arsenal.blood, `COP` in layout.js); the street car it replaced in zone 2 is a taxi with the same footprint
+  const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(COP.x, 0, COP.z); cop.g.rotation.y = COP.yaw; cop.lean(-.02, .04, 0);   // its collider is the last one of the list (below), so the others keep their numbers
+  cop.rack.visible = false;   // the light bar flashes (arsenalfx.js), so batchStatic must leave it alone: arsenalfx shows it again
+  const trunk = makeTrunk(scene, cop);
+  const taxi = car({ paint: '#b98a3a', plate: 'CAB 214', dirt: true, shine: .4 }, props); taxi.g.position.set(10.6, 0, 7.2); taxi.g.rotation.y = -.55; taxi.lean(-.02, .05, 0); col(10.6, 7.2, .95, 2.2, -.55);
   put(dumpster(props), -17.6, 8.6, .1); col(-17.6, 8.6, 1.2, .6, .1); put(dumpster(props), 29.5, 9.1, -.05); col(29.5, 9.1, 1.2, .6, -.05);
   [[-8.4, 3.6], [-9.7, 1.1], [14.6, -2.8], [8.6, -2.6], [36.8, -8.6], [37.6, 8.6], [-12.6, -3.0], [0.4, 8.4]].forEach(([x, z], k) => put(cone(props, k % 4 === 3), x, z, k * 2.3));   // cones: no collider, they get knocked about by the eye only
   // presses and paper rolls in the yard
@@ -167,13 +172,16 @@ export function buildWorld(stage) {
     const g = makeMachine(props, name, color, ic, sub, { ...o, live }); put(g, x, z, rot); const L = g.userData.live; put(L.g, x, z, rot); const k = o.big || 1;
     col(x, z, .88 * k, .56 * k, rot); const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
     interactables.push([o.kind || 1, px, pz, id, o.price || 0, 0]); const sh = { x: px, z: pz, mx: x, mz: z, color, y: 1.9 * k, kind: o.kind || 1 }; shop.push(sh); machines.push(g);
-    const sid = (o.kind || 1) === 3 ? 4 : id; stations[sid] = { id: sid, name, color, x, z, rot, k, px, pz, g, live: L, shop: sh, base: color }; return g;   // station ids: 0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch (5, the workbench, is in basefx.js)
+    const sid = (o.kind || 1) === 3 ? 4 : id < 4 ? id : id + 2; stations[sid] = { id: sid, name, color, x, z, rot, k, px, pz, g, live: L, shop: sh, base: color }; return g;   // station ids: 0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch (5, the workbench, is in basefx.js), 6 bandolier and 7 mule kick (perk ids 4 and 5)
   }
   machine('JUGGERNOG', '#e0302e', -17.6, -10.4, 0, 1, 'heart', 'MORE HEALTH');
   machine('STAMINA UP', '#3ab45a', -15.2, -10.4, 0, 2, 'bolt', 'RUN FASTER');
   machine('FIRE RATE', '#ffb020', 18.4, -10.4, 0, 0, 'fire', 'SHOOT FASTER');
   machine('QUICK RELOAD', '#3a86f0', 32.65, -10.4, 0, 3, 'mag', 'FAST HANDS');
   machine('PACK-A-PUNCH', '#8a4aff', 39.6, -10.25, 0, 0, 'pap', 'UPGRADE YOUR GUN', { kind: 3, big: 1.35, pap: true });
+  // round 6 (blood/arsenal.blood): Bandolier on the north wall of zone 4 between Pack-a-Punch and the window at 44.7; Mule Kick on the south wall of zone 2, facing the street
+  machine('BANDOLIER', '#2ec4b6', 42.3, -10.4, 0, 4, 'bandolier', 'MORE AMMO');
+  machine('MULE KICK', '#d8479f', 14.2, 9.55, Math.PI, 5, 'mule', 'MORE GUN SLOTS');
   function wallGun(gunName, label, id, price, x, z, rot) {
     const g = wallBoard(props, gunName, label, price); put(g, x, z, rot); const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
     interactables.push([2, px, pz, id, price, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color: '#ffe8a0', y: 2.2, kind: 2 }); return g;
@@ -207,8 +215,9 @@ export function buildWorld(stage) {
   const holes = HOLE_X.map((x) => { const cover = decal(stage, coverT, x, 7.4, 1.5, 1.5, rnd() * 6, { glow: .1, y: .035 }), hole = decal(stage, holeT, x, 7.4, 1.9, 1.9, 0, { glow: .05, y: .036 }); hole.visible = false; return { x, z: 7.4, cover, hole }; });
   // ---- zones 5 and 6 (web/src/zones.js): their props are solid too, the same list the sim tests walk
   colliders.push(...zoneColliders());
+  col(COP.x, COP.z, .95, 2.2, COP.yaw);   // the police car in the plaza (after the zone props: blood tests list the first 44 in a fixed order)
   const zones = buildZones(stage, { scene, LAMPS, city, SH, decal });
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, stations, live, windows, holes, zones, scraps, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
+  return { scene, LAMPS, SH, shut, props, wreck, cop, trunk, colliders, interactables, shop, machines, stations, live, windows, holes, zones, scraps, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced
