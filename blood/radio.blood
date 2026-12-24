@@ -266,8 +266,8 @@ fn radio_bench(mut s: [f32], o: u64, press: bool) -> bool {
 
 // ---------------------------------------------------------------- the tower console and the relay boxes
 /// Called from shop() before the interactable table. The nearest of the tower console and the six relay boxes (nearer than any table item, `best` is its squared distance) gets the prompt:
-/// kind 60 the tower (id 0 needs a radio, 1 HOLD E to install, 2 needs the generator running, 3 quiet: the generator is down), kind 61 a relay (id = its zone 0 to 5; flag 1 ready, 2 needs the tower, 4 needs scrap;
-/// +16 release E first, +32 held now; price = scrap). True when it set a prompt.
+/// kind 60 the tower (id 0 needs a radio, 1 HOLD E to install, 2 needs the generator running, 3 quiet: the generator is down), kind 61 a relay (id = its zone 0 to 5; flag 1 ready, 8 needs the tower, 64 needs scrap;
+/// +16 release E first, +32 held now; price = scrap). Bits 2 and 4 are left alone: game.js reads them as "ammo" and "maxed out". True when it set a prompt.
 fn radio_near(mut s: [f32], press: bool, best: f32) -> bool {
     let tx: f32 = s[H_PX] - RD_TX
     let tz: f32 = s[H_PZ] - RD_TZ
@@ -311,10 +311,10 @@ fn radio_near(mut s: [f32], press: bool, best: f32) -> bool {
         s[H_NEARID] = k.to_f32()
         s[H_NEARPRICE] = RD_SCRAP
         if radio < 1.5 {
-            flag = 2.0
+            flag = 8.0
             why = 3.0
         } else if s[H_SCRAP] < RD_SCRAP {
-            flag = 4.0
+            flag = 64.0
             why = 4.0
         } else {
             ready = true
@@ -843,7 +843,7 @@ test "a relay needs the tower, 2 scrap and a 4 second hold, spends the scrap at 
     rd_at_relay(mut s, 1)
     // no tower yet
     tick(mut s, 0.016667)
-    assert s[H_NEAR] == 61.0 && s[H_NEARID] == 1.0 && s[H_NEARFLAG] == 2.0 && s[H_NEARPRICE] == 2.0
+    assert s[H_NEAR] == 61.0 && s[H_NEARID] == 1.0 && s[H_NEARFLAG] == 8.0 && s[H_NEARPRICE] == 2.0
     stn_hold(mut s, 300)
     assert s[XR_NRELAY] == 0.0 && s[XR_RPROG + 1] == 0.0
     stn_release(mut s)
@@ -852,7 +852,7 @@ test "a relay needs the tower, 2 scrap and a 4 second hold, spends the scrap at 
     s[XR_COOL] = 99999.0
     s[H_SCRAP] = 1.0
     tick(mut s, 0.016667)
-    assert s[H_NEARFLAG] == 4.0
+    assert s[H_NEARFLAG] == 64.0
     stn_hold(mut s, 300)
     assert s[XR_NRELAY] == 0.0 && s[H_SCRAP] == 1.0
     stn_release(mut s)

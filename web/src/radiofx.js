@@ -232,7 +232,7 @@ export function createRadioFx(ctx) {
   // ---------------------------------------------------------------- the prompts
   const nearLabel = (kind, id, f, fl) => {
     if (kind === 60) return { name: ['TOWER: BUILD A RADIO FIRST', 'INSTALL RADIO', 'TOWER NEEDS THE GENERATOR RUNNING', 'TOWER IS QUIET: THE GENERATOR IS DOWN'][id] || 'RADIO TOWER' };
-    if (kind === 61) return { name: fl & 2 ? 'RELAY ' + (id + 1) + ': INSTALL THE RADIO FIRST' : fl & 4 ? 'RELAY ' + (id + 1) + ' NEEDS 2 SCRAP' : 'WIRE RELAY ' + (id + 1) };
+    if (kind === 61) return { name: fl & 8 ? 'RELAY ' + (id + 1) + ': INSTALL THE RADIO FIRST' : fl & 64 ? 'RELAY ' + (id + 1) + ' NEEDS 2 SCRAP' : 'WIRE RELAY ' + (id + 1) };
     if (kind === 62) return { name: 'BUILD RADIO' };
     return null;
   };
@@ -242,7 +242,7 @@ export function createRadioFx(ctx) {
     const pp = msg.querySelector('.pp'), pn = msg.querySelector('.pn'); if (!pp) return;
     const id = f[H.NEARID] | 0, fl = f[H.NEARFLAG] | 0, ready = !!(fl & 1), tgt = near === 60 ? 1 : 2 + id;
     if (near === 62 || !ready) {
-      const html = near === 61 && !(fl & 2) ? '<svg width="28" height="28" viewBox="0 0 32 32"><rect x="3" y="9" width="26" height="14" rx="3" fill="#7a7e8a" stroke="#05040c" stroke-width="3"/><rect x="8" y="13" width="16" height="6" fill="#c8d0dc"/></svg>2' : '';
+      const html = near === 61 && !(fl & 8) ? '<svg width="28" height="28" viewBox="0 0 32 32"><rect x="3" y="9" width="26" height="14" rx="3" fill="#7a7e8a" stroke="#05040c" stroke-width="3"/><rect x="8" y="13" width="16" height="6" fill="#c8d0dc"/></svg>2' : '';
       if (pp.dataset.rd !== 'p' + html.length) { pp.dataset.rd = 'p' + html.length; pp.className = 'pp'; pp.innerHTML = html; delete pp._arc; }
       return;
     }
