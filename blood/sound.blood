@@ -3157,12 +3157,10 @@ test "every round 4 effect has its own branch in sfx (none is the default sound)
 test "round 4 shots, impacts and clinks reach half strength within five milliseconds" {
     let buf: Vec<f32> = blank(130000)
     for id in 35..60 {
-        // the generator crank swells up to the catch and the saboteur's snarl builds over a few milliseconds, on purpose
-        if id != 49 && id != 53 {
-            let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
-            let peak: f32 = peak_in(buf, 0, n)
-            assert peak_in(buf, 0, 240) > peak * 0.5
-        }
+        // the generator crank (49) swells up to the catch and the saboteur's snarl (53) builds over a few milliseconds, on purpose
+        let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
+        let peak: f32 = peak_in(buf, 0, n)
+        assert id == 49 || id == 53 || peak_in(buf, 0, 240) > peak * 0.5
     }
 }
 
