@@ -188,7 +188,7 @@ fn emit(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
         s[o + 5] = c
         s[H_EVN] = (n + 1).to_f32()
     }
-    if kind < 70.0 { voice_on_event(mut s, kind, x, z, a, b, c) }
+    if kind < 70.0 || kind >= 80.0 { voice_on_event(mut s, kind, x, z, a, b, c) }
 }
 fn gun_now(s: [f32]) -> u64 {
     if s[H_TLEFT] > 0.0 { s[H_TGUN].to_u64() } else { s[H_GUN].to_u64() }

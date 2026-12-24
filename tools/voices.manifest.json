@@ -1024,7 +1024,7 @@
       "character": "pixie",
       "category": "radio_a",
       "index": 0,
-      "text": "Radio person sounds sad. Send a balloon?",
+      "text": "Radio person sounds sad. Should we send a balloon?",
       "voice": "Pixie (en)",
       "file": "web/voice/pixie/radio_a-0.mp3",
       "status": "generated",
@@ -1032,8 +1032,7 @@
       "bytes": 9936,
       "durationS": 3.31,
       "peakDb": -5.8,
-      "lufs": -24.6,
-      "staleVs": "Radio person sounds sad. Should we send a balloon?"
+      "lufs": -24.6
     },
     {
       "character": "pixie",
