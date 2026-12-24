@@ -274,6 +274,10 @@ export function createRadioFx(ctx) {
   const waves = [];
   function hudUpdate(f) {
     HUD ||= hudInit(); if (!HUD) return; const h = HUD, ck2 = ctx.clock();
+    // the title demo, the game-over screen and the pause screen have no radio on top of them: the caption, the arrow and the log step aside (the transmission itself is the sim's, it goes on when play does)
+    const D = window.DEADINK; if ((f[H.STATE] | 0) !== 1 || (D && D.mode !== 'play')) {
+      if (rcap.style.display !== 'none') { rcap.style.display = 'none'; rcap.dataset.tune = ''; if (ctx.el && ctx.el.keys) ctx.el.keys.style.visibility = ''; } if (arrow.style.display !== 'none') arrow.style.display = 'none'; rlog.classList.remove('on'); cap.id = -1; return;
+    }
     const radio = f[XRI.RADIO], tow = f[XRI.TOWER], parts = f[XRI.PARTS] | 0, n = (parts & 1) + ((parts >> 1) & 1) + ((parts >> 2) & 1), quiet = f[XRI.QUIET] > .5, playId = (f[XRI.PLAY] | 0) - 1, tuneId = (f[XRI.TUNEID] | 0) - 1;
     const heard = f[XRI.HEARD] | 0; let nh = 0; for (let i = 0; i < 12; i++) if ((heard >> i) & 1) nh++;
     // ---- the chip: the parts while you collect them, then what to do next, then the state of the tower
@@ -316,7 +320,7 @@ export function createRadioFx(ctx) {
       const el = ck2 - cap.t0, i = Math.max(0, cap.pcs.findIndex((p) => el < p.end)), p = cap.pcs[cap.endAt >= 0 && !cap.cut ? cap.pcs.length - 1 : i < 0 ? cap.pcs.length - 1 : i], who = SPEAKERS[p.who] || SPEAKERS.DISPATCH, gate = gateNow() && !(cap.endAt >= 0 && !cap.cut);
       const cut = cap.endAt >= 0 && cap.cut, shown = cut ? p.text.slice(0, Math.max(3, Math.floor(p.text.length * .55))) + ' ...kzzt...' : p.text, sol = p.who === 'SOLACE';
       const key = (cap.id + ':' + cap.pcs.indexOf(p) + ':' + shown); const rx = rcap.querySelector('.rx');
-      if (key !== state.lastShown) { state.lastShown = key; rx.textContent = shown; const rn = rcap.querySelector('.rn'); rn.textContent = who.name; rcap.style.setProperty('--rc', who.color); rcap.classList.toggle('sol', sol); const ti = script[cap.id]; rcap.querySelector('.rm').textContent = ti ? ti.title : ''; }
+      if (key !== state.lastShown) { state.lastShown = key; rx.textContent = shown; rx.style.fontSize = shown.length > 84 ? '24px' : ''; const rn = rcap.querySelector('.rn'); rn.textContent = who.name; rcap.style.setProperty('--rc', who.color); rcap.classList.toggle('sol', sol); const ti = script[cap.id]; rcap.querySelector('.rm').textContent = ti ? ti.title : ''; }
       rx.classList.toggle('gap', gate); { const rm = rcap.querySelector('.rm'), want = gate ? '...kzzt...' : (script[cap.id] ? script[cap.id].title : ''); if (rm.textContent !== want) rm.textContent = want; }
       if (sol && !gate) rx.style.transform = Math.floor(ck2 * 14) % 7 === 0 ? `translateX(${(Math.sin(ck2 * 90) * 3).toFixed(1)}px)` : ''; else if (rx.style.transform) rx.style.transform = '';
       const tick = Math.floor(ck2 * 20); if (tick !== state.barT) { state.barT = tick; const bars = rcap.querySelectorAll('.vu i'); for (let b = 0; b < bars.length; b++) bars[b].style.height = (gate || cut ? 2 : 3 + Math.abs(Math.sin(ck2 * 11 + b * 1.7) * Math.sin(ck2 * 4.3 + b)) * 11).toFixed(1) + 'px'; }

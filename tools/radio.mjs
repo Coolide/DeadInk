@@ -168,7 +168,7 @@ if (!quick) {
 await set({ [X.HEARD]: 0, [X.COOL]: 0, 9: 25, 24: 99999 }); w = 0; while (w++ < 60) { g = await get(); if (g.play > 0) break; await page.waitForTimeout(250); }
 check('a transmission is on the air when the hero dies', g.play > 0, JSON.stringify({ play: g.play }));
 await goto(-6, 0, { 5: 1, 35: 100 }, 200); await zomb(0, 0, -5.2, 0, 9999, 3); await page.evaluate(() => { const f = window.DEADINK.state(); f[11] = 1; f[24] = 0; f[10] = 0; }); await page.waitForTimeout(5000);
-g = await get(); check('the hero died (game over)', g.mode === 'over', g.mode); await b.shot('r20-game-over.png');
+g = await get(); check('the hero died (game over)', g.mode === 'over', g.mode); check('the caption steps aside on the game-over screen', (await page.evaluate(() => document.getElementById('rcap').style.display)) === 'none'); await b.shot('r20-game-over.png');
 await page.keyboard.press('Enter'); await page.waitForTimeout(2000); g = await get(); const after = await page.evaluate(() => { const c = document.getElementById('rcap'), h = document.getElementById('rchip'), r = window.DEADINK.r6.mods[2].debug(); return { cap: c ? c.style.display : null, chip: h ? h.style.display : null, id: r.cap.id }; });
 check('after the retry the radio state is clean (radio 0, tower 0, nothing heard, nothing playing)', g.mode === 'play' && g.radio === 0 && g.tower === 0 && g.heard === 0 && g.play === 0, JSON.stringify({ mode: g.mode, radio: g.radio, tower: g.tower, heard: g.heard, play: g.play }));
 check('and the caption and the chip are hidden', after.cap !== 'block' && after.chip !== 'flex' && after.id === -1, JSON.stringify(after));
