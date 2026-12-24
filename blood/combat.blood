@@ -364,7 +364,7 @@ fn clear_pickups(mut s: [f32]) {
     for i in 0..(PN * PS) { s[PB + i] = 0.0 }
 }
 /// One frame of combat_step at 60 Hz, with the clock moving as it does in the real step.
-fn tick(mut s: [f32], n: u64) {
+fn combat_ticks(mut s: [f32], n: u64) {
     for i in 0..n {
         s[H_T] += 1.0 / 60.0
         combat_step(mut s, 1.0 / 60.0)
@@ -698,7 +698,7 @@ test "fire rounds set the zombie alight for 3 s, the burn hurts every second, re
     assert close(s[XC + (z - ZB) / ZS], 2.0)
     assert count_events(s, E_IGNITE) == 1
     let hp0: f32 = s[z + 6]
-    tick(mut s, 60)
+    combat_ticks(mut s, 60)
     assert close(s[z + 16], 2.0)
     assert close(hp0 - s[z + 6], 2.0 + 8.0 * 0.02)
     // hit again: the burn timer is back to 3 and no second ignite event
@@ -706,7 +706,7 @@ test "fire rounds set the zombie alight for 3 s, the burn hurts every second, re
     assert close(s[z + 16], 3.0)
     assert count_events(s, E_IGNITE) == 1
     // it burns on and dies (8 health, 2.16 a second)
-    tick(mut s, 180)
+    combat_ticks(mut s, 180)
     assert s[z] == 0.0
     assert s[H_KILLS] == 1.0
     // a stronger bullet makes a stronger fire: Pack-a-Punch counts (5.5x)
@@ -732,7 +732,7 @@ test "burning spreads to the dead within 1.2 m and not to the ones further away"
     combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
     let caught: bool = false
     for i in 0..240 {
-        tick(mut s, 1)
+        combat_ticks(mut s, 1)
         if s[b + 16] > 0.0 { caught = true }
         assert s[c + 16] == 0.0
     }
@@ -745,7 +745,7 @@ test "a burning brute and boss lose a capped share of their health a second" {
     s[H_WAVE] = 60.0
     let br: u64 = dummy(mut s, 2, 0.0, 0.0, z_hp(2, 60.0))
     ignite_zombie(mut s, br, 0.0, 3.0)
-    tick(mut s, 60)
+    combat_ticks(mut s, 60)
     // 2% of 217 is 4.3: the cap holds it to 4
     assert close(z_hp(2, 60.0) - s[br + 6], 4.0)
     let t = new_state()
@@ -753,7 +753,7 @@ test "a burning brute and boss lose a capped share of their health a second" {
     t[H_WAVE] = 60.0
     let bo: u64 = dummy(mut t, 3, 0.0, 0.0, z_hp(3, 60.0))
     ignite_zombie(mut t, bo, 0.0, 3.0)
-    tick(mut t, 60)
+    combat_ticks(mut t, 60)
     assert (z_hp(3, 60.0) - t[bo + 6] - 10.0).abs() < 0.05
     assert close(t[H_BOSSHP], t[bo + 6])
 }
@@ -773,9 +773,9 @@ test "cryo rounds slow for 2.5 s: 0.45 speed, 0.7 for a boss, then back to norma
     // a second hit refreshes it and is not a new freeze
     combat_on_hit(mut s, BB, z, 0.0, 0.0, 1.0, 0.0)
     assert count_events(s, E_FREEZE) == 2
-    tick(mut s, 138)
+    combat_ticks(mut s, 138)
     assert close(combat_speed(s, z), 0.45)
-    tick(mut s, 14)
+    combat_ticks(mut s, 14)
     assert s[z + 17] == 0.0
     assert close(combat_speed(s, z), 1.0)
     assert close(combat_speed(s, b), 1.0)
@@ -827,12 +827,12 @@ test "arc rounds chain to up to three zombies within 4.5 m, 60 percent damage ea
     assert close(s[ev + 1], 0.0)
     assert close(s[ev + 3], 2.0)
     // the stun ends after 0.3 s, then the zombie is immune for 0.4 s
-    tick(mut s, 20)
+    combat_ticks(mut s, 20)
     assert close(combat_speed(s, b), 1.0)
     combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
     assert s[b + 19] < 0.0
     assert close(combat_speed(s, b), 1.0)
-    tick(mut s, 30)
+    combat_ticks(mut s, 30)
     assert s[b + 19] == 0.0
     combat_on_hit(mut s, BB, a, 0.0, 0.0, 1.0, 0.0)
     assert close(s[b + 19], 0.3)
