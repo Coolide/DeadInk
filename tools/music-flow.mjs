@@ -1,6 +1,6 @@
 // Checks the music director in a real browser (headless Chromium, fake audio sink). Nobody listens: these are counts, orders and timings.
 // Page 1 plays: the calm track and the first game track are built at load and nothing else, the rotation visits tracks in ROTATION order and never has more than MUSIC_LIVE_MAX game
-// AudioBuffers, the angry track (12) only comes from wave 6 (every 3rd slot, every 2nd from wave 12) and runs faster with the wave, the boss track is rendered during wave 4, takes over,
+// AudioBuffers, the angry track (12) only comes from wave 6 (every 3rd slot, every 2nd from wave 12, one slot later after a fast track) and runs faster with the wave, the boss track is rendered during wave 4, takes over,
 // loops and, when the boss dies, the rotation jumps into the tutti of track 11 (the source is started at 30.72 s), then hands back to the rotation; mute silences the bus.
 // Page 2 stays on the title screen and checks the calm menu track the way the About pages use it (before and after the context exists, mute, volume, pause, game start frees it).
 // Exits 1 if any check fails.
@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve } from './serve.mjs';
-import { ROTATION, ANGRY, VICTORY, MUSIC_LIVE_MAX, CALM_TRACK } from '../web/src/audio.js';
+import { ROTATION, ANGRY, FAST, VICTORY, MUSIC_LIVE_MAX, CALM_TRACK } from '../web/src/audio.js';
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
 const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output', '--enable-precise-memory-info'] });
@@ -21,6 +21,7 @@ const spy = () => {
   const W = window.Worker; window.Worker = class extends W { constructor(...a) { super(...a); window.__workers = (window.__workers || 0) + 1; this.addEventListener('message', (e) => window.__order.push(e.data.track)); } };
   setInterval(() => { const s = window.DEADINK && window.DEADINK.sound; if (!s) return; const ks = Object.keys(s.musicBufs); for (const k of ks) if (!(k in window.__seen)) window.__seen[k] = Math.round(performance.now()); window.__peak.bufs = Math.max(window.__peak.bufs, ks.length); window.__peak.game = Math.max(window.__peak.game, ks.filter((k) => +k !== 7).length); if (performance.memory) window.__peak.heap = Math.max(window.__peak.heap, performance.memory.usedJSHeapSize); }, 20);
 };
+// every waitForFunction below returns a boolean: Playwright keeps a handle on what it returns, and a handle on an AudioBuffer keeps its 17 MB alive (it made the peak heap look 250 MB too big)
 const mk = async () => { const ctx = await browser.newContext({ viewport: { width: 1000, height: 600 } }), page = await ctx.newPage(), log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300))); await page.addInitScript(spy); return { page, log }; };
 // ================================================================ page 1: the game
 {
@@ -30,7 +31,7 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   const S = (fn, arg) => page.evaluate(fn, arg);
   const info = () => S(() => { const s = window.DEADINK.sound; return { ready: s.ready, state: s.ctx && s.ctx.state, bufs: Object.keys(s.musicBufs).join(','), n: Object.keys(s.musicBufs).length, raw: Object.keys(s.musicRaw).join(','), cur: s.cur && s.cur.track, dur: s.cur && +s.cur.dur.toFixed(1), from: s.cur && s.cur.from, mpos: +s.mpos.toFixed(1), next: s.next, planned: s.planned, asked: [...s.asked].join(','), worker: !!s.worker, busGain: s.musicBus && +s.musicBus.gain.value.toFixed(3), rate: s.cur && +s.cur.src.playbackRate.value.toFixed(3) }; });
   // ---- at load: the calm track and the track the game starts with, and nothing else
-  await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.first != null && s.musicBufs[7] && s.musicBufs[s.first]; }, null, { timeout: 120000, polling: 100 });
+  await page.waitForFunction(() => { const s = window.DEADINK.sound; return !!(s.first != null && s.musicBufs[7] && s.musicBufs[s.first]); }, null, { timeout: 120000, polling: 100 });
   const seen = await S(() => window.__seen), first = await S(() => window.DEADINK.sound.first), i0 = await info();
   console.log(`built at load: ${i0.bufs} (calm after ${seen[7]} ms, first game track ${first} after ${seen[first]} ms, counted from the page start)`);
   check(i0.n === 2 && ROTATION.includes(first), `only two AudioBuffers exist at load: the calm track and the first game track (${first})`);
@@ -45,7 +46,7 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   async function hop(wave) {
     await S((w) => { const f = window.DEADINK.state(); f[9] = w; f[10] = 99999; }, wave);
     await S(() => { const s = window.DEADINK.sound; s.mpos = s.cur.from + 3.4; });
-    await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.next != null && s.musicBufs[s.next]; }, null, { timeout: 60000, polling: 100 });
+    await page.waitForFunction(() => { const s = window.DEADINK.sound; return !!(s.next != null && s.musicBufs[s.next]); }, null, { timeout: 60000, polling: 100 });
     const before = await info(); await S(() => { const s = window.DEADINK.sound; s.mpos = s.cur.dur - 2.5; }); await page.waitForTimeout(1300);
     const after = await info(); return { before, after };
   }
@@ -58,7 +59,7 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   check(!heard.slice(0, 6).includes(ANGRY.track), `waves 1-5: the angry track (${ANGRY.track}) never plays`);
   const late = heard.slice(6); check(late.includes(ANGRY.track), `from wave 6 the angry track joins (${late.join(', ')})`);
   const idx = heard.map((t, j) => (t === ANGRY.track ? j : -1)).filter((j) => j >= 0), gaps = idx.slice(1).map((j, q) => j - idx[q]);
-  console.log(`angry track at positions ${idx.join(', ')}, gaps ${gaps.join(', ')}`); check(gaps.every((g) => g >= 2) && gaps.some((g) => g === 2), 'the angry track comes every 3rd slot at waves 6-11 and every 2nd from wave 12, never twice in a row');
+  console.log(`angry track at positions ${idx.join(', ')}, gaps ${gaps.join(', ')}`); check(idx.length >= 2 && idx.every((j) => j > 0 && !FAST.has(heard[j - 1]) && heard[j - 1] !== ANGRY.track) && gaps.every((g) => g >= 2 && g <= 4), 'the angry track comes every 3rd slot at waves 6-11 and every 2nd from wave 12 (one slot later when a fast track 0, 3 or 4 is playing), never twice in a row');
   check(peak.game <= MUSIC_LIVE_MAX, `never more than ${MUSIC_LIVE_MAX} game AudioBuffers at once over the whole session (peak ${peak.game}, with the calm one ${peak.bufs})`);
   check(await S(() => window.__workers) >= 2, `the worker was closed and started again on demand (${await S(() => window.__workers)} workers started)`);
   // ---- the angry track follows the wave faster than the rest
@@ -68,11 +69,11 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   check(ia.cur === ANGRY.track && Math.abs(ia.rate - want) < 0.02, `the angry track plays ${Math.round((want - 1) * 100)} % faster at wave 14 (rate ${ia.rate}, the others get ${(1 + 13 * 0.004).toFixed(3)})`);
   // ---- the boss: the track is rendered during wave 4, takes over at wave 5, loops; track 11 is ready; when the boss dies the tutti starts at VICTORY.at
   await S(() => { const f = window.DEADINK.state(); f[9] = 4; f[10] = 99999; });
-  await page.waitForFunction(() => window.DEADINK.sound.musicBufs[6], null, { timeout: 60000, polling: 100 }); await page.waitForTimeout(300);
+  await page.waitForFunction(() => !!window.DEADINK.sound.musicBufs[6], null, { timeout: 60000, polling: 100 }); await page.waitForTimeout(300);
   check(true, `the boss track was rendered during wave 4 (before any boss was alive)`);
   await S(() => { const f = window.DEADINK.state(); f[9] = 5; f[32] = 0.6; f[33] = 1; });
   await page.waitForTimeout(3000); const bi = await info(); console.log('boss on  ', JSON.stringify(bi)); check(bi.cur === BOSS, 'the boss track takes over'); check(await S(() => window.DEADINK.sound.cur.src.loop), 'the boss track loops');
-  await page.waitForFunction(() => window.DEADINK.sound.musicBufs[11], null, { timeout: 60000, polling: 100 }); const bi2 = await info(); check(bi2.bufs.split(',').includes(String(VICTORY.track)) && bi2.n <= MUSIC_LIVE_MAX, `during the boss fight track ${VICTORY.track} is rendered and waiting (buffers ${bi2.bufs})`);
+  await page.waitForFunction(() => !!window.DEADINK.sound.musicBufs[11], null, { timeout: 60000, polling: 100 }); const bi2 = await info(); check(bi2.bufs.split(',').includes(String(VICTORY.track)) && bi2.n <= MUSIC_LIVE_MAX, `during the boss fight track ${VICTORY.track} is rendered and waiting (buffers ${bi2.bufs})`);
   await S(() => { window.__starts.length = 0; const f = window.DEADINK.state(); f[32] = 0; f[9] = 5; });
   await page.waitForTimeout(2500); const di = await info(); const starts = await S(() => window.__starts); console.log('boss dead', JSON.stringify(di), 'starts', JSON.stringify(starts));
   check(di.cur === VICTORY.track && di.from === VICTORY.at, `after the boss the rotation jumps into track ${VICTORY.track} at ${VICTORY.at} s (the tutti)`);
@@ -86,7 +87,7 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   await page.waitForFunction((c) => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track !== c && !window.DEADINK.sound.cur.ended, ended0, { timeout: 30000, polling: 100 }).catch(() => { });
   const e2 = await info(); console.log('ran out   ', ended0, '>', e2.cur); check(e2.cur !== null && e2.cur !== ended0, `a track that ends with nothing planned is followed by another one once it is rendered (${ended0} > ${e2.cur})`);
   // game over (the real one: the hero dies) and a new game: the track that was planned is already here, so the new game starts at once
-  await S(() => { const f = window.DEADINK.state(); f[9] = 6; f[10] = 99999; }); await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.cur && s.cur.track !== 6 && s.mpos > 3.2 && s.next != null && s.musicBufs[s.next]; }, null, { timeout: 60000, polling: 100 });
+  await S(() => { const f = window.DEADINK.state(); f[9] = 6; f[10] = 99999; }); await page.waitForFunction(() => { const s = window.DEADINK.sound; return !!(s.cur && s.cur.track !== 6 && s.mpos > 3.2 && s.next != null && s.musicBufs[s.next]); }, null, { timeout: 60000, polling: 100 });
   await S(() => { const s = window.DEADINK.sound; window.__planned = s.next; clearInterval(window.__keep); window.DEADINK.state()[5] = 0; }); await page.waitForFunction(() => window.DEADINK.mode === 'over', null, { timeout: 20000 }); await page.waitForTimeout(5000); const go = await info(); console.log('game over', JSON.stringify(go));
   check(go.cur === null && go.n <= 1, `after game over the music stops and one track is kept ready for the next game (${go.bufs})`);
   const t1 = await S(() => { const s = window.DEADINK.sound, t0 = performance.now(); s.music(true, 1); return { ms: +(performance.now() - t0).toFixed(1), cur: s.cur && s.cur.track, planned: window.__planned }; }); console.log('new game ', JSON.stringify(t1));

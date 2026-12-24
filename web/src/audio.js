@@ -10,6 +10,7 @@ const SR = 48000, MUSIC_GAIN = .22, BOSS_TRACK = 6;
 export const ROTATION = [0, 8, 1, 11, 5, 9, 4, 10, 3, 2];   // moods alternate: rock, glam-funk, dark score, inspirational, moody guitar, bass-boosted score, fast guitar, emotional, epic score, heavy chug
 export const CALM_TRACK = 7;   // not in ROTATION: it only plays through calm()
 export const ANGRY = { track: 12, from: 6, every: (wave) => (wave >= 12 ? 2 : 3), tempo: 2.5 };   // Redline: from wave 6 every 3rd track, from wave 12 every 2nd; its tempo follows the wave 2.5 times as fast as the others (it is the one that gets faster)
+export const FAST = new Set([0, 3, 4]);   // the fast guitar and score tracks (144 to 171 BPM): the angry track waits one slot when one of them is playing, so two loud fast tracks never run into each other
 export const VICTORY = { track: 11, at: 30.72 };   // after a boss dies the rotation starts track 11 at 30.72 s, the first bar of its tutti (bar 16 of 125 BPM)
 export const MUSIC_LIVE_MAX = 3;
 const RENDER_ORDER = [CALM_TRACK];   // rendered at load, so the menu page has music at once; every other track is rendered when the rotation asks for it
@@ -20,7 +21,7 @@ export const VOL = { pistol: .95, smg: .6, rifle: .9, shotgun: .85, revolver: .6
 export const GAP = { pistol: 0, smg: .03, rifle: .03, shotgun: 0, revolver: 0, flame: .05, minigun: .03, raygun: .04, hit: .045, kill: .05, coin: .05, splat: .08, glass: .1, ping: .04, chip: .035, spawn: .12, zap: .05, groan: .5, empty: .2, hurt: .15, ignite: .1, freeze: .1, arc: .08, blast: .06, scrap: .04, turret: .05, turret_empty: .25, part: .08, bench: .1, gen_hit: .12, saboteur: .3, turret_break: .1 };
 Object.assign(VARIANTS, VARIANTS2); Object.assign(VOL, VOL2); Object.assign(GAP, GAP2);   // round 5 effects (sfxmap.js)
 export class Sound {
-  constructor(blood) { this.b = blood; this.bufs = {}; this.last = {}; this.live = 0; this.ready = false; this.raw = null; this.musicRaw = {}; this.musicBufs = {}; this.cur = null; this.playing = false; this.paused = false; this.vol = { master: .8, music: 1, sfx: 1 }; try { Object.assign(this.vol, JSON.parse(localStorage.getItem('deadink.vol') || '{}')); } catch { } this.oi = 0; this.mpos = 0; this.rate = 1; this.calmOn = false; this._quiet = false; this.asked = new Set(); this.inflight = 0; this.worker = null; this.next = null; this.first = null; this.slot = 0; this.planned = false; this.bossFetch = false; this.stats = { renders: 0, dropped: 0, peakBufs: 0, closed: 0, victories: 0 }; }
+  constructor(blood) { this.b = blood; this.bufs = {}; this.last = {}; this.live = 0; this.ready = false; this.raw = null; this.musicRaw = {}; this.musicBufs = {}; this.cur = null; this.playing = false; this.paused = false; this.vol = { master: .8, music: 1, sfx: 1 }; try { Object.assign(this.vol, JSON.parse(localStorage.getItem('deadink.vol') || '{}')); } catch { } this.oi = 0; this.mpos = 0; this.rate = 1; this.calmOn = false; this._quiet = false; this.asked = new Set(); this.inflight = 0; this.worker = null; this.next = null; this.first = null; this.since = 0; this.planned = false; this.bossFetch = false; this.stats = { renders: 0, dropped: 0, peakBufs: 0, closed: 0, victories: 0 }; }
   // renders the effects (quick) and asks the worker for the calm track and the track the game will start with; needs no AudioContext, so no click
   prepare() {
     if (this.raw) return this.raw; const scratch = this.b.scratch(48000 * 3), sfx = {};
@@ -116,10 +117,11 @@ export class Sound {
   _wave() { try { return this.b.view()[H.WAVE] | 0; } catch { return 1; } }
   // fade a playing track out over `fade` seconds, then stop and free it
   _fadeOut(c, fade) { const t = this.ctx.currentTime; c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t); c.g.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => { try { c.src.stop(); c.src.disconnect(); c.g.disconnect(); } catch { } this._trim(); }, fade * 1000 + 300); }
-  // the track after this one: the angry one every 3rd (from wave 6) or 2nd (from wave 12) slot, otherwise the next in ROTATION that is not the one playing
+  // the track after this one: the angry one every 3rd (from wave 6) or 2nd (from wave 12) slot (one slot later after a FAST track), otherwise the next in ROTATION that is not the one playing
   _pickNext() {
-    const w = this._wave(), now = this.cur && this.cur.track; this.slot++;
-    if (w >= ANGRY.from && now !== ANGRY.track && this.slot % ANGRY.every(w) === 0) return ANGRY.track;
+    const w = this._wave(), now = this.cur && this.cur.track;
+    this.since = w < ANGRY.from ? 0 : this.since + 1;   // picks since the angry track last played (it starts counting at wave 6)
+    if (this.since >= ANGRY.every(w) && now !== ANGRY.track && !FAST.has(now)) { this.since = 0; return ANGRY.track; }   // due; if a fast track is playing it is still due at the next slot
     for (let k = 1; k <= ROTATION.length; k++) { const oi = (this.oi + k) % ROTATION.length; if (ROTATION[oi] !== now) { this.oi = oi; return ROTATION[oi]; } }
   }
   // choose and ask for the next track while this one is still early in its run, so the worker is not hurried
