@@ -23,7 +23,7 @@ const FADE_FS = 'if (vFade < .999) { ivec2 qq = ivec2(mod(gl_FragCoord.xy, 4.));
 function patchFade(m) {
   let v = m.vertexShader, f = m.fragmentShader;
   v = v.replace('varying float vD;', 'varying float vD; varying float vFade; attribute float iFade;').replace('vD = -v.z;', 'vD = -v.z; vFade = iFade;');
-  f = f.replace('varying float vD;', 'varying float vD; varying float vFade; const float BAYER[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);').replace('void main(){ vec4 t = texture2D(map, vUv);', 'void main(){ ' + FADE_FS + ' vec4 t = texture2D(map, vUv);');
+  f = f.replace('varying float vD;', 'varying float vD; varying float vFade; const float BAYER[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);').replace(/void main\(\)\s*\{/, 'void main(){ ' + FADE_FS + ' ');   // at the very start of main, so it still matches when the kit changes the first lines (round 5: the snap compensation of the uv)
   if (v.indexOf('iFade') < 0 || f.indexOf('BAYER') < 0 || f.indexOf('vFade <= th') < 0) throw new Error('the kit shader changed: corpses.js cannot patch it');
   m.vertexShader = v; m.fragmentShader = f; m.needsUpdate = true; return m;
 }
