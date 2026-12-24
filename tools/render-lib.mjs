@@ -4,13 +4,14 @@ import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 export function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
-export async function boot({ width = 1600, height = 900, query = 'q=1', play = true } = {}) {
+export async function boot({ width = 1600, height = 900, query = 'q=1', play = true, init = null } = {}) {
   mkdirSync(join(root, 'shots'), { recursive: true });
   const { server, base } = await serve();
   const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
   const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage();
   const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
   page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
+  if (init) await page.addInitScript(init);
   await page.goto(`${base}/web/game.html?${query}`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
   await page.waitForTimeout(800); if (play) { await page.keyboard.press('Enter'); await page.waitForTimeout(1200); }
   const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for (const [k, v] of Object.entries(o)) f[+k] = v; }, o);
