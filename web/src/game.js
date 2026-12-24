@@ -386,9 +386,10 @@ function drawBossFx(f, dt) {
 // ---------------------------------------------------------------- per-frame visuals
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p = new V3(), _sc = new V3(1, 1, 1), _X = new V3(1, 0, 0), _Y = new V3(0, 1, 0);
+const corpseStats = { made: 0, recycled: 0 };
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
   poseZombie(zomb, 1.3, 2, .35); const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
-  if (corpses.length > 44) { const old = corpses.shift(); freeZ(old.z); }
+  corpseStats.made++; if (corpses.length > 44) { const old = corpses.shift(); freeZ(old.z); corpseStats.recycled++; }
 }
 function updateCorpses(dt) {
   for (const c of corpses) { c.t += dt; const k = smooth01(c.t / .28); c.vx *= 1 - dt * 5; c.vz *= 1 - dt * 5; c.x += c.vx * dt; c.zz += c.vz * dt; c.drag += dt;
@@ -608,16 +609,30 @@ function perfCounts() {
   return { zombies: live, corpses: corpses.length, decals: bloodDecals.count ? bloodDecals.count() : -1, particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
 }
 function perf() {
-  const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {};
+  const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {}, secs = Math.max(.001, a.reduce((t, v) => t + v, 0) / 1000);
   PF_SEC.forEach((k, i) => { sec[k] = +(PF.sec[i] / fr).toFixed(3); }); const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
-  return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
-    sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, counts: perfCounts() };
+  return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), over33: a.filter((v) => v > 25).length, over50: a.filter((v) => v > 50).length, mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
+    sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, counts: perfCounts(),
+    perSecond: { decalAdds: +((bloodDecals.stats.adds - (PF.d0 ? PF.d0.adds : 0)) / secs).toFixed(1), decalsRecycled: +((bloodDecals.stats.recycled - (PF.d0 ? PF.d0.recycled : 0)) / secs).toFixed(1), shadowsWanted: +((shadows.stats.wanted - (PF.s0 ? PF.s0.wanted : 0)) / fr).toFixed(1), corpsesMade: +((corpseStats.made - (PF.c0 ? PF.c0.made : 0)) / secs).toFixed(1), corpsesRecycled: +((corpseStats.recycled - (PF.c0 ? PF.c0.recycled : 0)) / secs).toFixed(1), shadowsDroppedPerFrame: +((shadows.stats.dropped - (PF.s0 ? PF.s0.dropped : 0)) / fr).toFixed(1) } };
 }
-function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; }
+function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseStats }; }
+// how many resting corpses overlap each other at the same height (they z-fight), lie inside a prop or poke through the arena wall: counted from each body's axis, feet to head (1.8 m)
+function artefacts() {
+  const segs = corpses.map((c) => ({ x: c.x, z: c.zz, dx: -Math.sin(c.yaw), dz: -Math.cos(c.yaw), y: c.z.g.position.y, kind: c.kind })), cols = world.colliders;
+  const inside = (px, pz) => { for (const [x, z, hx, hz, rot] of cols) { const dx = px - x, dz = pz - z; if (hz < 0) { if (dx * dx + dz * dz < hx * hx) return true; } else { const c = Math.cos(rot), s = Math.sin(rot), u = dx * c - dz * s, v = dx * s + dz * c; if (Math.abs(u) < hx && Math.abs(v) < hz) return true; } } return false; };
+  const segDist = (a, b) => { let best = 1e9; for (let i = 0; i <= 6; i++) { const ax = a.x + a.dx * 1.8 * i / 6, az = a.z + a.dz * 1.8 * i / 6; for (let j = 0; j <= 6; j++) { const d = Math.hypot(ax - b.x - b.dx * 1.8 * j / 6, az - b.z - b.dz * 1.8 * j / 6); if (d < best) best = d; } } return best; };
+  let overlap = 0, sameY = 0, inProp = 0, inWall = 0; const ys = new Set();
+  for (let i = 0; i < segs.length; i++) { const a = segs[i]; let hit = false, wall = false;
+    for (let k = 0; k <= 6; k++) { const px = a.x + a.dx * 1.8 * k / 6, pz = a.z + a.dz * 1.8 * k / 6; if (inside(px, pz)) hit = true; if (Math.abs(pz) > 10.3 || px < -19.3) wall = true; }
+    if (hit) inProp++; if (wall) inWall++; ys.add(a.y.toFixed(3));
+    for (let j = i + 1; j < segs.length; j++) { const b = segs[j]; if (segDist(a, b) < .32) { overlap++; if (Math.abs(a.y - b.y) < .02) sameY++; } } }
+  const ghosts = KINDS.reduce((n, k) => n + pool[k].filter((z) => z.g.visible).length, 0), upright = corpses.filter((c) => c.t > 1 && c.z.g.rotation.x > -1.4).length;
+  return { ghosts, upright, corpses: segs.length, overlappingPairs: overlap, overlapSameHeight: sameY, distinctHeights: ys.size, inProp, pokeThroughWall: inWall };
+}
 
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
-Object.assign(window.DEADINK, { perf, perfReset, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
+Object.assign(window.DEADINK, { perf, perfReset, artefacts, artefacts, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen

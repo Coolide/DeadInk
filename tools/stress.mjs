@@ -1,7 +1,7 @@
 // Stress test for the render loop: 100 zombies alive in view, an invulnerable hero sweeping a minigun across them, so corpses, blood decals, particles and
 // shadows pile up. After a warm-up it records frame times for a few windows and prints a table: p50 / p95 / max / fps, milliseconds per section of the frame,
 // draw calls, triangles, and counts of zombies, corpses, decals, particles. The numbers come from `window.DEADINK.perf()` (see the end of web/src/game.js).
-// Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--no-sync] [--uncapped] [--profile]
+// Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile]
 //   --uncapped  adds Chromium's --disable-gpu-vsync and --disable-frame-rate-limit, so frames are not held to 60 Hz and the p95 shows the real cost of a frame
 //   --profile   adds a CPU profile of one window (CDP Profiler) and prints the functions with the most self time
 // Writes shots/stress-<tag>.json and shots/stress-<tag>-*.png (full frame, a close-up around the hero and a close-up of the ground at the east end).
@@ -10,7 +10,7 @@ import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]); };
-const tag = arg('tag', 'run'), warm = +arg('warm', 25), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !arg('no-sync', false), uncapped = !!arg('uncapped', false), prof = !!arg('profile', false);
+const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), uncapped = !!arg('uncapped', false), prof = !!arg('profile', false);
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
@@ -29,7 +29,7 @@ await page.waitForTimeout(1200);
 await page.evaluate(([N, gun]) => {
   const D = window.DEADINK, S = (window.__stress = { N, gun, kills0: 0, spawned: 0, on: true, t0: performance.now(), hx: 8, hz: 0 });
   const R = (a, b) => a + Math.random() * (b - a);
-  const mk = (f, o, kind, x, z) => { const hp = [7, 4, 26][kind]; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 8] = R(0, 6.28); f[o + 9] = [1.9, 4.6, 1.5][kind] * R(.85, 1.2); f[o + 10] = .4; f[o + 11] = 0; f[o + 12] = hp; f[o + 13] = 0; f[o + 14] = 0; f[o + 15] = 1; f[o + 16] = 0; f[o + 17] = 0; f[o + 18] = 0; f[o + 19] = 0; };
+  const mk = (f, o, kind, x, z) => { const hp = [3, 2, 12][kind]; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 8] = R(0, 6.28); f[o + 9] = [1.9, 4.6, 1.5][kind] * R(.85, 1.2); f[o + 10] = .4; f[o + 11] = 0; f[o + 12] = hp; f[o + 13] = 0; f[o + 14] = 0; f[o + 15] = 1; f[o + 16] = 0; f[o + 17] = 0; f[o + 18] = 0; f[o + 19] = 0; };
   const tick = () => {
     requestAnimationFrame(tick); if (!S.on || D.mode !== 'play') return;
     const f = D.state(), t = (performance.now() - S.t0) / 1000;
@@ -43,10 +43,15 @@ await page.evaluate(([N, gun]) => {
 }, [N, gun]);
 const snap = async (name, clip) => page.screenshot({ path: join(root, 'shots', `stress-${tag}-${name}.png`), ...(clip ? { clip } : {}) });
 const counts = () => page.evaluate(() => { const f = window.DEADINK.state(); return { kills: f[28], alive: f[11], wave: f[9], hp: f[5] }; });
+await page.evaluate(() => window.DEADINK.perfReset());
 console.log(`stress "${tag}": ${N} zombies, gun ${gun}, px ${px || 'auto'}${uncapped ? ', uncapped' : ''}, warm-up ${warm}s, ${windows} x ${secs}s windows`);
-await page.waitForTimeout(warm * 1000);
+const COLD = 6;   // the first seconds, while 100 zombies are created and the first wave of corpses lands: the hitches
+await page.waitForTimeout(COLD * 1000);
+const cold = await page.evaluate(() => window.DEADINK.perf());
+console.log(`  cold start (first ${COLD}s): p50 ${cold.p50}  p95 ${cold.p95}  max ${cold.max} ms  frames over 50 ms: ${cold.over50 ?? '-'}  | zombies pooled ${JSON.stringify(cold.counts.pooled)}`);
+await page.waitForTimeout((warm - COLD) * 1000);
 await snap('a-full'); await snap('b-hero', { x: 360, y: 190, width: 880, height: 500 });
-const out = { tag, N, gun, px, when: new Date().toISOString(), windows: [] };
+const out = { tag, N, gun, px, when: new Date().toISOString(), cold, windows: [] };
 for (let w = 0; w < windows; w++) {
   await page.evaluate(() => window.DEADINK.perfReset());
   await page.waitForTimeout(secs * 1000);
@@ -71,6 +76,7 @@ console.log('\nmedian window (by p95), ms per frame by section:');
 console.log('  ' + Object.entries(med.sectionsMs).map(([k, v]) => `${k} ${v}`).join('  |  '));
 console.log(`  scene: ${JSON.stringify({ visibleMeshes: med.counts.visibleMeshes, materials: med.counts.materials, geometries: med.geometries, textures: med.textures, programs: med.programs, pooled: med.counts.pooled })}`);
 console.log(`  game: ${JSON.stringify(med.game)}`);
+console.log(`  per second: ${JSON.stringify(med.perSecond)}`);
 writeFileSync(join(root, 'shots', `stress-${tag}.json`), JSON.stringify(out, null, 1));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
 await browser.close(); server.close();
