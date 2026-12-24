@@ -8,11 +8,11 @@
 // Everything is built from the Web Audio nodes of the context it is given, so tools/voice-check.mjs can render the same chain in an OfflineAudioContext and measure it (level, cut-ins, tail).
 // The static is the only sound made here, and it is part of the degradation of a recorded voice (noise through the same filter), not a game sound effect: those are rendered by Blood.
 export const SPEAKER = {
-  dispatch: { hp: 320, lp: 3300, pre: 1.5, bed: .028, wob: 1 },
-  okoye: { hp: 300, lp: 3200, pre: 1.5, bed: .042, wob: 1.5 },
-  brannigan: { hp: 420, lp: 2900, pre: 2.4, bed: .05, wob: 1 },
-  solace: { hp: 240, lp: 3700, pre: 1.2, bed: .016, wob: .6, echo: true, trem: true },
-};
+  dispatch: { hp: 320, lp: 3300, pre: 1.5, bed: .028, wob: 1, out: .29 },
+  okoye: { hp: 300, lp: 3200, pre: 1.5, bed: .042, wob: 1.5, out: .27 },
+  brannigan: { hp: 420, lp: 2900, pre: 2.4, bed: .05, wob: 1, out: .2 },
+  solace: { hp: 300, lp: 3700, pre: 1.2, bed: .016, wob: .6, out: .5, echo: true, trem: true },
+};   // out: the level after the clipping, so every voice lands near -25.5 dBFS median (measured by tools/voice-check.mjs); the radio bus (1.3) then adds 2.3 dB: a hero line plays at about -24.4 in the same measure
 const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 /** Two seconds of white noise from a fixed seed (the same hiss on every run). */
 export function noiseBuffer(actx, secs = 2.4) {
@@ -31,14 +31,14 @@ export function fallbackGates(id, part, d) {
 }
 /** A piecewise-linear envelope on an AudioParam from [time, value] points (sorted, strictly rising times). */
 function envelope(param, pts) {
-  pts.sort((a, b) => a[0] - b[0]); let last = -1; const clean = []; for (const p of pts) { const t = Math.max(p[0], last + .001); clean.push([t, p[1]]); last = t; }
+  pts.sort((a, b) => a[0] - b[0]); let last = -1; const clean = []; for (const p of pts) { const t = Math.max(0, p[0], last + .001); clean.push([t, p[1]]); last = t; }
   param.setValueAtTime(clean[0][1], clean[0][0]); for (let i = 1; i < clean.length; i++) param.linearRampToValueAtTime(clean[i][1], clean[i][0]);
 }
 /** The burst points of a static swell at time T: up in 6 ms, held, then back to the bed over `len`. */
-function burst(pts, T, len, peak, bed) { pts.push([T - .006, bed], [T, peak], [T + len * .55, peak * .55], [T + len + .05, bed]); }
+function burst(pts, T, len, peak, bed) { peak *= .8; pts.push([T - .006, bed], [T, peak], [T + len * .55, peak * .55], [T + len + .05, bed]); }
 /**
  * Builds one transmission on `actx`, starting at ctx time t0, into `dest`.
- *   tx: the index entry { id, d, tail, parts: [{ sp, d, at, g, cut }] }; bufs: one decoded AudioBuffer per part; o: { vol, noise (AudioBuffer), seed }
+ *   tx: the index entry { id, d, tail, parts: [{ sp, d, at, g, cut }] }; bufs: one decoded AudioBuffer per part; o: { vol, noise (AudioBuffer), seed }; o.noNoise and o.noGates are for tools/voice-check.mjs (measure the voice alone, and the cuts as a difference)
  * Returns { end (ctx time the chain is silent), voiceEnd, gates [[abs start, abs end]] (the mutes, in ctx time), t0, stop(), peakNoise }.
  */
 export function buildTransmission(actx, dest, tx, bufs, o = {}) {
@@ -55,23 +55,24 @@ export function buildTransmission(actx, dest, tx, bufs, o = {}) {
   tx.parts.forEach((p, k) => {
     const sp = SPEAKER[p.sp] || SPEAKER.dispatch, at = t0 + (p.at || 0), buf = bufs[k]; if (!buf) return;
     const src = actx.createBufferSource(); src.buffer = buf; const bp = band(actx, sp.hp, sp.lp), pk = actx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1700; pk.Q.value = .9; pk.gain.value = 3;
-    const pre = actx.createGain(), shaper = actx.createWaveShaper(), gate = actx.createGain(); pre.gain.value = sp.pre; shaper.curve = clipCurve(sp.pre * 1.25 + .4); shaper.oversample = '2x'; gate.gain.value = 1;
-    src.connect(bp.in); bp.out.connect(pk); pk.connect(pre); pre.connect(shaper); shaper.connect(gate); gate.connect(vbus); sources.push(src); nodes.push(pre, shaper, gate, pk);
+    const pre = actx.createGain(), shaper = actx.createWaveShaper(), post = actx.createBiquadFilter(), gate = actx.createGain(), trim = actx.createGain(); pre.gain.value = sp.pre; trim.gain.value = sp.out ?? .4; shaper.curve = clipCurve(sp.pre * 1.25 + .4); shaper.oversample = '2x'; gate.gain.value = 1;
+    post.type = 'lowpass'; post.frequency.value = sp.lp + 250; post.Q.value = .7;   // the little speaker: the clipping's harmonics above the band are filtered again
+    src.connect(bp.in); bp.out.connect(pk); pk.connect(pre); pre.connect(shaper); shaper.connect(post); post.connect(gate); gate.connect(trim); trim.connect(vbus); sources.push(src); nodes.push(pre, shaper, post, gate, trim, pk);
     if (sp.echo) {   // SOLACE: a faint copy, 3.5 percent slower and 130 ms late, so it drifts away from the voice the longer it speaks
       const es = actx.createBufferSource(), eg = actx.createGain(); es.buffer = buf; es.playbackRate.value = .965; eg.gain.value = .25; es.connect(eg); eg.connect(bp.in); es.start(at + .13); sources.push(es); nodes.push(eg);
-      const tr = actx.createOscillator(), tg = actx.createGain(); tr.frequency.value = .85; tg.gain.value = .09; tr.connect(tg); tg.connect(gate.gain); tr.start(t0); sources.push(tr); nodes.push(tg);
+      const tr = actx.createOscillator(), tg = actx.createGain(); tr.frequency.value = .85; tg.gain.value = .09; tr.connect(tg); tg.connect(vbus.gain); tr.start(t0); sources.push(tr); nodes.push(tg);
     }
     src.start(at); const dEnd = at + buf.duration; voiceEnd = Math.max(voiceEnd, dEnd);
     // the gates of this part (mutes): the gain goes 1 -> 0 in 6 ms, stays, comes back in 9 ms; static fills the gap
-    const list = (p.g && p.g.length ? p.g : p.g ? [] : fallbackGates(tx.id, k, buf.duration)).slice(); const gp = [[at - .1, 1]];
+    const list = o.noGates ? [] : (p.g && p.g.length ? p.g : p.g ? [] : fallbackGates(tx.id, k, buf.duration)).slice(); const gp = [[at - .1, 1]];
     for (const [gt, gl] of list) { const a = at + gt; gp.push([a - .006, 1], [a, 0], [a + gl, 0], [a + gl + .009, 1]); gates.push([a, a + gl]); burst(pts, a, gl + .04, .3 + .22 * (gl / .4), bed); }
-    if (p.cut) { const a = dEnd - p.cut; gp.push([a - .006, 1], [a, 0], [dEnd + .4, 0]); gates.push([a, dEnd]); burst(pts, a + .02, .3, .5, bed); }   // the next speaker steps on this one
+    if (p.cut && !o.noGates) { const a = dEnd - p.cut; gp.push([a - .006, 1], [a, 0], [dEnd + .4, 0]); gates.push([a, dEnd]); burst(pts, a + .02, .3, .34, bed); }   // the next speaker steps on this one
     envelope(gate.gain, gp);
   });
   // the end: a squelch, or the signal being lost (the static swells, then dies away over three seconds)
   const lost = tx.tail === 'lost', endAt = voiceEnd + .08;
-  if (lost) pts.push([endAt, bed], [endAt + .5, .42], [endAt + 1.4, .34], [endAt + 3.0, 0]); else burst(pts, endAt, .22, .38, bed), pts.push([endAt + .4, 0]);
-  pts.push([endAt + (lost ? 3.1 : .5), 0]); envelope(ng.gain, pts.filter((p) => p[0] > t0 - .05));
+  if (lost) pts.push([endAt, bed], [endAt + .5, .3], [endAt + 1.4, .25], [endAt + 3.0, 0]); else burst(pts, endAt, .22, .38, bed), pts.push([endAt + .4, 0]);
+  pts.push([endAt + (lost ? 3.1 : .5), 0]); if (o.noNoise) ng.gain.value = 0; else envelope(ng.gain, pts.filter((p) => p[0] > t0 - .05));
   const end = endAt + (lost ? 3.1 : .5); for (const s of sources) { try { s.stop(end + .1); } catch { } }
   let stopped = false;
   return {
@@ -97,14 +98,14 @@ export function buildTune(actx, dest, noise, o = {}) {
 export function buildLoop(actx, dest, noise, buf, o = {}) {
   const t0 = o.t0 ?? actx.currentTime + .05, secs = o.secs ?? 45, gap = 1.3, n = Math.floor((buf.duration + gap) * buf.sampleRate), pad = actx.createBuffer(1, n, buf.sampleRate); pad.copyToChannel(buf.getChannelData(0), 0);
   const out = actx.createGain(); out.gain.value = 0; out.connect(dest);
-  const src = actx.createBufferSource(); src.buffer = pad; src.loop = true; const bp = band(actx, 380, 2800), pre = actx.createGain(), sh = actx.createWaveShaper(), gate = actx.createGain(); pre.gain.value = 1.9; sh.curve = clipCurve(2.8); sh.oversample = '2x';
-  src.connect(bp.in); bp.out.connect(pre); pre.connect(sh); sh.connect(gate); gate.connect(out);
+  const src = actx.createBufferSource(); src.buffer = pad; src.loop = true; const bp = band(actx, 380, 2800), pre = actx.createGain(), sh = actx.createWaveShaper(), gate = actx.createGain(); pre.gain.value = 1.9; sh.curve = clipCurve(2.8); sh.oversample = '2x'; const trim = actx.createGain(); trim.gain.value = .3;   // the radio of a parked car, small and harsh
+  src.connect(bp.in); bp.out.connect(pre); pre.connect(sh); sh.connect(gate); gate.connect(trim); trim.connect(out);
   const ns = actx.createBufferSource(), nb = band(actx, 380, 2800), ng = actx.createGain(); ns.buffer = noise; ns.loop = true; ns.connect(nb.in); nb.out.connect(ng); ng.connect(out);
   const r = mulberry(777), gp = [[t0 - .1, 1]], pts = [[t0 - .02, 0], [t0, .05]], bed = .05; let t = t0 + 2.2;
   while (t < t0 + secs - 2) { const gl = .08 + .3 * Math.pow(r(), 1.5); gp.push([t - .006, 1], [t, 0], [t + gl, 0], [t + gl + .009, 1]); burst(pts, t, gl + .03, .24, bed); t += gl + 1.1 + r() * 2.6; }
   const die = t0 + secs; gp.push([die - .006, 1], [die, 0], [die + 5, 0]); pts.push([die - .05, bed], [die, .5], [die + .3, .22], [die + .9, 0]); envelope(gate.gain, gp); envelope(ng.gain, pts);
   src.start(t0); ns.start(t0, r() * 1.5); src.stop(die + .1); ns.stop(die + 1.1);
-  out.gain.setValueAtTime(0, t0);
+  out.gain.setValueAtTime((o.level ?? 0) * (o.vol ?? 1), t0);   // o.level: the level it starts at (tools/voice-check.mjs); the game sets it from the distance
   return {
     end: die + 1.1, die,
     setLevel(v, ramp = .25) { try { out.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * (o.vol ?? 1), actx.currentTime, ramp / 3); } catch { } },

@@ -187,10 +187,12 @@ function wordTimes(r, text) {
   if (!tm) { const tot = script.reduce((a, w) => a + w.length + 1, 0); let acc = 0; return script.map((w) => { const s0 = acc / tot * d; acc += w.length + 1; return [s0, acc / tot * d - 0.04]; }); }
   const pairs = lcs(script.map(norm), tm.words.map((h) => norm(h[2]))), at = new Array(script.length).fill(null);
   for (const [i, j] of pairs) at[i] = [tm.words[j][0], tm.words[j][1]];
+  // the recogniser sometimes gives the first word the silence and the unrecognised name before it (a start of 0 and a long word): that word starts about its own length before it ends
+  const f0 = pairs.length ? pairs[0] : null; if (f0) { const [i, j] = f0, len = 0.1 * norm(script[i]).length + 0.2, w = tm.words[j]; if (w[1] - w[0] > len + 0.35 && w[0] < 0.2) at[i] = [w[1] - len, w[1]]; }
   for (let i = 0; i < script.length; i++) if (!at[i]) {   // between the nearest matched neighbours
     let a = i - 1; while (a >= 0 && !at[a]) a--; let b = i + 1; while (b < script.length && !at[b]) b++;
-    const t0 = a >= 0 ? at[a][1] : 0, t1 = b < script.length ? at[b][0] : d, n = b - a - 1 - (a < 0 ? -1 : 0), k = i - a - (a < 0 ? 0 : 0) - 1;
-    const slot = (t1 - t0) / (b - a), s0 = t0 + slot * (i - a - 1) + 0.0, e0 = s0 + slot * 0.9; at[i] = [Math.max(0, s0), Math.min(d, e0)]; void n; void k;
+    const t0 = a >= 0 ? at[a][1] : 0, t1 = b < script.length ? at[b][0] : d, slot = Math.max(0.05, (t1 - t0) / (b - a - 1));
+    at[i] = [t0 + slot * (i - a - 1), Math.min(d, t0 + slot * (i - a - 1) + slot * 0.9)];
   }
   return at;
 }
@@ -198,6 +200,7 @@ function wordTimes(r, text) {
 function chunksOf(r, text) {
   const wt = wordTimes(r, text), out = []; let i = 0;
   for (const c of text.split('|').map((x) => x.trim()).filter(Boolean)) { const n = words_(c).length; out.push([+wt[i][0].toFixed(2), +wt[i + n - 1][1].toFixed(2), c]); i += n; }
+  for (let k = 0; k < out.length; k++) { if (k && out[k][0] < out[k - 1][0]) out[k][0] = out[k - 1][0]; if (out[k][1] < out[k][0] + 0.12) out[k][1] = +(out[k][0] + 0.12).toFixed(2); }   // chunks run forward and last at least 0.12 s
   return out;
 }
 const STOPS = new Set('the a an and or but to of in on at it is was are for that this you your my me i we us he she they them be been as so if then than with from by not no do did does'.split(' '));

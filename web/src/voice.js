@@ -14,7 +14,7 @@ import { chars } from './chars.js';
 import { buildTransmission, buildTune, buildLoop, noiseBuffer } from './radiochain.js';
 const BASE = new URL('../voice/', import.meta.url), VOICE_GAIN = 1.25, DUCK_DB = -4, URGENT = new Set(['death', 'boss']);
 const STORY = new Set(['start', 'h_scrap', 'h_part', 'h_radio', 'h_board', 'h_trunk', 'radio_on', 'radio_a', 'radio_b', 'radio_ai', 'radio_cure']);   // said once or after a transmission: they wait for a line in progress
-const RADIO_GAIN = 1.5, RADIO_DUCK_DB = -6, LOOP_SECS = 45, LOOP_RANGE = 26, LOOP_LEVEL = .55;
+const RADIO_GAIN = 1.3, RADIO_DUCK_DB = -6, LOOP_SECS = 45, LOOP_RANGE = 26, LOOP_LEVEL = .55;
 let ctx = null, index = null, indexP = null, cur = null, cap = null, capT = 0, bus = null, busCtx = null, active = 0;
 const clips = new Map(), waiting = [], dbg = { log: [], plays: 0, missed: 0 };   // clip key -> AudioBuffer | Promise | null (missing)
 // the radio: the transmission that is playing, the buffers (the one playing and the one loaded ahead), the cruiser loop
@@ -49,6 +49,12 @@ function caption(name, text, secs, low) {   // low: the death line sits under th
   c.style.opacity = '1'; clearTimeout(capT); capT = setTimeout(() => { c.style.opacity = '0'; }, Math.max(900, secs * 1000 + 350));
 }
 // ---------------------------------------------------------------- the radio
+/** The music duck, shared: a line or a transmission that starts while another duck is on keeps the deeper dip and the later end (the hero's death line must not undo the radio's 6 dB). */
+let duckEnd = 0, duckDb = 0;
+function duckFor(sound, db, secs) {
+  if (!sound.duck) return; const now = sound.ctx.currentTime; if (duckEnd > now) { db = Math.min(db, duckDb); secs = Math.max(secs, duckEnd - now); }
+  duckDb = db; duckEnd = now + secs; sound.duck(db, secs);
+}
 function radioBus(sound) {
   if (!rbus || rbusCtx !== sound.ctx) { rbusCtx = sound.ctx; rbus = rbusCtx.createGain(); rbus.gain.value = 0; rbus.connect(sound.master); }
   rbus.gain.setTargetAtTime(RADIO_GAIN * (sound.vol ? sound.vol.sfx : 1), rbusCtx.currentTime, .02); return rbus;
@@ -73,10 +79,10 @@ async function startTx(id) {
   const bufs = await loadTx(id); if (!bufs) { rdbg.missed++; return 0; }
   stopLoop(false); stopTune(); if (rad) { try { rad.h.stop(.08); } catch { } rad = null; }
   const actx = sound.ctx, t0 = actx.currentTime + .06, h = buildTransmission(actx, radioBus(sound), e, bufs, { t0, noise: radioNoise(sound), seed: id });
-  rad = { id, t0, end: h.end, h, e }; const secs = h.end - t0; if (sound.duck) sound.duck(RADIO_DUCK_DB, h.end - actx.currentTime + .1);
+  rad = { id, t0, end: h.end, h, e }; const secs = h.end - t0; duckFor(sound, RADIO_DUCK_DB, h.end - actx.currentTime + .1);
   rdbg.plays++; const f = ctx && ctx.f; rdbg.log.push({ id, secs: +secs.toFixed(2), gates: h.gates.length, parts: e.parts.length, t: f ? +f[H.T].toFixed(1) : 0 }); if (rdbg.log.length > 30) rdbg.log.shift(); return secs;
 }
-function endTx(id) { if (rad && rad.id === id && snd() && snd().ctx.currentTime < rad.end - .3) { try { rad.h.stop(.15); } catch { } } }
+function endTx(id) { const sound = snd(); if (rad && rad.id === id && sound && sound.ctx.currentTime < rad.end - .3) { try { rad.h.stop(.15); } catch { } rad.end = sound.ctx.currentTime + .2; duckEnd = 0; if (sound.duck) sound.duck(RADIO_DUCK_DB, .2); } }
 /** E_RTUNE: load the next transmission and, unless the sound package has rendered its own tuning sweep, play ours. */
 function tuneTx(id) {
   const sound = snd(); if (!sound || !sound.ready) return; if (!index) { loadIndex().then(() => tuneTx(id)); return; }
@@ -117,13 +123,13 @@ function say(cat, line, ch, opts = {}) {
     dbg.missed++; return 0;
   }
   const t = sound.ctx.currentTime;
-  if (cur && cur.end > t && STORY.has(name) && !opts.again) { setTimeout(() => say(cat, line, ch, { ...opts, again: true }), (cur.end - t) * 1000 + 150); return 0; }   // a story line waits for the line in progress, once
+  if (cur && cur.end > t && STORY.has(name) && !opts.again && !opts.force) { setTimeout(() => say(cat, line, ch, { ...opts, again: true }), (cur.end - t) * 1000 + 150); return 0; }   // a story line waits for the line in progress, once
   if (cur && cur.end > t) { if (!URGENT.has(name) && !opts.force) return 0; try { cur.src.stop(); } catch { } cur = null; }   // a line in progress is only cut off by death, the boss or a menu preview
   const f = ctx.f, hp = f && !opts.force ? f[H.HP] / Math.max(1, f[H.MAXHP]) : 1;
   let rate = 1 + (Math.random() - .5) * .04; if (name === 'hurt') rate *= 1.03; if (name === 'death') rate *= .97; if (ch === 4 && hp < .3) rate *= .9;   // Vinny's voice drops a little when he is hurt badly
   const src = sound.ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate; src.connect(voiceBus(sound)); const secs = buf.duration / rate; src.start();
   const mine = { src, end: t + secs }; cur = mine; src.onended = () => { src.disconnect(); if (cur === mine) cur = null; };
-  if (sound.duck) sound.duck(DUCK_DB, secs + .1); caption(e.name, meta.t, secs, name === 'death');
+  duckFor(sound, DUCK_DB, secs + .1); caption(e.name, meta.t, secs, name === 'death');
   dbg.plays++; dbg.log.push({ cat: name, line, ch, t: f ? +f[H.T].toFixed(1) : 0, rate: +rate.toFixed(3), secs: +secs.toFixed(2) }); if (dbg.log.length > 60) dbg.log.shift(); return secs;
 }
 export const voice = {
