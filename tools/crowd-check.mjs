@@ -14,10 +14,12 @@ const page = await (await browser.newContext({ viewport: { width: 1600, height: 
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 // the timestamp the game sees is frozen on demand (window.__fts, like tools/flicker.mjs): the animated ground dressing of round 5 (lamp flicker, drifting newsprint) must not count as a difference between the two drawing paths
 await page.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.__fts = null; window.__lastTs = 0; window.requestAnimationFrame = (cb) => raf((ts) => { window.__lastTs = ts; cb(window.__fts == null ? ts : window.__fts); }); });
+if (process.env.CROWD_NORANDOM) await page.addInitScript(() => { Math.random = () => .99; });   // the burners' embers and the crawlers' drops are random particles: with a fixed die the two drawings can be compared
+if (process.env.CROWD_KINDS) await page.addInitScript((k) => { window.__kinds = k; }, process.env.CROWD_KINDS.split(',').map(Number));   // e.g. CROWD_KINDS=5,5,5,5,6,6,6,6,7,7,7,7 for the round 6 dead
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 await page.evaluate(() => {
-  const D = window.DEADINK, kinds = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2], ZX = 6.8;   // two rows of six: shamblers, runners, brutes. The look of each comes from the order the rigs were made in
+  const D = window.DEADINK, kinds = window.__kinds || [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2], ZX = 6.8;   // two rows of six: shamblers, runners, brutes. The look of each comes from the order the rigs were made in
   const pin = () => { const f = D.state(); kinds.forEach((k, i) => { const o = 128 + i * 20, hp = 999; f[o] = 1; f[o + 1] = k; f[o + 2] = ZX + (i % 6 - 2.5) * 2.2; f[o + 3] = -1.8 + Math.floor(i / 6) * 3.6; f[o + 4] = f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 8] = i * 1.3; f[o + 9] = 0; f[o + 10] = .4; f[o + 11] = 2.6; f[o + 12] = hp; f[o + 13] = f[o + 14] = 0; f[o + 15] = 1; f[o + 16] = f[o + 17] = f[o + 18] = f[o + 19] = 0; }); };
   const hold = () => { requestAnimationFrame(hold); const f = D.state(); f[5] = 99999; f[35] = 99999; f[10] = 0; f[24] = 0; f[12] = 4; f[1] = 2; f[2] = 0; f[3] = 0; f[4] = 0; f[44] = 0; D.mouse.down = false; f[11] = 12; pin(); };
   const f = D.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; requestAnimationFrame(hold);

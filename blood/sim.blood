@@ -254,23 +254,26 @@ fn z_hp(kind: u64, wave: f32) -> f32 {
         0 => (3.0 + (w / 5.0).floor()) * hm,
         1 => (1.0 + (w / 10.0).floor()) * hm,
         2 => (14.0 + w * 1.2) * hm,
+        5 => (2.0 + (w / 8.0).floor()) * hm,
+        6 => (2.0 + (w / 10.0).floor()) * hm,
+        7 => (5.0 + w * 0.45) * hm,
         _ => 100.0 + bw * 38.0 + (bw / 5.0).floor() * 40.0,
     }
 }
 fn z_speed(kind: u64) -> f32 {
-    match kind { 0 => 1.9, 1 => 4.6, 2 => 1.5, _ => 2.3 }
+    match kind { 0 => 1.9, 1 => 4.6, 2 => 1.5, 5 => 2.9, 6 => 5.6, 7 => 3.3, _ => 2.3 }
 }
 fn z_rad(kind: u64) -> f32 {
-    match kind { 0 => 0.45, 1 => 0.4, 2 => 0.78, 4 => 0.45, _ => 1.9 }
+    match kind { 0 => 0.45, 1 => 0.4, 2 => 0.78, 4 => 0.45, 5 => 0.32, 6 => 0.42, 7 => 0.5, _ => 1.9 }
 }
 fn z_dmg(kind: u64) -> f32 {
-    match kind { 0 => 9.0, 1 => 7.0, 2 => 20.0, _ => 40.0 }
+    match kind { 0 => 9.0, 1 => 7.0, 2 => 20.0, 5 => 8.0, 6 => 11.0, 7 => 12.0, _ => 40.0 }
 }
 fn z_pts(kind: u64) -> f32 {
-    match kind { 0 => 100.0, 1 => 150.0, 2 => 600.0, 4 => 900.0, _ => 5000.0 }
+    match kind { 0 => 100.0, 1 => 150.0, 2 => 600.0, 4 => 900.0, 5 => 130.0, 6 => 160.0, 7 => 450.0, _ => 5000.0 }
 }
 fn z_coin(kind: u64) -> f32 {
-    match kind { 0 => 25.0, 1 => 35.0, 2 => 120.0, 4 => 400.0, _ => 1200.0 }
+    match kind { 0 => 25.0, 1 => 35.0, 2 => 120.0, 4 => 400.0, 5 => 30.0, 6 => 30.0, 7 => 90.0, _ => 1200.0 }
 }
 // ---------------------------------------------------------------- map
 fn max_x(s: [f32]) -> f32 {
@@ -696,7 +699,9 @@ fn spawn_at(mut s: [f32], kind: u64, x: f32, z: f32) {
     bar_spawned(mut s, o, kind, x, z)
 }
 fn spawn_one(mut s: [f32], kind: u64) {
-    let (x, z) = pick_spawn(mut s, kind >= 2)
+    // crawlers rustle up out of a manhole first (zombies2.blood); the big ones climb out of the windows, hounds and burners come from anywhere
+    if kind == 5 && z2_crawl_from_hole(mut s) { return }
+    let (x, z) = pick_spawn(mut s, kind >= 2 && kind < 5)
     spawn_at(mut s, kind, x, z)
 }
 fn pick_kind(mut s: [f32]) -> u64 {
@@ -1055,7 +1060,7 @@ fn splash_ev(mut s: [f32], x: f32, z: f32, r: f32, dmg: f32, ev: f32) {
                 let uz: f32 = if d > 0.01 { dz / d } else { 1.0 }
                 s[zo + 6] -= dmg * fall
                 s[zo + 7] = 0.12
-                let push: f32 = if kind >= 2 { 0.5 } else { 6.0 * fall }
+                let push: f32 = if z_heavy(kind) { 0.5 } else { 6.0 * fall }
                 s[zo + 4] += ux * push
                 s[zo + 5] += uz * push
                 if kind == 3 { s[H_BOSSHP] = s[zo + 6].max(0.0) }
@@ -1126,7 +1131,7 @@ fn bullets_step(mut s: [f32], dt: f32, fast: bool) {
                                 gn_mark(mut s, o, j)
                                 s[zo + 6] -= s[o + 6]
                                 s[zo + 7] = 0.12
-                                let push: f32 = if kind >= 2 { 0.3 } else { 2.2 }
+                                let push: f32 = if z_heavy(kind) { 0.3 } else { 2.2 }
                                 s[zo + 4] += ux * push
                                 s[zo + 5] += uz * push
                                 emit(mut s, E_HIT, bx, bz, kind.to_f32(), ux, uz)
@@ -1445,6 +1450,8 @@ fn update_pickups(mut s: [f32], dt: f32) {
                 let v: f32 = s[o + 4]
                 if kind == 0 {
                     s[H_COINS] += v
+                } else if kind == 1 && v >= 2.0 {
+                    z2_max_ammo(mut s)
                 } else if kind == 1 {
                     // ammo for every gun you carry
                     let cur: u64 = s[H_SLOT].to_u64()

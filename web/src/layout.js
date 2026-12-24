@@ -30,6 +30,7 @@ export const XAR = { UNARMED: 7552, EVER: 7553, TRUNK: 7554, TRUNKHP: 7555, TRUN
 export const EV_BAR = { BOARDHIT: 88, BOARDBREAK: 89, BOARDUP: 90, CRAFT: 91, BOARDFULL: 92 };                // barricade events 88 to 95
 export const EV_R = { RPART: 96, RBUILT: 97, TOWER: 98, RELAY: 99, RTX: 100, RTUNE: 101 };                     // radio events 96 to 103
 export const EV_Z = { ZSPECIAL: 104, DOGROUND: 105 };                                                          // zombies events 104 to 107
+export const ZL = { DOG: 0, PACK: 1, DKILLS: 2, DROUNDS: 3, TORN: 4, MAXAMMO: 5, HOWL: 6, NBURN: 7, NCRAWL: 8, NHOUND: 9, BLASTS: 11, Q: 12, P: 28, PBURN: 52, POOL_R: 1.7, POOL_T: 4, BLAST_R: 2.2 };   // zombies2.blood: offsets into the block XR6.Z2 (Q: 4 crawlers on their way up, P: 6 fire pools of 4 floats: seconds left, x, z). MAX AMMO is a pickup of kind 1 with value 2.
 export const EV_BOSS = { BOSS2ATK: 108, HELMET: 109 };                                                         // bosses events 108 to 111
 export const XSPARE = { VOICE: 7040, STATIONS: 7168, COMBAT: 7936 };   // who owns which part of the spare block XB
 export const EV_C = { DISCARD: 24, ARC: 25, IGNITE: 26, FREEZE: 27, SCRAP: 28, UPGRADE: 29, SPECIAL: 30, SPEC_CYCLE: 31, BLAST: 32, SPEC_OUT: 33, NOSCRAP: 34 };   // combat events, ids 24 to 39

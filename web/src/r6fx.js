@@ -17,6 +17,7 @@ export function createR6Fx(ctx) {
     zombie(i, z, f) { for (const m of mods) m.zombie && m.zombie(i, z, f); },
     nearLabel(near, id, f, fl) { for (const m of mods) { const l = m.nearLabel && m.nearLabel(near, id, f, fl); if (l) return l; } return null; },
     frame(dt, f) { for (const m of mods) m.frame && m.frame(dt, f); },
+    sprites(air, t, f) { for (const m of mods) m.sprites && m.sprites(air, t, f); },   // inside the render pass, between air.begin() and air.end(): additive glows, puffs, rings
     hud(f) { for (const m of mods) m.hud && m.hud(f); },
   };
 }

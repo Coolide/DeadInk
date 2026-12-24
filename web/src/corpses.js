@@ -13,6 +13,7 @@ import { THREE } from '../kit/ps2.js';
 import { protoOf } from './bake.js';
 import { CB, CN, CS, H, XG } from './layout.js';
 import { createRagdolls, RAG_MAX } from './ragdoll.js';
+import { bigKind, canFly, ZK_LIFT } from './zkinds.js';
 export const BODY_MAX = 40, BODY_LIFE = 10, BOSS_LIFE = 20, FAR_DIST = 16, FAR_WAIT = .35, FAR_FADE = .9, FADE_TIME = 1.5, BODY = 1.8;   // BODY: feet to head, metres
 export const CORPSE_MAX = BODY_MAX;   // the name of round 4
 const CAP = 160, HALF_PI = Math.PI / 2, TAU = Math.PI * 2, ARENA = { x0: -19.6, z: 10.6 };
@@ -69,8 +70,8 @@ export function createCorpseLayer({ scene, stage, shadows, state, decals, freeRi
     return best;
   }
   function put(c) {   // the instance matrix and fade of the body's current state, into the body's own buffer
-    const u = c.fade < 0 ? 0 : c.fade, k = c.flew ? 1 : smooth01(c.t / .28), rem = c.flew ? 0 : c.slide * Math.exp(-5 * c.t), lift = (c.kind >= 2 ? .3 : .16) * k, sink = u * u * (3 - 2 * u);
-    _e.set(-HALF_PI * k, c.phi + Math.PI, 0, 'YXZ'); _q.setFromEuler(_e); _m.compose(_p.set(c.fx - c.ux * rem, c.y0 + lift - sink * (c.kind >= 2 ? .5 : .3), c.fz - c.uz * rem), _q, _one);
+    const u = c.fade < 0 ? 0 : c.fade, k = c.flew ? 1 : smooth01(c.t / .28), rem = c.flew ? 0 : c.slide * Math.exp(-5 * c.t), lift = ZK_LIFT[c.kind] * k, sink = u * u * (3 - 2 * u);
+    _e.set(-HALF_PI * k, c.phi + Math.PI, 0, 'YXZ'); _q.setFromEuler(_e); _m.compose(_p.set(c.fx - c.ux * rem, c.y0 + lift - sink * (bigKind(c.kind) ? .5 : .3), c.fz - c.uz * rem), _q, _one);
     _m.toArray(c.m); c.fv = 1 - sink;
   }
   function attach(c) { const s = c.set; if (c.idx >= 0) return; c.idx = s.owners.length; s.owners.push(c); }
@@ -94,12 +95,12 @@ export function createCorpseLayer({ scene, stage, shadows, state, decals, freeRi
     // the rig `rig` died at (x, z), knocked along (dx, dz) at speed sp; `hit` ({ f: force, slow: time scale, last }) asks for a ragdoll. Without a ragdoll the rig goes back to its pool at once.
     add(rig, x, z, kind, dx, dz, sp, hit) {
       const set = setOf(rig); if (!set) return false;
-      const fly = !!hit && hit.f > 0 && rag.free() > 0 && kind < 4, F = fly ? hit.f : 0, dist = fly ? rag.distance(F, kind) : sp / 5;
+      const fly = !!hit && hit.f > 0 && rag.free() > 0 && canFly(kind), F = fly ? hit.f : 0, dist = fly ? rag.distance(F, kind) : sp / 5;
       const p = place(x, z, dx, dz, dist, fly), l = Math.hypot(dx, dz) || 1;
       const c = { set, idx: -1, kind, fx: p.fx, fz: p.fz, phi: p.phi, hx: p.hx, hz: p.hz, slide: p.slide, ux: dx / l, uz: dz / l, layer: p.layer, y0: p.layer + (serial++ % 7) * .004, t: 0, fade: -1, fadeTime: FADE_TIME, drag: 0, rag: -1, flew: false, far: 0, vis: 0, life: kind === 3 ? BOSS_LIFE : BODY_LIFE, fv: 1, m: new Float32Array(16), x0: x, z0: z };
       if (p.over) stats.stacked++; if (p.slide < dist - 1e-6) stats.moved++; stats.made++; live++;
       list.push(c);
-      if (fly && rag.start(c, rig, { x0: x, z0: z, yaw0: rig.g.rotation.y, fx: p.fx, fz: p.fz, y0: c.y0, phi: p.phi, lift: kind >= 2 ? .3 : .16, f: F, kind, slow: hit.slow || 1, dx, dz })) { stats.ragdolls++; return true; }
+      if (fly && rag.start(c, rig, { x0: x, z0: z, yaw0: rig.g.rotation.y, fx: p.fx, fz: p.fz, y0: c.y0, phi: p.phi, lift: ZK_LIFT[kind], f: F, kind, slow: hit.slow || 1, dx, dz })) { stats.ragdolls++; return true; }
       if (fly) stats.ragSkipped++;
       attach(c); put(c); freeRig(rig); return true;
     },
