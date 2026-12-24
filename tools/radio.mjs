@@ -53,7 +53,7 @@ check('a relay box says it needs the tower (kind 61, flag 8)', g.near[0] === 61 
 await b.shot('r02-relay-needs-tower.png');
 
 // ---- 2. radio parts come from the dead: a real kill at wave 5 (the first deadline), then the parts are walked over one by one
-await goto(-6, 3, { 9: 5, 24: 99999 }, 400); await zomb(0, 0, -2.5, 3, 1, 0); await aim(-2.5, 3); const k0 = (await get()).alive; await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up(); await page.waitForTimeout(500);
+await goto(-6, 3, { 9: 5, 24: 99999 }, 400); for (let tries = 0; tries < 5 && (await groundParts()) === 0; tries++) { await zomb(0, 0, -2.5, 3, 1, 0); await aim(-2.5, 3); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); await page.waitForTimeout(400); }   // (the first shot can miss while the camera is still easing)
 check('a kill at wave 5 drops a radio part (the first deadline)', (await groundParts()) === 1, 'on the ground: ' + (await groundParts()));
 await b.shot('r03-part-dropped.png');
 await b.kill(); await set({ 9: 1 });
@@ -164,6 +164,14 @@ if (!quick) {
   check('both voices were captioned: DR OKOYE then SOLACE', seen.has('DR OKOYE') && seen.has('SOLACE'), JSON.stringify([...seen]));
   g = await get(); check('all twelve heard', g.heard === 4095, 'mask ' + g.heard);
 } else await b.shot('r19-final-tuning.png');
+// ---- 10. die in the middle of a transmission, then retry: the radio, the tower, the caption and the chip are gone, the new run starts clean
+await set({ [X.HEARD]: 0, [X.COOL]: 0, 9: 25, 24: 99999 }); w = 0; while (w++ < 60) { g = await get(); if (g.play > 0) break; await page.waitForTimeout(250); }
+check('a transmission is on the air when the hero dies', g.play > 0, JSON.stringify({ play: g.play }));
+await goto(-6, 0, { 5: 1, 35: 100 }, 200); await zomb(0, 0, -5.2, 0, 9999, 3); await page.evaluate(() => { const f = window.DEADINK.state(); f[11] = 1; f[24] = 0; f[10] = 0; }); await page.waitForTimeout(5000);
+g = await get(); check('the hero died (game over)', g.mode === 'over', g.mode); await b.shot('r20-game-over.png');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2000); g = await get(); const after = await page.evaluate(() => { const c = document.getElementById('rcap'), h = document.getElementById('rchip'), r = window.DEADINK.r6.mods[2].debug(); return { cap: c ? c.style.display : null, chip: h ? h.style.display : null, id: r.cap.id }; });
+check('after the retry the radio state is clean (radio 0, tower 0, nothing heard, nothing playing)', g.mode === 'play' && g.radio === 0 && g.tower === 0 && g.heard === 0 && g.play === 0, JSON.stringify({ mode: g.mode, radio: g.radio, tower: g.tower, heard: g.heard, play: g.play }));
+check('and the caption and the chip are hidden', after.cap !== 'block' && after.chip !== 'flex' && after.id === -1, JSON.stringify(after));
 const bad = await page.evaluate(() => { try { const r6 = window.DEADINK.r6, out = []; for (let t = 94; t <= 105; t++) out.push(r6.event(t, 7, 3, 1, 1, 1) ? 1 : 0); return out; } catch (e) { return 'ERR ' + e.message; } });
 check('events 96 to 103 are handled by the radio, 94, 95, 104 and 105 are not', Array.isArray(bad) && bad.every((v, i) => (i + 94 >= 96 && i + 94 <= 103 ? v === 1 : v === 0)), JSON.stringify(bad));
 const perf = await page.evaluate(() => ({ fps: window.__fps })); console.log('fps', JSON.stringify(perf));
