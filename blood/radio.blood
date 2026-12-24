@@ -265,7 +265,7 @@ fn radio_bench(mut s: [f32], o: u64, press: bool) -> bool {
 }
 
 // ---------------------------------------------------------------- the tower console and the relay boxes
-/// Called from shop() before the interactable table. The nearest of the tower console and the six relay boxes (nearer than any table item, `best` is its squared distance) gets the prompt:
+/// Called from shop() before the interactable table. The nearest of the tower console and the six relay boxes of the open zones (nearer than any table item, `best` is its squared distance) gets the prompt:
 /// kind 60 the tower (id 0 needs a radio, 1 HOLD E to install, 2 needs the generator running, 3 quiet: the generator is down), kind 61 a relay (id = its zone 0 to 5; flag 1 ready, 8 needs the tower, 64 needs scrap;
 /// +16 release E first, +32 held now; price = scrap). Bits 2 and 4 are left alone: game.js reads them as "ammo" and "maxed out". True when it set a prompt.
 fn radio_near(mut s: [f32], press: bool, best: f32) -> bool {
@@ -277,7 +277,8 @@ fn radio_near(mut s: [f32], press: bool, best: f32) -> bool {
     for k in 0..6 {
         let dx: f32 = s[H_PX] - rd_relay_x(k)
         let dz: f32 = s[H_PZ] - rd_relay_z(k)
-        if dx * dx + dz * dz < bd { bd = dx * dx + dz * dz; bt = 2 + k }
+        // only the relays of the zones that are open
+        if s[H_ZONES] >= (k + 1).to_f32() && dx * dx + dz * dz < bd { bd = dx * dx + dz * dz; bt = 2 + k }
     }
     s[XR_NEARK] = bt.to_f32()
     if bt == 0 { return false }
@@ -1227,4 +1228,24 @@ test "radio events stay clear of the other packages and the radio leaves the gam
     // (the hurt and use-key memories at XR + 26 and 27 follow the hero and are not state of the radio)
     for i in 0..26 { assert a[XR + i] == 0.0 }
     for i in 28..64 { assert a[XR + i] == 0.0 }
+}
+test "a relay of a zone that is still shut offers nothing, and opens with its gate" {
+    let s = new_state()
+    init(mut s, 670)
+    rd_arena(mut s)
+    rd_tower_up(mut s)
+    s[XR_COOL] = 99999.0
+    s[H_SCRAP] = 9.0
+    s[H_ZONES] = 3.0
+    // standing at the zone 4 relay (the hero is not moved by the gate rules in this test: the position is written each tick)
+    rd_at_relay(mut s, 3)
+    s[H_ZONES] = 3.0
+    shop(mut s)
+    assert s[H_NEAR] != 61.0
+    stn_hold(mut s, 300)
+    assert s[XR_NRELAY] == 0.0
+    s[H_ZONES] = 4.0
+    rd_at_relay(mut s, 3)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 61.0 && s[H_NEARID] == 3.0
 }

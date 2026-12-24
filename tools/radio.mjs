@@ -95,6 +95,9 @@ check('E_TOWER a=0 (installed) then a=1 (powered), the tower is on', g.tower ===
 await set({ [X.COOL]: 99999 }); await b.shot('r10-tower-on.png');   // (the first transmission is held back until step 6) await b.goto(42.2, -3.2, 600); await b.shot('r11-tower-on-close.png');
 check('the chip counts the transmissions', /TRANSMISSIONS|TUNING|ON AIR/.test(await chip()), await chip());
 
+// the cabin and the mast are solid: the hero runs into the west wall of the block and stops
+await goto(38.4, -7.6, {}, 400); await page.keyboard.down('KeyD'); await page.waitForTimeout(2200); await page.keyboard.up('KeyD'); g = await get();
+check('the hero cannot walk through the tower cabin (stops west of x 41.0)', g.px > 39.5 && g.px < 41.0, 'x ' + g.px);
 // ---- 5. relays: need 2 scrap, hold E 4 s (the first transmission is held back while this goes on)
 await set({ [X.COOL]: 99999 });
 await goto(-8.0, 6.0, { 93: 1 }, 900); p = await prompt(); g = await get();
