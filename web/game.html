@@ -201,6 +201,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;user-select:non
 .chdot{width:54px;height:54px;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.55;filter:saturate(.7) drop-shadow(0 3px 0 rgba(0,0,0,.5));transition:transform .12s,opacity .12s}
 .chdot:hover{opacity:.9;transform:translateY(-3px)}
 .chdot.on{opacity:1;filter:none;transform:translateY(-6px) scale(1.16)}
+/* the voice caption (#quip, voice.js) would land on the audio sliders on the title: while the title is open it sits in the free band above the logo, right of the card */
+#root:has(#title.on) #quip{top:128px!important;left:448px!important;width:1152px!important}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
