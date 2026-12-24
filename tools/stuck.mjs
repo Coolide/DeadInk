@@ -17,10 +17,10 @@ const scenes = {
   crates: [-11, -2.5, [[-14.5, -9.8], [-15, -8.6], [-16.8, -9.2], [-17.6, -8], [-16.2, -9.9], [-13, -9.9]]],
   barrier: [9.5, 1, [[9.4, -5], [8, -5], [11, -5], [10.2, -5.5], [7.2, -4.6]]],
   yard: [30, 0, [[30, -8.6], [33, -8.2], [28, -9], [41, 8.8], [31, 9], [44, 6.5]]],
-  // zones 5 and 6: the dead start in every lane (see node tools/zonecheck.mjs --map) and walk to a hero at the gate, in the middle of the foundry and in the last-stand arena
-  freight: [47.5, 0, [[54.5, -8], [58.2, -7], [68, -8], [72, -4], [72, 4], [64, 5], [58, 6.4], [55, 5], [58.4, -1.5], [77, -8], [77, 8], [88, -8], [88, 8], [93.5, 0], [99, 9]], 70],
+  // zones 5 and 6 (spacing pass: container and forklift in the south-west corner, booth by the crane, warehouse, wagons to the east wall, a long and a short furnace): the dead start in every lane (see node tools/zonecheck.mjs --map) and walk to a hero at the gate, in the middle of the foundry and in the last-stand arena
+  freight: [47.5, 0, [[53.4, 6.4], [81.5, 3.9], [54.5, -8], [58.2, -7], [68, -8], [72, -4], [72, 4], [64, 5], [58, 6.4], [55, 5], [58.4, -1.5], [77, -8], [77, 8], [88, -8], [88, 8], [93.5, 0], [99, 9]], 70],
   foundry: [85.5, 0, [[54.5, -8], [64, 5], [72, 0], [77, -8], [77, 8], [88, -8], [88, 8], [95, -9], [99, 9], [93.5, 0]], 60],
-  arena: [99.6, 1, [[52.2, -6], [54, 0], [66, -8.5], [72.5, 0], [62, 4.5], [77, 0], [80, 8.5], [85.5, -8], [85.5, 0], [85.5, 8], [90, 0], [94, -9], [94, 9]], 70],
+  arena: [99.6, 1, [[53.8, -5.8], [54, 0], [66, -8.5], [72.5, 0], [62, 4.5], [77, 0], [80, 8.5], [85.5, -8], [85.5, 0], [85.5, 8], [90, 0], [94, -9], [94, 9]], 70],
 };
 const run = async (name, [hx, hz, pts, long], secs = long || 10) => {
   await page.evaluate(([hx, hz, pts]) => {

@@ -8,8 +8,8 @@ const kind = +(process.argv[2] && /^\d$/.test(process.argv[2]) ? process.argv[2]
 const { instance } = await WebAssembly.instantiate(readFileSync(new URL('../web/wasm/deadink.wasm', import.meta.url)), {});
 const e = instance.exports; e.__wasm_call_ctors?.();
 const ptr = e.blood_alloc(STATE_LEN * 4, 4), view = () => new Float32Array(e.memory.buffer, ptr, STATE_LEN);
-const starts = [[51.5, -8], [51, 0], [52, 8], [57, -8], [57, 4.5], [64, -8.3], [64, 5], [72, -8], [72, 0], [71, 5], [77, -8], [77, 0], [77, 8], [85.5, -8], [85.5, 0], [85.5, 8], [95, -8], [95, 8], [99, 0]];
-const heroes = [[47.5, 0], [64, -8.3], [64, 5], [72, 0], [85.5, 0], [85.5, -8], [85.5, 8], [99, 0], [99, -8], [95, 8]];
+const starts = [[53.4, 6.4], [71.5, -7], [81.5, 3.9], [70, -6], [51.5, -8], [51, 0], [52, 8], [57, -8], [57, 4.5], [64, -8.3], [64, 5], [72, -8], [72, 0], [71, 5], [77, -8], [77, 0], [77, 8], [85.5, -8], [85.5, 0], [85.5, 8], [95, -8], [95, 8], [99, 0]];
+const heroes = [[55.7, -0.3], [81.5, 3.9], [47.5, 0], [64, -8.3], [64, 5], [72, 0], [85.5, 0], [85.5, -8], [85.5, 8], [99, 0], [99, -8], [95, 8]];
 let bad = 0, runs = 0;
 const R = kind === 3 ? 1.3 : .78, rows = [...OLD, ...zoneColliders()].map(([x, z, hx, hz, r]) => ({ x, z, hx, hz, c: Math.cos(r), s: Math.sin(r) }));
 const inside = (o, x, z, r) => { const dx = x - o.x, dz = z - o.z; if (o.hz < 0) return dx * dx + dz * dz < (o.hx + r) ** 2; const lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; return Math.abs(lx) < o.hx + r && Math.abs(lz) < o.hz + r; };
