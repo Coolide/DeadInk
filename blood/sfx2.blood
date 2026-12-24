@@ -1,0 +1,4 @@
+namespace deadink
+// Round 5 sound effects, ids 60 and up. Owner: the sfx work package. sound.blood's `sfx` hands every id from 60 up to `sfx2`.
+// Round 5 base: stub (renders nothing). Keep ids 0 to 59 untouched: they must stay byte-identical.
+pub fn sfx2(id: u32, mut out: [f32]) -> u32 { 0 }

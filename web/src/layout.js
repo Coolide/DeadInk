@@ -18,6 +18,10 @@ export { GATE_X, GATE_PRICE, ZONE_COUNT, ZONE_NAMES, ZONE_SUB, zoneAt } from './
 // Header slots and events of the two feature packages live on their own lines, so the packages do not touch each other's lines.
 export const HC = { SCRAP: 93, UPG_DMG: 94, UPG_RATE: 95, UPG_HP: 96, SPEC: 97, SPEC_N: 98, XC: 7936 };   // combat.blood: 93 to 101 (SPEC_N is 4 slots, rounds of fire, cryo, arc, blast); XC is a region of ZN floats, the burn damage a second of each zombie slot
 export const HB = { PARTS: 102, GEN: 103, GENHP: 104, GENMAX: 105, KITS: 106, TAMMO: 107, PLACE: 108, SABT: 109, SABN: 110, PLACEOK: 111, PLACEWHY: 112, TNUM: 113, PLACEX: 114, PLACEZ: 115 };   // base.blood: 102 to 127
+export const HR5 = { CHAR: 116, POW0: 117, HOLD: 123, HOLDP: 124, QUIPT: 125, QUIPL: 126, QUIPS: 127 };   // round 5 header slots: the character the shell picked (written after every init), power progress of 6 stations (0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch, 5 workbench), the station held and its progress, voice state
+export const EV_S = { HOLDSTART: 60, HOLDTICK: 61, HOLDEND: 62, POWERED: 63, HOLDHIT: 64 };   // stations events, ids 60 to 69 (x, z, station id, progress or value)
+export const EV_V = { QUIP: 70 };   // voice events, ids 70 to 79 (x, z, category, line, character)
+export const XSPARE = { VOICE: 7040, STATIONS: 7168, COMBAT: 7936 };   // who owns which part of the spare block XB
 export const EV_C = { DISCARD: 24, ARC: 25, IGNITE: 26, FREEZE: 27, SCRAP: 28, UPGRADE: 29, SPECIAL: 30, SPEC_CYCLE: 31, BLAST: 32, SPEC_OUT: 33, NOSCRAP: 34 };   // combat events, ids 24 to 39
 export const EV_B = { TPLACE: 40, TFIRE: 41, TBREAK: 42, TWIRE: 43, TLOAD: 44, TEMPTY: 45, GHIT: 46, GBREAK: 47, GBUILD: 48, PART: 49, SABOT: 50, GINSTALL: 51, GFIX: 52, KITBUY: 53, CRATEBUY: 54, PARTDROP: 55, SABKILL: 56, THURT: 57, NOPLACE: 58, NEED: 59 };   // base events, ids 40 to 59
 export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21, SPLASH: 22, IMPACT: 23 };

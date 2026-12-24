@@ -1,0 +1,10 @@
+namespace deadink
+// Voice: when the hero speaks. Blood decides when and which category and which of the clips; the shell plays the file.
+// Owner: the voice work package. Round 5 base: stubs only.
+// Header slots H_CHAR (the preset the shell picked, 0 to 5, written by the shell after every init), H_QUIPT, H_QUIPL, H_QUIPS (yours). Events 70 to 79 are yours. XB 7040 to 7167 is yours.
+const E_QUIP: f32 = 70.0
+const XV: u64 = 7040
+fn voice_init(mut s: [f32]) { }
+fn voice_step(mut s: [f32], dt: f32) { }
+/// Called from emit() for every event the sim raises (not for events 70 and up, so you may write E_QUIP yourself without a loop).
+fn voice_on_event(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) { }

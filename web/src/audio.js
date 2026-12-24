@@ -2,6 +2,7 @@
 // The tracks rotate (each one fades into the next near its end); while a boss is alive the boss track takes over.
 // The calm track (7, "Still Water") is separate: calm(true) loops it on the menu pages and calm(false) fades it out; the game starting also ends it.
 import { SFX } from './layout.js';
+import { SFX2, VOL2, GAP2, VARIANTS2 } from './sfxmap.js';
 const SR = 48000, MUSIC_GAIN = .22, BOSS_TRACK = 6, ROTATION = [0, 5, 1, 2, 4, 3];   // two guitar tracks, a score, two guitar tracks, a score
 export const CALM_TRACK = 7;   // not in ROTATION: it only plays through calm()
 const RENDER_ORDER = [CALM_TRACK, 0, 1, 2, 3, 4, 5, 6];   // the calm track first, so the menu page has music right after load; then the game tracks
@@ -10,12 +11,13 @@ export const TRACK_NAMES = { 0: 'Dead Ink', 1: 'Hollow Hours', 2: 'Wet Ink', 3: 
 export const VARIANTS = { hit: ['hit', 'hit2', 'hit3', 'hit4'], splat: ['splat', 'splat2'], ping: ['ping', 'ping2'], chip: ['chip', 'chip2'], turret: ['turret', 'turret2', 'turret3'], scrap: ['scrap', 'scrap2', 'scrap3'], part: ['part', 'part2'] };
 export const VOL = { pistol: .95, smg: .6, rifle: .9, shotgun: .85, revolver: .65, flame: .4, minigun: .5, raygun: .5, hit: .38, kill: .55, splat: .36, glass: .8, ping: .4, chip: .5, spawn: .55, zap: .6, coin: .34, pickup: .5, gate: .85, wave: .7, boss: .85, hurt: .75, heart: .6, over: .85, upgrade: .6, empty: .3, reload: .42, rage: .5, groan: .3, ignite: .5, freeze: .75, arc: .8, blast: .75, scrap: .4, upgrade2: .85, discard: .7, special: .55, turret: .45, turret_empty: .3, place: .75, wire: .7, bench: .7, part: .5, gen_start: .9, gen_hit: .55, gen_break: .9, gen_fix: .85, saboteur: .7, turret_break: .9 };
 export const GAP = { pistol: 0, smg: .03, rifle: .03, shotgun: 0, revolver: 0, flame: .05, minigun: .03, raygun: .04, hit: .045, kill: .05, coin: .05, splat: .08, glass: .1, ping: .04, chip: .035, spawn: .12, zap: .05, groan: .5, empty: .2, hurt: .15, ignite: .1, freeze: .1, arc: .08, blast: .06, scrap: .04, turret: .05, turret_empty: .25, part: .08, bench: .1, gen_hit: .12, saboteur: .3, turret_break: .1 };
+Object.assign(VARIANTS, VARIANTS2); Object.assign(VOL, VOL2); Object.assign(GAP, GAP2);   // round 5 effects (sfxmap.js)
 export class Sound {
   constructor(blood) { this.b = blood; this.bufs = {}; this.last = {}; this.live = 0; this.ready = false; this.raw = null; this.musicRaw = {}; this.musicBufs = {}; this.cur = null; this.playing = false; this.paused = false; this.vol = { master: .8, music: 1, sfx: 1 }; try { Object.assign(this.vol, JSON.parse(localStorage.getItem('deadink.vol') || '{}')); } catch { } this.oi = 0; this.mpos = 0; this.rate = 1; this.calmOn = false; }
   // renders the effects (quick) and starts the worker that renders the music; needs no AudioContext, so no click
   prepare() {
     if (this.raw) return this.raw; const scratch = this.b.scratch(48000 * 3), sfx = {};
-    for (const [name, id] of Object.entries(SFX)) sfx[name] = this.b.sfx(id, scratch);
+    for (const [name, id] of Object.entries({ ...SFX, ...SFX2 })) sfx[name] = this.b.sfx(id, scratch);
     this.raw = { sfx };
     try {
       this.worker = new Worker(new URL('./musicWorker.js', import.meta.url), { type: 'module' });

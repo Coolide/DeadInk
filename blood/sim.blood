@@ -81,7 +81,15 @@ const H_BTIER: u64 = 88
 const H_FLOWOK: u64 = 90
 const H_FLOWZ: u64 = 91
 const H_TELE: u64 = 92
-// header slots 93 to 101 belong to combat.blood, 102 to 127 to base.blood (their names are defined there)
+// header slots 93 to 101 belong to combat.blood, 102 to 115 to base.blood (their names are defined there)
+// round 5: 116 to 127. The shell writes H_CHAR after every init. Names for the slots of the stations and voice packages are here so both sides of the layout see them.
+const H_CHAR: u64 = 116
+const H_POW0: u64 = 117
+const H_HOLD: u64 = 123
+const H_HOLDP: u64 = 124
+const H_QUIPT: u64 = 125
+const H_QUIPL: u64 = 126
+const H_QUIPS: u64 = 127
 // ---------------------------------------------------------------- regions
 // Round 4 layout. Pools grew and strides widened so the combat and base-defense features have room; flow field regions are last so the map can grow.
 // zombie slot: 0 alive, 1 kind, 2 x, 3 z, 4 vx, 5 vz, 6 hp, 7 hurt flash, 8 phase, 9 speed, 10..15 as before, 16 burn timer, 17 slow timer, 18 target mode (base), 19 spare
@@ -180,6 +188,7 @@ fn emit(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
         s[o + 5] = c
         s[H_EVN] = (n + 1).to_f32()
     }
+    if kind < 70.0 { voice_on_event(mut s, kind, x, z, a, b, c) }
 }
 fn gun_now(s: [f32]) -> u64 {
     if s[H_TLEFT] > 0.0 { s[H_TGUN].to_u64() } else { s[H_GUN].to_u64() }
@@ -551,6 +560,8 @@ pub fn init(mut s: [f32], seed: u32) {
     s[XG + 4] = 74.4
     combat_init(mut s)
     base_init(mut s)
+    stations_init(mut s)
+    voice_init(mut s)
 }
 // ---------------------------------------------------------------- spawning
 fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
@@ -931,6 +942,7 @@ fn shop(mut s: [f32]) {
     if bi == IN { return }
     let o: u64 = IB + bi * IS
     let kind: f32 = s[o]
+    if stations_gate(mut s, o) { return }
     if kind > 3.5 {
         if kind < 5.5 { combat_shop(mut s, o, press) } else { base_shop(mut s, o, press) }
         return
@@ -1478,8 +1490,10 @@ fn tick(mut s: [f32], dt: f32) {
     update_zombies(mut s, d)
     combat_step(mut s, d)
     base_step(mut s, d)
+    stations_step(mut s, d)
     update_pickups(mut s, d)
     waves(mut s, d)
+    voice_step(mut s, d)
 }
 // ---------------------------------------------------------------- tests
 fn new_state() -> Vec<f32> {

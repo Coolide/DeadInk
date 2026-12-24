@@ -1,0 +1,17 @@
+namespace deadink
+// Stations: the hold-to-power rules for the workbench and the five machines (four perks and Pack-a-Punch).
+// Owner: the stations work package. Round 5 base: stubs only, every hook below does nothing yet.
+// Header slots: H_POW0 + id (progress 0 to 1, 1 = powered; ids 0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch, 5 workbench),
+// H_HOLD (station id + 1 being held right now, 0 none), H_HOLDP (its progress). Events 60 to 69 are yours. The spare block XB 7168 to 7295 is yours.
+const E_HOLDSTART: f32 = 60.0
+const E_HOLDTICK: f32 = 61.0
+const E_HOLDEND: f32 = 62.0
+const E_POWERED: f32 = 63.0
+const E_HOLDHIT: f32 = 64.0
+const XS: u64 = 7168
+fn stations_init(mut s: [f32]) { }
+/// Called every tick after base_step, with the step length. Advances the progress of the station held this frame.
+fn stations_step(mut s: [f32], dt: f32) { }
+/// Called from shop() with the nearest buyable thing's slot o (kinds 1 perk, 3 Pack-a-Punch, 8 workbench are yours to gate). Return true when it is locked
+/// and you have set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt; shop() then stops. Return false to let shop() carry on as before.
+fn stations_gate(mut s: [f32], o: u64) -> bool { false }

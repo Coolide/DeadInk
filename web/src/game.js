@@ -13,8 +13,11 @@ import { makeSaboteur } from './base_art.js';
 import { createCorpseLayer } from './corpses.js';
 import { createCrowd } from './crowd.js';
 import { batchStatic } from './batch.js';
+import { lego } from './lego.js';
+import { voice } from './voice.js';
+import { chars } from './chars.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
-import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
+import { H, HR5, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
 
 const $ = (id) => document.getElementById(id), root = $('root'), hud = $('hud');
 const rr = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
@@ -38,7 +41,8 @@ const batched = batchStatic([world.props, world.wreck.g, world.cop.g].filter(Boo
 // the two feature modules (combat, base defense) get a context whose helpers are filled in lazily, because most of them are defined further down
 const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT };
 const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx);
-const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); };
+chars.load(); lego.init(ctx); voice.init(ctx);
+const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); f[HR5.CHAR] = chars.selected; };
 reinit(1);
 const bloodDecals = bloodField(stage), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 const hero = makeHero(scene); let heroGun = '';
@@ -276,7 +280,7 @@ syncVols();
 let overReady = false, overAt = 0, shake = 0, freeze = 0, muzzleT = 0, hurtFx = 0, killFlash = 0, killX = 0, killZ = 0, boomT = 0, boomX = 0, boomZ = 0, boomCol = [1, .9, .4], clockT = 0, lastTs = performance.now(), acc = 0;
 let coinChain = 0, coinChainT = 0, coinAcc = 0, coinPopT = 0, camX = -12, camZ = 0, rageOn = false, bossOn = false, fovK = 0, lastGroan = 0, lastHeart = 0, hint = 0;
 function resetWorld() {
-  cfx.reset(); bfx.reset();
+  cfx.reset(); bfx.reset(); lego.reset(); voice.reset();
   for (const z of corpses) freeZ(z.z); corpses.length = 0; corpseLayer.clear(); for (let i = 0; i < ZN; i++) if (slotZ[i]) { freeZ(slotZ[i]); slotZ[i] = null; }
   for (let i = 0; i < PN; i++) if (slotP[i]) { freeP(slotP[i]); slotP[i] = null; }
   P.life.fill(0); bloodDecals.clear(); blockOpen.fill(0); shutOpen = 0; for (const b of blocks) if (b) { b.visible = true; b.position.y = 0; } world.shut.position.y = 0; world.zones.reset();
@@ -307,6 +311,8 @@ function handleEvents(f) {
   const pan = (x) => clamp((x - camX) / 16, -1, 1);
   for (let i = 0; i < n; i++) {
     const o = EB + i * ES, t = f[o], x = f[o + 1], z = f[o + 2], a = f[o + 3], b = f[o + 4], c = f[o + 5];
+    lego.event(t, x, z, a, b, c);
+    if (t >= 70 && voice.event(t, x, z, a, b, c)) continue;
     if (t >= 24 && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c))) continue;
     if (t === EV.SHOT) {
       const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12][g];

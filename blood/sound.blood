@@ -818,6 +818,7 @@ priv fn fx_turret_break(mut out: [f32], n: u64) {
 /// 55-56 turret2 and turret3 (variants of turret), 57-58 scrap2 and scrap3, 59 part2
 @export("sfx")
 pub fn sfx(id: u32, mut out: [f32]) -> u32 {
+    if id >= 60 { return sfx2(id, mut out) }
     let n: u64 = umin((sfx_ms(id) * 48.0).to_u64(), out.len())
     for i in 0..out.len() { out[i] = 0.0 }
     let cut: f32 = 2000.0
@@ -3016,6 +3017,7 @@ priv fn track_bars(t: u64) -> u64 {
 /// 7 Still Water (calm ambient for the menu pages: C major, 64 BPM, 45 s, no drums, quiet; it loops without a click).
 @export("music")
 pub fn music(mut out: [f32], track: u32) -> u32 {
+    if track >= 8 { return music2(mut out, track) }
     let t: u64 = umin(track.to_u64(), 7)
     let six: u64 = track_six(t)
     let frames: u64 = track_bars(t) * 16 * six
@@ -3143,7 +3145,8 @@ test "round 4 effects 35 to 59 have the right length, level, a soft start and a 
 test "every round 4 effect has its own branch in sfx (none is the default sound)" {
     let a: Vec<f32> = blank(130000)
     let fallback: Vec<f32> = blank(130000)
-    let nf0 = sfx(200, mut fallback)
+    // ids from 60 up go to sfx2 now, so the default sound can no longer be reached by an unknown id: compare with the pistol instead
+    let nf0 = sfx(0, mut fallback)
     assert nf0 > 0
     for id in 35..60 {
         let n = sfx(id.to_u32(), mut a)

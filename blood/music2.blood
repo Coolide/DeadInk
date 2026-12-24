@@ -1,0 +1,4 @@
+namespace deadink
+// Round 5 music, tracks 8 and up. Owner: the music work package. sound.blood's `music` hands every track from 8 up to `music2`.
+// Round 5 base: stub (renders nothing). Tracks 0 to 7 must stay byte-identical.
+pub fn music2(mut out: [f32], track: u32) -> u32 { 0 }
