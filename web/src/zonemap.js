@@ -80,7 +80,7 @@ export const DRESS5 = [
   // the east lane and the gate-5 threshold
   ['tyre', 72.3, -5.6, .6], ['tyre', 73.2, 5.2, .2, 1], ['cone', 72.2, -4.1, 0], ['cone', 72.2, 4.1, 0], ['rubble', 73.3, -2.4, 0, 0, 6], ['coil', 73.0, 2.9, .5, 0, '#d9741c'], ['planks', 72.6, 0.8, 1.4],
   // the siding: chocks at the wagon wheels, sleepers stacked at both ends, a hose
-  ['chock', 60.6, 8.2, Math.PI], ['chock', 60.6, 9.6, Math.PI], ['sleepers', 59.4, 6.2, 0, 4], ['hoseline', 60.0, 6.8, 0],
+  ['chock', 60.4, 8.2, Math.PI], ['chock', 60.4, 9.6, Math.PI], ['sleepers', 59.4, 6.2, 0, 4], ['hoseline', 60.0, 6.8, 0],
   // behind the fence (nobody walks there): drums, jersey barriers, crates, tyres, a cable drum, a skip
   ['drum', 51.6, 10.95, 0, '#2e5a9a'], ['drum', 52.2, 11.05, 1, '#c8302a'], ['drum', 52.0, 11.35, 2, '#7a5a38'], ['drum', 52.9, 11.0, 3, '#d8a020'],
   ['crates', 55.4, 10.98, .1, 2, .85], ['crates', 56.5, 11.0, -.1, 1, .85], ['barrier', 59.0, 11.0, Math.PI / 2, 2.2], ['barrier', 61.4, 11.0, Math.PI / 2, 2.2, ], ['barrier', 63.8, 11.0, Math.PI / 2, 2.2],

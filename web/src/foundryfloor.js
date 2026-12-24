@@ -37,6 +37,8 @@ export function paintFoundry(g, { CH, MOUTHS, VENTS }) {
   // ---- trench drains with grating along the lanes, and square drain covers
   const trench = (x0, z0, x1, z1, w = .34) => { line(g, [[x0, z0], [x1, z1]], 'rgba(8,6,14,.7)', w + .1); line(g, [[x0, z0], [x1, z1]], 'rgba(20,24,40,.9)', w); line(g, [[x0, z0], [x1, z1]], 'rgba(150,150,170,.6)', w * .9, [.05, .1]); line(g, [[x0, z0], [x1, z1]], 'rgba(120,150,190,.18)', .05); };
   trench(76.0, -8.5, 100.0, -8.5); trench(76.0, 8.5, 100.0, 8.5);
+  // the open floor south-west of the channel (the room to run a crowd round, 12 m across): a worn yellow ring and its name, like the turning circle of the freight yard
+  { const cx = 81.5, cz = 3.9; g.save(); g.setLineDash([.9, .7]); g.strokeStyle = 'rgba(232,184,46,.42)'; g.lineWidth = .14; g.beginPath(); g.arc(cx, cz, 5.8, 0, 6.2832); g.stroke(); g.restore(); A.ground(g, 'MOULD FLOOR', cx + .6, cz + 1.2, .5, 'rgba(232,184,46,.4)'); }
   // ---- the slag channel: a dark trough with a stone rim, running east along the middle lane, and short branches from each furnace mouth
   const trough = (x0, z0, x1, z1, w) => { g.lineCap = 'butt'; g.strokeStyle = '#17121a'; g.lineWidth = w + .46; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); g.strokeStyle = '#7a6a60'; g.lineWidth = w + .22; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); g.strokeStyle = '#0c0810'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); };
   trough(CH.x0, CH.z, CH.x1, CH.z, .7); for (const [x, sd] of MOUTHS) trough(x, sd * 2.2, x, sd * .3, .4);
