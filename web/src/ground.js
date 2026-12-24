@@ -39,7 +39,7 @@ export function groundKit(ctx) {
         if (!T.n) continue;
         const m = mat({ map, alpha: kind === 'blend' ? 'blend' : 'add', baked: true, glow: kind === 'blend' ? .06 : 0 }); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4;
         const mesh = new THREE.Mesh(geo(T), m); mesh.renderOrder = kind === 'blend' ? 1 : 1.5; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.groundKit = kind; ctx.scene.add(mesh); ctx.stage.dry.push(mesh); out.push(mesh);
-        if (kind === 'flick') mesh.onBeforeRender = () => { const t = performance.now() / 1000, b = Math.floor(t * 9), dip = hash(b) > .78 || (hash(Math.floor(t * 2.3) + 40) > .86 && hash(b + 7) > .4); m.uniforms.uOp.value = (dip ? .12 : .92) * (.9 + .1 * Math.sin(t * 50)); };   // mostly on, now and then a short stutter
+        if (kind === 'flick') mesh.onBeforeRender = () => { const t = performance.now() / 1000; m.uniforms.uOp.value = .74 + .12 * Math.sin(t * 2.1) + .06 * Math.sin(t * 5.3 + 1.7); };   // a tired lamp: the pool breathes between about .56 and .92, never snapping off (hard on/off dips read as the flicker bug)
       }
       ctx.scene.userData.groundAtlas = A.tex.image; return out;
     },
