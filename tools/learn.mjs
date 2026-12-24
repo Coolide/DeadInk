@@ -6,7 +6,7 @@ import { serve, root } from './serve.mjs';
 const { server, base } = await serve();
 const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); let exe;
 for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { exe = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); break; }
-const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage(); const log = [], fails = [];
 page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 200)));
