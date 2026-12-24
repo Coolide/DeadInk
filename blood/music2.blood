@@ -1119,3 +1119,92 @@ pub fn music2(mut out: [f32], track: u32) -> u32 {
     }
     frames.to_u32()
 }
+
+// ---------------------------------------------------------------- tests
+/// the checks every new track must pass: long enough, both ears, loud but never over 0.86 (so far from clipping), no NaN, no dead stretch after the first two seconds (track 8's intro is a riff alone, with real rests in it), and silent at its
+/// first and last frame (the 5 ms edge fades), so the loop meets itself at zero
+priv fn m2_loop_ok(buf: [f32], n: u64) -> bool {
+    let peak: f32 = 0.0
+    let sum: f32 = 0.0
+    let left: f32 = 0.0
+    let right: f32 = 0.0
+    for i in 0..n * 2 {
+        let a: f32 = buf[i].abs()
+        if a > peak { peak = a }
+        sum += a
+        if i % 2 == 0 { left += a } else { right += a }
+    }
+    let quietest: f32 = 9.0
+    for w in 20..n / 4800 - 1 {
+        let r: f32 = win_rms(buf, w * 4800, 4800)
+        if r < quietest { quietest = r }
+    }
+    let edge: f32 = buf[0].abs() + buf[1].abs() + buf[n * 2 - 1].abs() + buf[n * 2 - 2].abs()
+    sum == sum && n > 1900000 && n < 2150000 && peak > 0.84 && peak <= 0.86 && sum / (n.to_f32() * 2.0) > 0.04 && left > 0.0 && right > 0.0 && quietest > 0.012 && edge < 0.001
+}
+test "music track 8 (Gravity Well, the glam-funk stomp) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 8)
+    assert n.to_u64() == 2112000
+    assert m2_loop_ok(buf, n.to_u64())
+}
+test "music track 9 (Undertow, the bass-boosted score) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 9)
+    assert n.to_u64() == 2016000
+    assert m2_loop_ok(buf, n.to_u64())
+}
+test "music track 10 (Last Edition, the emotional piece) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 10)
+    assert n.to_u64() == 2112000
+    assert m2_loop_ok(buf, n.to_u64())
+}
+test "music track 11 (First Light, the inspirational piece) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 11)
+    assert n.to_u64() == 2027520
+    assert m2_loop_ok(buf, n.to_u64())
+}
+test "music track 12 (Redline, the angry track) renders one full stereo loop at a safe level" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 12)
+    assert n.to_u64() == 2016000
+    assert m2_loop_ok(buf, n.to_u64())
+}
+/// the loop is a whole number of bars at the tempo: 120, 80, 60, 125 and 160 BPM, and it fits the 4.4 million float scratch buffer the worker uses
+test "the new tracks are whole bars at their tempo and fit the worker's buffer" {
+    let want: [u64; 5] = [2112000, 2016000, 2112000, 2027520, 2016000]
+    let bpm: [u64; 5] = [120, 80, 60, 125, 160]
+    for q in 0..5 {
+        let t: u64 = 8 + q
+        assert m2_bars(t) * 16 * m2_six(t) == want[q]
+        assert m2_six(t) * bpm[q] * 4 == 2880000
+        assert want[q] * 2 <= 4400000
+    }
+}
+test "the bass-boosted track has the most low end, and the bright inspirational track the least" {
+    let a: Vec<f32> = blank(4400000)
+    let n9 = music(mut a, 9)
+    let f9: u64 = n9.to_u64()
+    let s9: f32 = 0.0
+    for q in 0..16 { s9 += low_share(a, 1000 + q * (f9 - 6000) / 16) / 16.0 }
+    let b: Vec<f32> = blank(4400000)
+    let n11 = music(mut b, 11)
+    let f11: u64 = n11.to_u64()
+    let s11: f32 = 0.0
+    for q in 0..16 { s11 += low_share(b, 1000 + q * (f11 - 6000) / 16) / 16.0 }
+    assert s9 > 0.7
+    assert s11 < 0.5
+    assert s9 > s11 + 0.25
+}
+test "tracks 13 and over are not tracks, and a stem id renders its track without the master" {
+    let buf: Vec<f32> = blank(4400000)
+    assert music(mut buf, 13) == 0
+    assert music(mut buf, 40) == 0
+    let n = music(mut buf, 1000 + 2)   // track 8, the bass group only
+    assert n.to_u64() == 2112000
+    let peak: f32 = 0.0
+    for i in 0..n.to_u64() * 2 { if buf[i].abs() > peak { peak = buf[i].abs() } }
+    assert peak > 0.05 && peak != 0.85
+}
