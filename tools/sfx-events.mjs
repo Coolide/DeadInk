@@ -65,7 +65,7 @@ row('perk 4 Bandolier', E(17, 4, 1), ['perk_bandolier'], 1); row('perk 5 Mule Ki
 row('station 6 powered', E(63, 6, 1, 7), ['powered_band']); row('station 7 powered', E(63, 7, 1, 8), ['powered_mule']); row('station 2 powered (old)', E(63, 2, 1, 3), ['lg_powered2']);
 row('a grenade blast (radius 3)', E(32, 3, 10, 0), ['grenade_boom']); row('an old blast round (radius 1.8)', E(32, 1.8, 6, 0), []);
 for (const t of T) {
-  Math.random = () => t.dice ?? .5; const c = fire(t.ev); Math.random = () => .5;, got = names(c), need = [...t.want], rest = [...got]; let ok = true;
+  Math.random = () => t.dice ?? .5; const c = fire(t.ev); Math.random = () => .5; const got = names(c), need = [...t.want], rest = [...got]; let ok = true;
   for (const w of need) { const i = rest.indexOf(w); if (i < 0) { ok = false; break; } rest.splice(i, 1); }
   if (ok && t.want.length === 0 && got.length > 0) ok = false;   // a row that wants nothing must get nothing
   let info = got.join(',') || '(nothing)';
