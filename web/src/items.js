@@ -162,10 +162,10 @@ export function kiosk(parent, o) {
   const wedge = new Build().ink(tint(color, .5)); wedge.tri([-x, yN, zN], [-x, yF, zF], [-x, yN, zF]); wedge.tri([x, yN, zN], [x, yN, zF], [x, yF, zF]); wedge.quad([x, yN, zF], [-x, yN, zF], [-x, yF, zF], [x, yF, zF]);
   wedge.mesh(memo('kioskWedge' + color, () => mat({ env: .3 })), g, { crease: 40 });
   new Build().ink('#ffffff').quad([-hw + .05, .2, zN + .02], [hw - .05, .2, zN + .02], [hw - .05, .92, zN + .02], [-hw + .05, .92, zN + .02]).mesh(mat({ map: kioskRear(name, color), glow: .55 }), g);   // the camera side of the cabinet
-  const mq = group(g, 0, 1.52, .4); mq.rotation.x = -.55;                                                                                    // the sign, leaning back so it faces the camera
-  bevel(new Build().ink(tint(color, .55)), w * 1.04, .96, .1, 0, 0, 0, .05).mesh(memo('kioskMq', () => mat({ env: .2 })), mq);
-  new Build().ink('#ffffff').quad([-hw * .98, -.43, .056], [hw * .98, -.43, .056], [hw * .98, .43, .056], [-hw * .98, .43, .056]).mesh(mat({ map: kioskSign(name, sub, color, ic), glow: 1.0 }), mq);
-  new Build().ink('#2a2832').box(.08, .7, .08, -hw * .66, 1.2, .38).box(.08, .7, .08, hw * .66, 1.2, .38).mesh(memo('kioskPost', () => mat({ env: .4 })), g);   // posts
+  const mq = group(g, 0, 1.85, .42); mq.rotation.x = -.5;                                                                                    // the sign, leaning back so it faces the camera
+  bevel(new Build().ink(tint(color, .55)), w * 1.1, 1.2, .1, 0, 0, 0, .05).mesh(memo('kioskMq', () => mat({ env: .2 })), mq);
+  new Build().ink('#ffffff').quad([-hw * 1.02, -.54, .056], [hw * 1.02, -.54, .056], [hw * 1.02, .54, .056], [-hw * 1.02, .54, .056]).mesh(mat({ map: kioskSign(name, sub, color, ic), glow: 1.15 }), mq);
+  new Build().ink('#2a2832').box(.08, 1.0, .08, -hw * .66, 1.4, .38).box(.08, 1.0, .08, hw * .66, 1.4, .38).mesh(memo('kioskPost', () => mat({ env: .4 })), g);   // posts
   const bb = new Build().ink('#fff0a0'); for (let i = 0; i < 5; i++) bb.box(.1, .08, .08, (-.5 + i * .25) * w * .9, 1.0, -.43); g.userData.bulbs = bb.mesh(mat({ glow: 1.6 }), g);   // bulbs along the street edge
   g.userData.mq = mq; return g;
 }

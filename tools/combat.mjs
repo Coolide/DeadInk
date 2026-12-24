@@ -43,10 +43,13 @@ await fresh();
 console.log('--- kiosks');
 const kiosks = await page.evaluate((IB) => { const f = window.DEADINK.state(), out = []; for (let i = 0; i < 40; i++) { const o = IB + i * 6; if (f[o] === 4 || f[o] === 5) out.push([f[o], +f[o + 1].toFixed(1), +f[o + 2].toFixed(1), f[o + 3]]); } return out; }, 6608);
 console.log(' interactables of kind 4 and 5:', JSON.stringify(kiosks));
-check('four special ammo kiosks (kind 4, ids 1 to 4) at x 22 to 46', kiosks.filter((k) => k[0] === 4).length === 4 && kiosks.filter((k) => k[0] === 4).every((k) => k[1] >= 22 && k[1] <= 46 && k[2] > 0));
+check('four special ammo kiosks (kind 4, ids 1 to 4) at x 22 to 46, on the south side', kiosks.filter((k) => k[0] === 4).length === 4 && kiosks.filter((k) => k[0] === 4).every((k) => k[1] >= 22 && k[1] <= 46 && k[2] > 0));
 check('three scrap upgrade kiosks (kind 5, ids 0 to 2) on the south wall of zone 3', kiosks.filter((k) => k[0] === 5).length === 3 && kiosks.filter((k) => k[0] === 5).every((k) => k[1] > 20.6 && k[1] < 36 && k[2] > 0));
-await prep(33.2, 7.9, { [H.COINS]: 5000 }); await page.waitForTimeout(900);
+await prep(38.4, 7.9, { [H.COINS]: 5000 }); await page.waitForTimeout(900);
 await shot('c1-special-kiosks.png');
+await prep(40.5, 3.2, { [H.COINS]: 5000 }); await page.waitForTimeout(900); await shot('c1b-kiosk-row.png');
+await prep(24.3, 3.2, {}); await page.waitForTimeout(900); await shot('c2b-bench-row.png');
+await prep(38.4, 7.9, { [H.COINS]: 5000 }); await page.waitForTimeout(900);
 console.log(' prompt at FIRE/CRYO:', await text('#msg'), JSON.stringify(await getS([H.NEAR, H.NEARID, H.NEARPRICE, H.NEARFLAG])));
 await prep(24.3, 8.0, { [H.COINS]: 5000, [HC.SCRAP]: 4 }); await page.waitForTimeout(900);
 await shot('c2-scrap-bench.png');
@@ -58,7 +61,7 @@ check('too poor: nothing bought, a toast asks for scrap', (await getS([HC.UPG_DM
 // ---------------------------------------------------------------- 2. buying special ammo, then each element on a crowd
 const buy = async (id, x) => { await prep(x, 8.0, { [H.COINS]: 5000 }); await page.waitForTimeout(400); const c0 = (await getS([H.COINS]))[0]; await tap('KeyE'); await page.waitForTimeout(250); const [c1, act, n] = await getS([H.COINS, HC.SPEC, HC.SPEC_N + id - 1]); return { paid: c0 - c1, act, n }; };
 console.log('--- special ammo');
-let r = await buy(1, 32.4); check('FIRE kiosk: 600 coins for 40 rounds, becomes active', r.paid === 600 && r.n === 40 && r.act === 1, JSON.stringify(r));
+let r = await buy(1, 37.0); check('FIRE kiosk: 600 coins for 40 rounds, becomes active', r.paid === 600 && r.n === 40 && r.act === 1, JSON.stringify(r));
 await page.waitForTimeout(400); await shot('c3-pill.png', { x: 1000, y: 560, width: 600, height: 340 });
 console.log(' ammo pill:', (await text('#cfxSpec')).replace(/\s+/g, ' '));
 check('the ammo pill shows FIRE and 40', /FIRE/.test(await text('#cfxSpec')) && /40/.test(await text('#cfxSpec')));
@@ -66,21 +69,21 @@ check('the ammo pill shows FIRE and 40', /FIRE/.test(await text('#cfxSpec')) && 
 const fireAt = async (type, name, opts = {}) => {
   await prep(30, 0, { [H.SLOT]: 0, [H.GUN]: opts.gun ?? 1, [64]: opts.gun ?? 1, [H.AMMO]: 300, [H.RES]: 9999, [HC.SPEC]: type, [HC.SPEC_N + type - 1]: 40, [H.PX]: 30 });
   await setS({ [H.LEVEL]: opts.level ?? 0 }); if (opts.line) await trail(opts.cx ?? 35, opts.cz ?? 0, 6, 2.3, opts.hp ?? 400); else await cluster(opts.cx ?? 36.5, opts.cz ?? 0, 6, 0, opts.hp ?? 400); await page.waitForTimeout(300);
-  await aimAt(opts.cx ?? 36.5, opts.cz ?? 0); await page.mouse.down(); await page.waitForTimeout(opts.wait ?? 700); await shot(name); const d = await dbg(); await page.waitForTimeout(250); await shot(name.replace('.png', 'b.png')); await page.mouse.up(); return d;
+  await aimAt(opts.cx ?? 36.5, opts.cz ?? 0); await page.mouse.down(); await page.waitForTimeout(opts.wait ?? 700); const d = await dbg(); await shot(name); await page.waitForTimeout(250); await shot(name.replace('.png', 'b.png')); await page.mouse.up(); return d;
 };
 await fresh(); await prep(30, 0, {}); await setS({ [HC.SPEC_N]: 0 });
 let d = await fireAt(1, 'c4-fire.png', { level: 3, gun: 1 });
 let st = await page.evaluate(() => { const f = window.DEADINK.state(); let burning = 0, maxT = 0; for (let i = 0; i < 100; i++) { const o = 128 + i * 20; if (f[o] && f[o + 16] > 0) { burning++; maxT = Math.max(maxT, f[o + 16]); } } return { burning, maxT, rounds: f[98] }; });
 check('fire: zombies are burning (timer up to 3 s) and rounds were spent', st.burning >= 2 && st.maxT <= 3 && st.rounds < 40, JSON.stringify(st) + ' fx ' + d.burning);
 check('fire: burning zombies are drawn with a tint and the ignite event was handled', d.burning >= 1 && d.tintedN > 0 && d.ev[26] > 0, JSON.stringify(d));
-await fresh(); r = await buy(2, 34.0); check('CRYO kiosk: 600 coins for 40 rounds', r.paid === 600 && r.n === 40 && r.act === 2, JSON.stringify(r));
+await fresh(); r = await buy(2, 39.7); check('CRYO kiosk: 600 coins for 40 rounds', r.paid === 600 && r.n === 40 && r.act === 2, JSON.stringify(r));
 d = await fireAt(2, 'c5-cryo.png', { gun: 3, wait: 350 });
 st = await page.evaluate(() => { const f = window.DEADINK.state(); let slow = 0, maxT = 0; for (let i = 0; i < 100; i++) { const o = 128 + i * 20; if (f[o] && f[o + 17] > 0) { slow++; maxT = Math.max(maxT, f[o + 17]); } } return { slow, maxT }; });
 check('cryo: zombies are slowed (timer up to 2.5 s), drawn ice blue', st.slow >= 1 && st.maxT <= 2.5 && d.frozen >= 1 && d.ev[27] > 0, JSON.stringify(st) + ' fx frozen ' + d.frozen);
-await fresh(); r = await buy(3, 40.4); check('ARC kiosk (zone 4): 600 coins for 40 rounds', r.paid === 600 && r.n === 40 && r.act === 3, JSON.stringify(r));
+await fresh(); r = await buy(3, 42.3); check('ARC kiosk (zone 4): 600 coins for 40 rounds', r.paid === 600 && r.n === 40 && r.act === 3, JSON.stringify(r));
 d = await fireAt(3, 'c6-arc.png', { gun: 1, line: true, wait: 220 });
-check('arc: chain lightning events were drawn as bolts', d.arcs > 0 && d.ev[25] > 0, JSON.stringify(d));
-await fresh(); r = await buy(4, 42.4); check('BLAST kiosk (zone 4): 600 coins for 40 rounds', r.paid === 600 && r.n === 40 && r.act === 4, JSON.stringify(r));
+check('arc: chain lightning events were handled and a bolt was on screen', d.arcs > 0 && d.ev[25] > 0, JSON.stringify(d));
+await fresh(); r = await buy(4, 43.9); check('BLAST kiosk (zone 4): 600 coins for 40 rounds', r.paid === 600 && r.n === 40 && r.act === 4, JSON.stringify(r));
 d = await fireAt(4, 'c7-blast.png', { gun: 2, cx: 36.5, wait: 260 });
 check('blast: the blast event was handled (fireball)', d.ev[32] > 0, JSON.stringify(d));
 await prep(33, 8, {}); await page.waitForTimeout(200);
@@ -154,7 +157,16 @@ check('fire rate costs 6, 10, 15, 22, 30 scrap, then it is maxed', JSON.stringif
 await page.waitForTimeout(700); await shot('c17-bench-maxed.png'); console.log(' prompt when maxed:', await text('#msg'));
 check('a maxed upgrade says MAXED', /MAXED/.test(await text('#msg')), await text('#msg'));
 await prep(25.9, 8.0, { [HC.SCRAP]: 100, [H.HP]: 50, [H.MAXHP]: 100 }); await page.waitForTimeout(400); await tap('KeyE'); await page.waitForTimeout(200);
-const [mhp, hp] = await getS([H.MAXHP, H.HP]); check('armor: +20 max health and +20 healed', mhp === 120 && Math.abs(hp - 70) < 2, 'max ' + mhp + ' hp ' + hp.toFixed(1));
+const [mhp, hp] = await getS([H.MAXHP, H.HP]); check('armor: +20 max health and +20 healed (the slow regeneration adds a little)', mhp === 120 && Math.abs(hp - 70) < 6, 'max ' + mhp + ' hp ' + hp.toFixed(1));
+
+// ---------------------------------------------------------------- 8. cost: a crowd of 60 zombies, half burning, a third chilled, some shocked, and arc bolts
+console.log('--- cost of the effects');
+await fresh(); await prep(30, 0, {});
+await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 60; i++) { const o = 128 + i * 20; f[o] = 1; f[o + 1] = i % 5 === 0 ? 2 : 0; f[o + 2] = 33 + (i % 10) * 1.1; f[o + 3] = -5 + Math.floor(i / 10) * 1.6; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = 1e5; f[o + 9] = 0; f[o + 10] = .4; f[o + 12] = 1e5; f[o + 15] = 1; f[o + 16] = i % 2 ? 9999 : 0; f[o + 17] = i % 3 ? 0 : 9999; f[o + 19] = 0; } f[11] = 60; for (let i = 0; i < 60; i++) f[7936 + i] = .5; });
+await page.waitForTimeout(2500); const load = await page.evaluate(() => ({ ms: window.DEADINK.cfx.debug.ms, fps: window.DEADINK.fps, burning: window.DEADINK.cfx.debug.burning, frozen: window.DEADINK.cfx.debug.frozen })); await shot('c18-crowd-burning.png');
+console.log(' 60 zombies, 30 burning, 20 chilled:', JSON.stringify(load)); check('the effects cost under 2 ms a frame with 60 zombies burning and chilled', load.ms < 2 && load.burning >= 25, JSON.stringify(load));
+await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 60; i++) { const o = 128 + i * 20; f[o + 16] = 0; f[o + 17] = 0; } }); await page.waitForTimeout(1500);
+const idle = await page.evaluate(() => ({ ms: window.DEADINK.cfx.debug.ms })); console.log(' idle again:', JSON.stringify(idle)); check('the effects cost almost nothing when nothing burns', idle.ms < .3, JSON.stringify(idle));
 
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
 if (log.length) fails++;

@@ -433,7 +433,7 @@ test "zombie damage grows 2.5 percent a wave up to 2x" {
     a[H_PZ] = 0.0
     a[H_HP] = 100.0
     a[H_MAXHP] = 100.0
-    let za: u64 = dummy(mut a, 0, 0.3, 0.0, 50.0)
+    dummy(mut a, 0, 0.3, 0.0, 50.0)
     for i in 0..30 { step(mut a, 0.016) }
     assert close(a[H_HP], 91.0)
     let b = new_state()
@@ -443,7 +443,7 @@ test "zombie damage grows 2.5 percent a wave up to 2x" {
     b[H_PZ] = 0.0
     b[H_HP] = 100.0
     b[H_MAXHP] = 100.0
-    let zb: u64 = dummy(mut b, 0, 0.3, 0.0, 50.0)
+    dummy(mut b, 0, 0.3, 0.0, 50.0)
     for i in 0..30 { step(mut b, 0.016) }
     assert close(b[H_HP], 82.0)
 }
@@ -1097,4 +1097,35 @@ test "caliber adds 10 percent damage, fire rate takes 7 percent off the cooldown
     assert w[H_PERK + 1] == 1.0
     assert w[H_MAXHP] == 145.0
     assert w[H_HP] == 145.0
+}
+/// The kiosk colliders combatfx.js adds after the world's 28 props: 3 scrap kiosks (zone 3) and 4 special ammo kiosks (zone 4) on the south wall.
+fn load_kiosks(mut s: [f32]) {
+    let kx: [f32; 7] = [22.7, 24.3, 25.9, 37.0, 39.7, 42.3, 43.9]
+    for i in 0..7 {
+        let o: u64 = CB + (28 + i) * CS
+        s[o] = kx[i]
+        s[o + 1] = 9.6
+        s[o + 2] = if i < 3 { 0.7 } else { 0.76 }
+        s[o + 3] = 0.42
+        s[o + 4] = 0.0
+    }
+}
+/// How many cells the small walkers can stand in but cannot reach the hero from (pockets the dead would be trapped in), x from 20.6 east.
+fn cut_off_cells(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for c in 0..NC {
+        if cell_cx(c) > 20.6 && s[FB0 + c] < 0.5 && s[FD0 + c] > 9000.0 { n += 1 }
+    }
+    n
+}
+test "the kiosks leave no pocket on the south wall that the dead could be trapped in" {
+    let s = new_state()
+    init(mut s, 40)
+    quiet_arena(mut s)
+    load_kiosks(mut s)
+    s[H_PX] = 30.0
+    s[H_PZ] = 0.0
+    flow_blocks(mut s)
+    flow_bfs(mut s, FB0, FD0, cell_of(30.0, 0.0))
+    assert cut_off_cells(s) == 0
 }

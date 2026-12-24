@@ -11,9 +11,10 @@ import { ELEM, PAP_HUD, PAP_ROMAN, papStars, elemIcon, scrapIcon } from './hud.j
 
 const TAU = Math.PI * 2, rr = (a, b) => a + Math.random() * (b - a);
 // ---------------------------------------------------------------- what is where
-// South wall kiosks (z about 9.5, they face the street to the north; the camera sees their painted lectern and marquee). Zone 3 is x 20.6 to 36, zone 4 36 to 48.4.
-const WALL_Z = 9.55, STAND = 1.55;   // the hero stands STAND metres in front of a kiosk
-const SPECIAL_X = [32.4, 34.0, 40.4, 42.4];          // fire, cryo, arc, blast (ids 1 to 4)
+// South wall kiosks (z 9.6, their collider 0.84 deep so the flow field keeps its row of free cells next to the wall; the camera sees the painted lectern and sign). Zone 3 is x 20.6 to 36, zone 4 36 to 48.4.
+// The four special ammo kiosks all stand in zone 4 (x 37 to 44), with a 1.1 m gap at x 41 that the stuck.mjs yard scene starts a zombie in: east of the zone 3 press a kiosk would shut the gap between the press and the wall into a dead end the dead get stuck in (tools/stuck.mjs, yard).
+const WALL_Z = 9.6, STAND = 1.55;   // the hero stands STAND metres in front of a kiosk
+const SPECIAL_X = [37.0, 39.7, 42.3, 43.9];          // fire, cryo, arc, blast (ids 1 to 4)
 const SCRAP_KIOSK = [                                // the scrap bench in zone 3: caliber, fire rate, armor (ids 0 to 2)
   { name: 'CALIBER', sub: '+10% DAMAGE', ic: 'caliber', color: '#ffb020', x: 22.7 },
   { name: 'FIRE RATE', sub: '-7% DELAY', ic: 'rate', color: '#ff5a3a', x: 24.3 },
@@ -33,7 +34,7 @@ export function createCombatFx(ctx) {
   const props = group(scene);
   const addKiosk = (x, o, kind, id, price) => {
     const k = kiosk(props, o); k.position.set(x, 0, WALL_Z); kiosks.push(k);
-    colliders.push([x, WALL_Z, .76, .5, 0]);
+    colliders.push([x, WALL_Z, .76, .42, 0]);
     interactables.push([kind, x, WALL_Z - STAND, id, price, 0]);
     ctx.world.shop.push({ x, z: WALL_Z - STAND, mx: x, mz: WALL_Z, color: o.color, y: 1.9, kind });   // game.js draws a glow over everything in world.shop
   };
@@ -47,12 +48,13 @@ export function createCombatFx(ctx) {
   }, { cap: 128 }), 24.3, WALL_Z - STAND + .1, 5.4, 1.35, 0, { glow: .25, opacity: .95 });
 
   // ---------------------------------------------------------------- sprites and a little particle system of our own (so burning crowds cannot starve the game's pool)
-  const S = new Sprites(1500, scene);
+  const S = new Sprites(1500, scene); S.g.instanceCount = 0;   // an InstancedBufferGeometry draws every instance until it is told how many there are
   const NP = 640, P = { x: new Float32Array(NP), y: new Float32Array(NP), z: new Float32Array(NP), vx: new Float32Array(NP), vy: new Float32Array(NP), vz: new Float32Array(NP), life: new Float32Array(NP), max: new Float32Array(NP), size: new Float32Array(NP), grow: new Float32Array(NP),
     r: new Float32Array(NP), g: new Float32Array(NP), b: new Float32Array(NP), grav: new Float32Array(NP), kind: new Uint8Array(NP), add: new Uint8Array(NP), i: 0 };
   function pe(kind, x, y, z, vx, vy, vz, life, size, r, g, b, add = 1, grav = 0, grow = 0) {
     const i = P.i = (P.i + 1) % NP; P.kind[i] = kind; P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz; P.life[i] = P.max[i] = life; P.size[i] = size; P.grow[i] = grow; P.r[i] = r; P.g[i] = g; P.b[i] = b; P.add[i] = add; P.grav[i] = grav;
   }
+  let lastK = 0, zms = 0, sweepF = null; const sweep = (z, i) => { if (sweepF[ZB + i * ZS]) return; const c = z._cfx; if (!c || c.slot !== i) { /* the body belongs to another slot now */ } else if (c.state === 1) { paint(z, .22, .2, .2, 0, 1); c.state = 9; } else if (c.state === 2) { c.state = 8; } else restore(z); tinted.delete(i); };
   let budget = 0; const cnt = [0, 0, 0];   // particles the zombies may still make this frame; zombies on fire, chilled and shocked this frame
   const bolts = [], blasts = [], tosses = [], glows = [];   // chain lightning, blast fireballs, dropped guns, ground glows under burning zombies (filled by zombie(), drawn by frame())
   // ---------------------------------------------------------------- status looks on zombies (fire, ice, shock): the zombie's own materials are tinted, so a recycled body must be put back
@@ -67,7 +69,7 @@ export function createCombatFx(ctx) {
   }
   function restore(z) { const c = z._cfx; if (!c) return; for (const m of c.list) { m.u.uTint.value.copy(m.t0); m.u.uGlow.value = m.g0; } c.state = 0; }
   // ---------------------------------------------------------------- the HUD: scrap counter (right column), special ammo pill (by the ammo counter), Pack-a-Punch colours on the slots
-  let scrapEl = null, specEl = null, hudSig = '', scrapShown = -1, scrapBump = 0;
+  let scrapEl = null, specEl = null, hudSig = -1, scrapShown = -1, scrapBump = 0;
   const style = document.createElement('style');
   style.textContent = `
 #cfxScrap{display:none;align-items:center;gap:8px;padding:3px 16px 3px 8px;background:linear-gradient(rgba(24,16,48,.9),rgba(8,6,20,.9));border:3px solid #05040c;box-shadow:0 0 0 2px #8d90b4 inset,0 5px 0 rgba(0,0,0,.4);border-radius:40px}
@@ -97,7 +99,7 @@ export function createCombatFx(ctx) {
   const hot = (x, y, z, n, c, spd = 4, life = .5, size = .2) => { for (let i = 0; i < n; i++) { const a = rr(0, TAU), v = rr(.4, 1) * spd; pe(3, x, y, z, Math.sin(a) * v, rr(1, 4), Math.cos(a) * v, rr(.6, 1) * life, size * rr(.7, 1.3), c[0], c[1], c[2], 1, 9); } };
   let shakeV = 0, scrapAcc = 0, scrapPopT = 0;
   const canvas = document.getElementById('c');
-  const debug = { gun: { level: 0, tint: [1, 1, 1], glow: 0 }, burning: 0, frozen: 0, stunned: 0, arcs: 0, blasts: 0, tintedN: 0, ev: {} };   // numbers the browser tool reads
+  const debug = { gun: { level: 0, tint: [1, 1, 1], glow: 0, kind: '' }, burning: 0, frozen: 0, stunned: 0, arcs: 0, blasts: 0, tintedN: 0, ms: 0, ev: {} };   // numbers the browser tool reads
   // ---------------------------------------------------------------- events from Blood
   function event(t, x, z, a, b, c) {
     debug.ev[t] = (debug.ev[t] || 0) + 1;
@@ -144,10 +146,10 @@ export function createCombatFx(ctx) {
   const tossGuns = {};
   // ---------------------------------------------------------------- per frame
   function frame(dt, f) {
-    budget = 34; debug.burning = cnt[0]; debug.frozen = cnt[1]; debug.stunned = cnt[2]; cnt[0] = cnt[1] = cnt[2] = 0; debug.tintedN = tinted.size;   // zombie() ran just before this and counted who is on fire, chilled, shocked
+    const t0 = performance.now(); budget = 34; debug.burning = cnt[0]; debug.frozen = cnt[1]; debug.stunned = cnt[2]; cnt[0] = cnt[1] = cnt[2] = 0; debug.tintedN = tinted.size;   // zombie() ran just before this and counted who is on fire, chilled, shocked
     // the gun in the hero's hands takes the colour of its Pack-a-Punch level (the level of the slot it sits in; a timed gun is never upgraded)
     const hero = ctx.hero, lvl = f[H.TLEFT] > 0 ? 0 : f[H.LEVEL] | 0;
-    if (hero && hero.gun) { tintGun(hero.gun, lvl, ctx.clock()); const M = hero.gun.userData.mats; if (M && M.metal) { const u = M.metal.uniforms; debug.gun = { level: lvl, tint: [u.uTint.value.x, u.uTint.value.y, u.uTint.value.z], glow: u.uGlow.value, kind: hero.gunKind }; } }
+    if (hero && hero.gun) { tintGun(hero.gun, lvl, ctx.clock()); const M = hero.gun.userData.mats; if (M && M.metal) { const u = M.metal.uniforms, d = debug.gun; d.level = lvl; d.tint[0] = u.uTint.value.x; d.tint[1] = u.uTint.value.y; d.tint[2] = u.uTint.value.z; d.glow = u.uGlow.value; d.kind = hero.gunKind; } }
     S.begin();
     // bullets with an element: a coloured core and a trail
     for (let i = 0; i < BN; i++) {
@@ -161,8 +163,8 @@ export function createCombatFx(ctx) {
     // chain lightning: jagged, bright, gone in 0.22 s
     debug.arcs = bolts.length;
     for (let i = bolts.length - 1; i >= 0; i--) {
-      const b = bolts[i]; b.t += dt; if (b.t > .26) { bolts.splice(i, 1); continue; }
-      const k = Math.min(1, (1 - b.t / .26) * 1.6), len = Math.hypot(b.x1 - b.x0, b.z1 - b.z0), n = Math.max(4, Math.ceil(len / .38)), seed = Math.floor(b.t * 24) + b.seed; let ax = b.x0, ay = 1.3, az = b.z0;
+      const b = bolts[i]; b.t += dt; if (b.t > .22) { bolts.splice(i, 1); continue; }
+      const k = Math.min(1, (1 - b.t / .22) * 1.5), len = Math.hypot(b.x1 - b.x0, b.z1 - b.z0), n = Math.max(4, Math.ceil(len / .38)), seed = Math.floor(b.t * 24) + b.seed; let ax = b.x0, ay = 1.3, az = b.z0;
       for (let j = 1; j <= n; j++) {
         const u = j / n, end = j === n, x = b.x0 + (b.x1 - b.x0) * u + (end ? 0 : (hash1(seed + j * 3.1) - .5) * .9), z = b.z0 + (b.z1 - b.z0) * u + (end ? 0 : (hash1(seed + j * 7.7) - .5) * .9), y = 1.3 + (end ? -.15 : (hash1(seed + j * 5.3) - .5) * .7);
         const dx = x - ax, dy = y - ay, dz = z - az, mx = (x + ax) / 2, my = (y + ay) / 2, mz = (z + az) / 2;
@@ -192,9 +194,9 @@ export function createCombatFx(ctx) {
       P.life[i] -= dt; P.vy[i] -= P.grav[i] * dt; P.x[i] += P.vx[i] * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt; if (P.y[i] < .05 && P.grav[i] > 0) { P.y[i] = .05; P.vy[i] = 0; P.vx[i] *= .5; P.vz[i] *= .5; }
       const k = Math.max(0, P.life[i] / P.max[i]); S.put(P.kind[i], P.x[i], P.y[i], P.z[i], P.size[i] * (1 + P.grow[i] * (1 - k)), P.r[i], P.g[i], P.b[i], Math.min(1, k * 1.6) * (P.kind[i] === 0 && !P.add[i] ? .8 : 1), { add: P.add[i] });
     }
-    S.end();
+    if (S.k > 0 || lastK > 0) S.end(); lastK = S.k; debug.ms += (performance.now() - t0 + zms - debug.ms) * .05; zms = 0;   // debug.ms: milliseconds a frame spends in this file (smoothed)   // nothing drawn for two frames running: leave the GPU buffers alone
     // a zombie that died while tinted: fire leaves a charred body, ice a frozen one, shock nothing
-    for (const [i, z] of tinted) if (!f[ZB + i * ZS]) { const c = z._cfx; if (!c || c.slot !== i) { /* the body belongs to another slot now */ } else if (c && c.state === 1) { paint(z, .22, .2, .2, 0, 1); c.state = 9; } else if (c && c.state === 2) { c.state = 8; } else restore(z); tinted.delete(i); }
+    if (tinted.size) { sweepF = f; tinted.forEach(sweep); }
     // the scrap pops: pieces picked up in a short time are added together, like coins
     scrapPopT -= dt; if (scrapAcc > 0 && scrapPopT <= 0) { ctx.pop('+' + scrapAcc + ' SCRAP', px(f), 3.2, f[H.PZ] + .4, '#cfe0f4', 22); scrapAcc = 0; scrapPopT = .35; }
     // a blast shakes the picture a little (the canvas, since the camera belongs to game.js)
@@ -205,7 +207,7 @@ export function createCombatFx(ctx) {
   function zombie(i, z, f) {
     const o = ZB + i * ZS, burn = f[o + 16] > 0, slow = f[o + 17] > 0, stun = f[o + 19] > 0, c = z._cfx;
     if (!burn && !slow && !stun) { if (c && c.state) restore(z); if (c) tinted.delete(i); return; }
-    const m = mats(z), t = ctx.clock(), sy = z.g.scale.y, x = z.g.position.x, zz = z.g.position.z, fl = .75 + .25 * Math.sin(t * 17 + i * 1.7) + .1 * Math.sin(t * 31 + i);
+    const tz = performance.now(), m = mats(z), t = ctx.clock(), sy = z.g.scale.y, x = z.g.position.x, zz = z.g.position.z, fl = .75 + .25 * Math.sin(t * 17 + i * 1.7) + .1 * Math.sin(t * 31 + i);
     tinted.set(i, z); m.slot = i;
     if (stun) {                                                                     // shocked: white-blue flicker and sparks
       cnt[2]++; m.state = 3; paint(z, 1.5, 1.7, 2.8, .9 + .5 * Math.sin(t * 60), 1);
@@ -218,6 +220,7 @@ export function createCombatFx(ctx) {
       cnt[1]++; m.state = 2; paint(z, .55, .9, 1.7, .4 + .1 * Math.sin(t * 6 + i), 1);
       if (budget > 0 && Math.random() < .35) { budget--; pe(1, x + rr(-.3, .3), rr(.2, 1.8) * sy, zz + rr(-.3, .3), rr(-.2, .2), rr(.1, .5), rr(-.2, .2), rr(.4, .7), rr(.1, .2), .8, .95, 1, 1, 0); }
     }
+    zms += performance.now() - tz;
   }
   // ---------------------------------------------------------------- HUD
   function hud(f) {
@@ -228,9 +231,9 @@ export function createCombatFx(ctx) {
     if (scrapShown !== scrap) { scrapShown = scrap; scrapEl.lastChild.textContent = scrap; }
     if (scrapBump > 0) { scrapBump = 0; scrapEl.classList.remove('bump'); void scrapEl.offsetWidth; scrapEl.classList.add('bump'); }
     // special ammo pill: the active type with its rounds, and the other types you carry
-    const act = f[HC.SPEC] | 0, rounds = [0, 1, 2, 3, 4].map((tt) => tt ? f[HC.SPEC_N + tt - 1] | 0 : 0), any = rounds.some((v) => v > 0), sig = act + '|' + rounds.join(',');
+    const act = f[HC.SPEC] | 0, r1 = f[HC.SPEC_N] | 0, r2 = f[HC.SPEC_N + 1] | 0, r3 = f[HC.SPEC_N + 2] | 0, r4 = f[HC.SPEC_N + 3] | 0, sig = act + 8 * (r1 + 128 * (r2 + 128 * (r3 + 128 * r4)));
     if (sig !== hudSig) {
-      hudSig = sig; specEl.style.display = any ? 'flex' : 'none';
+      hudSig = sig; const rounds = [0, r1, r2, r3, r4], any = r1 + r2 + r3 + r4 > 0; specEl.style.display = any ? 'flex' : 'none';
       if (any) {
         const e = ELEM[act], chips = [1, 2, 3, 4].filter((tt) => tt !== act && rounds[tt] > 0).map((tt) => `<i class="chip">${elemIcon(tt, 22)}${rounds[tt]}</i>`).join('');
         specEl.classList.toggle('off', !e); specEl.style.setProperty('--c', e ? e.color : '#8d90b4'); specEl.style.setProperty('--g', e ? e.color + '66' : 'transparent');
@@ -270,7 +273,7 @@ export function createCombatFx(ctx) {
     key(e, f) { if (e.code !== 'KeyX') return false; if (!e.repeat) f[H.IN_SPEC] = 1; return true; },   // the special-ammo key: Blood cycles fire, cryo, arc, blast, off
     hud,                  // keep your HUD elements up to date
     reset() {             // a new run starts
-      P.life.fill(0); bolts.length = blasts.length = glows.length = 0; for (const q of tosses) q.g.visible = false; tosses.length = 0; for (const [, z] of tinted) restore(z); tinted.clear(); scrapAcc = 0; hudSig = ''; scrapShown = -1;
+      P.life.fill(0); bolts.length = blasts.length = glows.length = 0; for (const q of tosses) q.g.visible = false; tosses.length = 0; for (const [, z] of tinted) restore(z); tinted.clear(); scrapAcc = 0; hudSig = -1; scrapShown = -1;
       if (ctx.hero && ctx.hero.gun) tintGun(ctx.hero.gun, 0); if (canvas) canvas.style.translate = ''; shakeV = 0;
     },
     debug,
