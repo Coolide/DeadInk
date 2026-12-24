@@ -22,9 +22,9 @@ const dummy = (x, z, kind = 0, hp = 3) => P.evaluate(([x, z, kind, hp]) => { con
 const zhp = (i) => P.evaluate((i) => { const f = window.DEADINK.state(); return f[128 + i * 20] ? f[128 + i * 20 + 6] : -1; }, i);
 
 // ---------------------------------------------------------------- the scripted first minute: a bot with keys and a mouse, no state pokes
-async function bot(secs = 70) {
-  await P.evaluate(() => {
-    const D = window.DEADINK, f = D.state(), B = (window.__bot = { on: true, t0: performance.now(), gunAt: -1, minHp: 1e9, kills0: f[28], fought: 0, punches0: f[7571], trunkAt: -1 });
+async function bot(secs = 70, delay = 0) {
+  await P.evaluate((delay) => {
+    window.__botDelay = delay; const D = window.DEADINK, f = D.state(), B = (window.__bot = { delay: window.__botDelay || 0, on: true, t0: performance.now(), gunAt: -1, minHp: 1e9, kills0: f[28], fought: 0, punches0: f[7571], trunkAt: -1 });
     const goal = [f[7561] - 0.95, f[7562]], way = [[-11.8, 3.6], goal]; let wi = 0;   // where the hero stands at the tail of the car, west of the trunk spot; a waypoint round the barrier on the way
     const tick = () => {
       requestAnimationFrame(tick); if (!B.on || D.mode !== 'play') return;
@@ -34,14 +34,14 @@ async function bot(secs = 70) {
       for (let i = 0; i < 100; i++) { const o = 128 + i * 20; if (f[o]) { const d = Math.hypot(f[o + 2] - px, f[o + 3] - pz); if (d < zd) { zd = d; zi = i; } } }
       if (wi < way.length - 1 && Math.hypot(way[wi][0] - px, way[wi][1] - pz) < .7) wi++;
       const fight = zi >= 0 && zd < 1.7, dx = way[wi][0] - px, dz = way[wi][1] - pz, far = Math.hypot(goal[0] - px, goal[1] - pz) > .35; let ax, az;
-      if (fight && f[7552] > .5) { const o = 128 + zi * 20; ax = f[o + 2]; az = f[o + 3]; B.fought += 1 / 60; } else { ax = f[7561]; az = f[7562]; }
+      if (fight && f[7552] > .5) { const o = 128 + zi * 20; ax = f[o + 2]; az = f[o + 3]; B.fought += 1 / 60; } else if (t < B.delay && zi >= 0) { const o = 128 + zi * 20; ax = f[o + 2]; az = f[o + 3]; } else { ax = f[7561]; az = f[7562]; }
       // walk to the goal unless a zombie is in reach (then stand and fight); once armed, keep going to the same spot and stop
-      if (!fight && far) { const l = Math.hypot(dx, dz); if (dx / l > .3) k.d = true; if (dx / l < -.3) k.a = true; if (dz / l > .3) k.s = true; if (dz / l < -.3) k.w = true; }
-      const [sx, sy] = D.project(ax, 1.0, az); D.mouse.x = sx; D.mouse.y = sy; D.mouse.moved = true; D.mouse.down = f[7552] > .5 && (fight || !far);
+      if (!fight && far && t > B.delay) { const l = Math.hypot(dx, dz); if (dx / l > .3) k.d = true; if (dx / l < -.3) k.a = true; if (dz / l > .3) k.s = true; if (dz / l < -.3) k.w = true; }
+      const [sx, sy] = D.project(ax, 1.0, az); D.mouse.x = sx; D.mouse.y = sy; D.mouse.moved = true; D.mouse.down = f[7552] > .5 && (fight || (!far && t > B.delay));
       if (f[7552] < .5) { D.mouse.down = false; }
     };
     tick();
-  });
+  }, delay);
   const t0 = Date.now(); let s;
   while (Date.now() - t0 < secs * 1000) { await P.waitForTimeout(500); s = await st(); if (s.unarmed < .5 && Date.now() - t0 > 2000) break; if (s.mode !== 'play') break; }
   const r = await P.evaluate(() => { const B = window.__bot; B.on = false; const D = window.DEADINK; D.mouse.down = false; for (const k of ['w', 'a', 's', 'd']) D.keys[k] = false; const f = D.state(); return { gunAt: B.gunAt, trunkAt: B.trunkAt, minHp: B.minHp, kills: f[28] - B.kills0, fought: +B.fought.toFixed(1), punches: f[7571] - B.punches0, wave: f[9], hp: f[5], unarmed: f[7552], slotG: f[64], ammo: f[16] }; });
@@ -127,18 +127,29 @@ if (!only) {
 
 // ---------------------------------------------------------------- 7. the first minute, played by a bot with the real input
 // (a new run, so the state is the real start again)
-if (!only) {
+const restart = async () => {
   await P.evaluate(() => { const D = window.DEADINK; D.state()[5] = 0; D.state()[30] = 0; });   // die: the game over screen, then Enter starts a new run
   await P.waitForTimeout(500); await set({ 5: 0.001 }); await P.evaluate(() => { const f = window.DEADINK.state(); f[11] = 3; for (let i = 0; i < 3; i++) { const o = 128 + i * 20; f[o] = 1; f[o + 1] = 0; f[o + 2] = f[1] + .5; f[o + 3] = f[2]; f[o + 6] = 99; f[o + 12] = 99; f[o + 9] = 0; f[o + 10] = 0; } f[24] = 1; });
   await P.waitForFunction(() => window.DEADINK.mode === 'over', null, { timeout: 15000 }); await P.waitForTimeout(2200); await P.keyboard.press('Enter'); await P.waitForTimeout(1800);
-  s = await st();
+  return st();
+};
+if (!only) {
+  s = await restart();
   check('a new run starts with empty hands again and the trunk shut, the power of the machines gone', s.mode === 'play' && s.unarmed === 1 && s.trunk === 0 && s.trunkHp === 8 && s.mule === 0 && s.band === 0 && s.pow6 === 0 && s.pow7 === 0, s);
 }
-const r = await bot(75);
+const lazy = process.argv.includes('--lazy');
+const r = await bot(75, lazy ? 14 : 0);
 console.log('bot first minute:', JSON.stringify(r));
 check('the bot got the gun from the trunk without dying (it walks, punches whatever is in reach, punches the trunk eight times)', r.unarmed === 0 && r.slotG === 0 && r.hp > 0, r);
 check('and it took less than 45 s and was never below 40 health', r.gunAt > 0 && r.gunAt < 45 && r.minHp >= 40, { gunAt: +r.gunAt.toFixed(1), minHp: Math.round(r.minHp) });
 await P.waitForTimeout(800); await b.shot('ar8-bot-armed.png');
+if (!only) {
+  // a player who dawdles: he stands where he started for 14 s and punches whatever comes (the first wave), then goes for the car with the rest of the dead behind him
+  s = await restart(); const r2 = await bot(90, 14);
+  console.log('bot that dawdles for 14 s first:', JSON.stringify(r2));
+  check('the dawdler fights the first dead with fists (at least 2 kills), gets the gun from the trunk and lives', r2.unarmed === 0 && r2.kills >= 2 && r2.hp > 0, r2);
+  check('and was never below 25 health', r2.minHp >= 25, { minHp: Math.round(r2.minHp), gunAt: +r2.gunAt.toFixed(1), kills: r2.kills, fought: r2.fought });
+}
 check('no console errors', b.log.length === 0, b.log.join(' | ').slice(0, 400));
 console.log(fails ? `${fails} FAILED` : 'all checks passed');
 await b.done(fails ? 1 : 0);
