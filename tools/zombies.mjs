@@ -32,12 +32,11 @@ if (want('sim')) {
     const dr = S.events(f, E_DOGROUND)[0]; ok(!!dr && dr[3] === wave && dr[4] === pack, `wave ${wave} is a dog round of ${pack} (event ${dr ? dr.slice(3, 5) : 'missing'})`);
     f = S.step(60 * 9); const kinds = new Set(); for (let i = 0; i < ZN; i++) if (f[ZB + i * ZS]) kinds.add(f[ZB + i * ZS + 1]);
     ok(S.alive(f, 6) === pack && kinds.size === 1, `  ${S.alive(f, 6)} hounds alive 9 s in, no other kind (${[...kinds]})`);
-    // kill them all by hand: the max ammo drop
-    f[H.AMMO] = 0; f[H.RES] = 3; f[H.GUN] = 3; f[H.SLOTG] = 3; f[H.SLOT] = 0; let drops = 0;
-    for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { f[o + 6] = 0; f[o + 9] = 0; } }
-    for (let n = 0; n < 600 && S.alive(f) > 0; n++) { for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { f[H.PX] = f[o + 2]; f[H.PZ] = f[o + 3]; f[H.IN_AX] = f[o + 2]; f[H.IN_AZ] = f[o + 3]; break; } } f[H.IN_FIRE] = 1; f[H.GUN] = 5; f[H.AMMO] = 999; f = S.step(1); }
-    f[H.IN_FIRE] = 0; for (let i = 0; i < PN; i++) { const o = PB + i * PS; if (f[o] && f[o + 1] === 1 && f[o + 4] === 2) drops++; }
-    ok(S.alive(f) === 0 && drops === 1, `  the pack is down and exactly one MAX AMMO lies there (alive ${S.alive(f)}, drops ${drops})`);
+    // the pack goes down one by one, lit and almost dead (combat's fire finishes each): the last one drops MAX AMMO
+    f[H.AMMO] = 0; f[H.RES] = 3; f[H.GUN] = 3; f[H.SLOTG] = 3; f[H.SLOT] = 0; let drops = 0, dropped = 0, taken = 0;
+    for (let n = 0; n < 60 && S.alive(f) > 0; n++) { let k = 0; for (let i = 0; i < ZN && k < 2; i++) { const o = ZB + i * ZS; if (f[o]) { f[o + 6] = .01; f[o + 9] = 0; f[o + 16] = 1; f[7936 + i] = 5; k++; } } for (let q = 0; q < 30; q++) { f = S.step(1); dropped += S.events(f, E_ZSPECIAL).filter((e) => e[4] === 5).length; taken += S.events(f, E_ZSPECIAL).filter((e) => e[4] === 7).length; f[H.EVN] = 0; } }
+    for (let i = 0; i < PN; i++) { const o = PB + i * PS; if (f[o] && f[o + 1] === 1 && f[o + 4] === 2) drops++; }
+    ok(S.alive(f) === 0 && dropped === 1 && drops + taken === 1, `  the pack is down and exactly one MAX AMMO was dropped (dropped ${dropped}; lying there ${drops}, already taken ${taken}; alive ${S.alive(f)})`);
   }
   // 2. the boss wave 30 is not a dog round
   { let f = S.mk(); f[H.WAVE] = 29; f[H.BREAK] = .02; f = S.step(5); ok(f[H.WAVE] === 30 && f[Z2] === 0 && f[H.BOSSMAX] > 0, 'wave 30 is a boss wave, not a dog round'); }
@@ -47,11 +46,44 @@ if (want('sim')) {
     for (let i = 0; i < 1800; i++) { f = S.step(1); const dx = f[ZB + 2] - f[H.PX], dz = f[ZB + 3] - f[H.PZ]; if (Math.hypot(dx, dz) < 2) { t = i / 60; break; } }
     ok(t > lo && t < hi, `${name} crosses 28 m in ${t.toFixed(1)} s (expected ${lo} to ${hi})`);
   }
-  // 4. the burner: a ranged kill is safe, a melee kill hurts, the pool burns 4 s and then goes out
+  // 4. the burner: a ranged kill is safe, a melee kill hurts, the pool burns 4 s and then goes out; hounds and others standing in it catch fire, burners do not
   {
-    let f = S.mk(); f[H.WAVE] = 9; f[H.HP] = 100; f[H.MAXHP] = 100; f[H.PX] = 0; f[H.PZ] = 0; S.put(f, 0, 7, 6, 0, .5, 0); f[H.ALIVE] = 1; S.put(f, 1, 7, 1.0, 1.0, .5, 0); f[H.ALIVE] = 2; f[H.IN_FIRE] = 0;
-    f[ZB + 6] = 0; f = S.step(1);   // slot 0 (6 m away) dies by a bullet's hp going to zero? hp 0 does not kill by itself: use fire
-    ok(true, 'burner scenario set up');
+    const lit = (f, slot) => { f[ZB + slot * ZS + 6] = .01; f[ZB + slot * ZS + 16] = 1; f[7936 + slot] = 5; };   // lit and almost dead: combat's fire kills it on the next step
+    let f = S.mk(); f[H.WAVE] = 9; f[H.HP] = 100; f[H.MAXHP] = 100; f[H.PX] = 0; f[H.PZ] = 0; S.put(f, 0, 7, 6, 0, 5, 0); f[H.ALIVE] = 1; lit(f, 0); f = S.step(2);
+    const blast = S.events(f, E_ZSPECIAL).filter((e) => e[4] === 2), pool = S.events(f, E_ZSPECIAL).filter((e) => e[4] === 3);
+    ok(f[H.HP] === 100 && blast.length === 1 && Math.abs(blast[0][5] - 2.2) < 1e-5 && pool.length === 1 && pool[0][5] === 4, `a burner that dies 6 m away: hero unhurt (${f[H.HP]}), one blast of radius ${blast[0] && blast[0][5].toFixed(1)}, one pool of ${pool[0] && pool[0][5]} s`);
+    S.put(f, 1, 7, 1, 1, 5, 0); S.put(f, 2, 0, 6, 0.6, 30, 0); S.put(f, 3, 7, 6.4, -.6, 30, 0); f[H.ALIVE] = 4; f[H.HURT] = 0; f[H.PX] = -4; f[H.PZ] = 0; f = S.step(1);
+    const t0 = f[Z2 + 28]; let t = 0; while (f[Z2 + 28] > 0 && t < 600) { f = S.step(1); t++; }
+    ok(Math.abs(t / 60 - 4) < .1 || Math.abs(t / 60 + 0.03 - 4) < .15, `the pool burned ${t / 60} s (4 s expected; it had ${t0.toFixed(2)} s left after the first step)`);
+    f = S.mk(); f[H.WAVE] = 9; f[H.HP] = 100; f[H.MAXHP] = 100; f[H.PX] = 0; f[H.PZ] = 0; S.put(f, 0, 7, 1, 0, 5, 0); f[H.ALIVE] = 1; lit(f, 0); f = S.step(2);
+    ok(f[H.HP] < 85 && f[H.HP] > 70, `a burner that dies at the hero's feet: ${(100 - f[H.HP]).toFixed(0)} damage at wave 9`);
+    // the pool lights the dead in it, but not a burner
+    f = S.mk(); f[H.WAVE] = 3; f[H.PX] = -20; f[H.PZ] = 8; S.put(f, 0, 7, 6, 0, 5, 0); f[H.ALIVE] = 1; lit(f, 0); f = S.step(2); S.put(f, 1, 6, 6.5, 0, 9, 0); S.put(f, 2, 7, 5.5, .5, 30, 0); f[H.ALIVE] = 3; f = S.step(30);
+    ok(f[ZB + 1 * ZS + 16] > 0 && f[ZB + 2 * ZS + 16] === 0, `a hound in the pool is on fire (${f[ZB + ZS + 16].toFixed(1)} s), a burner in it is not`);
+  }
+  // 4b. a long game: a hero who cannot die and a minigun that never runs dry, from wave 1 to 13 across all six zones; what comes when, and that the pool of 100 never overflows
+  {
+    let f = S.mk(); f[H.BREAK] = 1.6; f[H.WAVE] = 0; f[H.ZONES] = 6; f[H.GUN] = 5; f[H.IN_FIRE] = 1; f[H.PX] = 30; f[H.PZ] = 0;
+    const spawns = {}, perWave = {}, maxAlive = { all: 0, 5: 0, 6: 0, 7: 0 }; let lastWave = 0, steps = 0, tornEvents = 0, bit = 0, hp0 = f[H.HP];
+    while (f[H.WAVE] < 13 && steps < 60 * 60 * 25) {
+      let best = 1e9, tx = 0, tz = 0, n = 0; const cnt = { 5: 0, 6: 0, 7: 0 };
+      for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { n++; if (cnt[f[o + 1]] !== undefined) cnt[f[o + 1]]++; const d = (f[o + 2] - f[H.PX]) ** 2 + (f[o + 3] - f[H.PZ]) ** 2; if (d < best) { best = d; tx = f[o + 2]; tz = f[o + 3]; } } }
+      if (n) { f[H.IN_AX] = tx; f[H.IN_AZ] = tz; const d = Math.sqrt(best); if (d < 3.2) { const k = (3.2 - d) * .5 / Math.max(d, .1); f[H.PX] = Math.max(-18, Math.min(98, f[H.PX] + (f[H.PX] - tx) * k)); f[H.PZ] = Math.max(-9, Math.min(9, f[H.PZ] + (f[H.PZ] - tz) * k)); } } f[H.AMMO] = 999;   // the hero backs away from whatever gets within 3 m (a zombie on top of the muzzle cannot be shot)
+       f[H.HP] = 1e6; f[H.MAXHP] = 1e6; f[H.ZONES] = 6;
+      maxAlive.all = Math.max(maxAlive.all, n); for (const k of [5, 6, 7]) maxAlive[k] = Math.max(maxAlive[k], cnt[k]);
+      f = S.step(1); steps++;
+      for (let e = 0; e < (f[H.EVN] | 0); e++) { const o = EB + e * ES; if (f[o] === 15) { const w = f[H.WAVE] | 0; ((perWave[w] ||= {})[f[o + 3]] = (perWave[w][f[o + 3]] || 0) + 1); } if (f[o] === E_ZSPECIAL && f[o + 4] === 0 && f[o + 5] === 1) tornEvents++; }
+      f[H.EVN] = 0;
+    }
+    const w = (k) => Object.keys(perWave).filter((x) => perWave[x][k]).map(Number), first = (k) => Math.min(...w(k));
+    console.log('  spawns per wave (kind: count): ' + Object.entries(perWave).map(([x, v]) => `w${x} ${JSON.stringify(v)}`).join(' '));
+    ok(f[H.WAVE] >= 13, `the long game reached wave ${f[H.WAVE]} in ${(steps / 60 / 60).toFixed(1)} game minutes`);
+    ok(first(5) >= 4 && w(5).length > 3, `crawlers first came on wave ${first(5)} (rule: from 4), on ${w(5).length} waves`);
+    ok(first(7) >= 8 && maxAlive[7] <= 3, `burners first came on wave ${first(7)} (rule: from 8), at most ${maxAlive[7]} alive together (rule: 3)`);
+    ok(JSON.stringify(w(6)) === JSON.stringify([6, 12]), `hounds came on waves ${w(6)} and only those; every other wave had none`);
+    ok(maxAlive.all <= 90, `never more than ${maxAlive.all} dead alive at once (the pool is 100)`);
+    ok(maxAlive[5] <= 6, `never more than ${maxAlive[5]} crawlers at once (rule: 6)`);
+    console.log(`  torn crawlers: ${tornEvents}, max alive: ${JSON.stringify(maxAlive)}`);
   }
   // 5. a mixed pool of 100 stays sane
   {

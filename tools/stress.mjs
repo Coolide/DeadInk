@@ -1,7 +1,7 @@
 // Stress test for the render loop: 100 zombies alive in view, an invulnerable hero sweeping a minigun across them, so corpses, blood decals, particles and
 // shadows pile up. After a warm-up it records frame times for a few windows and prints a table: p50 / p95 / max / fps, milliseconds per section of the frame,
 // draw calls, triangles, and counts of zombies, corpses, decals, particles. The numbers come from `window.DEADINK.perf()` (see the end of web/src/game.js).
-// Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile] [--hide corpses,blood,shadows]
+// Usage: node tools/stress.mjs [--mix hounds|new] [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile] [--hide corpses,blood,shadows]
 //   --hide      draws without the named layers (the code still runs): the cost of a layer is the difference to a run without it
 //   --uncapped  adds Chromium's --disable-gpu-vsync and --disable-frame-rate-limit, so frames are not held to 60 Hz and the p95 shows the real cost of a frame
 //   --throttle N  slows the page's CPU by N times (Chromium's CDP CPU throttle, like DevTools): a stand-in for a weaker machine
@@ -30,21 +30,21 @@ await page.waitForTimeout(1500);
 await page.keyboard.press('Enter');
 await page.waitForTimeout(1200);
 // ---- the scenario, driven from inside the page, once per animation frame (after the game's own frame has run)
-await page.evaluate(([N, gun]) => {
+await page.evaluate(([N, gun, MIX]) => {
   const D = window.DEADINK, S = (window.__stress = { N, gun, kills0: 0, spawned: 0, on: true, t0: performance.now(), hx: 8, hz: 0 });
   const R = (a, b) => a + Math.random() * (b - a);
-  const mk = (f, o, kind, x, z) => { const hp = [3, 2, 12][kind]; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 8] = R(0, 6.28); f[o + 9] = [1.9, 4.6, 1.5][kind] * R(.85, 1.2); f[o + 10] = .4; f[o + 11] = 0; f[o + 12] = hp; f[o + 13] = 0; f[o + 14] = 0; f[o + 15] = 1; f[o + 16] = 0; f[o + 17] = 0; f[o + 18] = 0; f[o + 19] = 0; };
+  const mk = (f, o, kind, x, z) => { const hp = [3, 2, 12, 1, 1, 3, 3, 12][kind]; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 8] = R(0, 6.28); f[o + 9] = [1.9, 4.6, 1.5, 1, 1, 2.9, 5.6, 3.3][kind] * R(.85, 1.2); f[o + 10] = .4; f[o + 11] = 0; f[o + 12] = hp; f[o + 13] = 0; f[o + 14] = 0; f[o + 15] = 1; f[o + 16] = 0; f[o + 17] = 0; f[o + 18] = 0; f[o + 19] = 0; };
   const tick = () => {
     requestAnimationFrame(tick); if (!S.on || D.mode !== 'play') return;
     const f = D.state(), t = (performance.now() - S.t0) / 1000;
     f[5] = 99999; f[35] = 99999; f[12] = 4; f[24] = 0; f[10] = 0; f[1] = S.hx; f[2] = S.hz; f[3] = 0; f[4] = 0; f[13] = S.gun; f[14] = S.gun; f[15] = 9999;
     let alive = 0, add = 0; for (let i = 0; i < 100; i++) { const o = 128 + i * 20; if (f[o]) alive++; }
-    for (let i = 0; i < 100 && alive < S.N && add < 4; i++) { const o = 128 + i * 20; if (f[o]) continue; const a = R(0, 6.28), r = R(6, 13), k = Math.random(); mk(f, o, k < .7 ? 0 : k < .9 ? 1 : 2, Math.max(-16.5, Math.min(18, S.hx + Math.sin(a) * r * 1.4)), Math.max(-6.2, Math.min(6.2, S.hz + Math.cos(a) * r * .55))); alive++; add++; S.spawned++; }
+    for (let i = 0; i < 100 && alive < S.N && add < 4; i++) { const o = 128 + i * 20; if (f[o]) continue; const a = R(0, 6.28), r = R(6, 13), k = Math.random(); mk(f, o, MIX === 'hounds' ? 6 : MIX === 'new' ? (k < .35 ? 6 : k < .6 ? 5 : k < .75 ? 7 : k < .9 ? 0 : 1) : k < .7 ? 0 : k < .9 ? 1 : 2, Math.max(-16.5, Math.min(18, S.hx + Math.sin(a) * r * 1.4)), Math.max(-6.2, Math.min(6.2, S.hz + Math.cos(a) * r * .55))); alive++; add++; S.spawned++; }
     f[11] = alive; f[34] = alive;
     const a = t * 1.5, [sx, sy] = D.project(S.hx + Math.sin(a) * 6, 1.1, S.hz + Math.cos(a) * 6); D.mouse.x = sx; D.mouse.y = sy; D.mouse.moved = true; D.mouse.down = true;
   };
   requestAnimationFrame(tick);
-}, [N, gun]);
+}, [N, gun, String(arg('mix', ''))]);
 const snap = async (name, clip) => page.screenshot({ path: join(root, 'shots', `stress-${tag}-${name}.png`), ...(clip ? { clip } : {}) });
 const counts = () => page.evaluate(() => { const f = window.DEADINK.state(); return { kills: f[28], alive: f[11], wave: f[9], hp: f[5] }; });
 await page.evaluate(() => { window.DEADINK.perfMem && window.DEADINK.perfMem(true); window.DEADINK.perfReset(); });

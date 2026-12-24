@@ -19,7 +19,7 @@ export function createZombiesFx(ctx) {
   const RED = [.62, .06, .1];
   function ensureWash() {
     if (wash || !ctx.hud) return;
-    wash = document.createElement('div'); wash.id = 'zdogwash'; wash.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;z-index:2;background:radial-gradient(ellipse at 50% 46%,rgba(255,24,36,0) 38%,rgba(255,24,36,.34) 78%,rgba(130,0,14,.62) 100%)';
+    wash = document.createElement('div'); wash.id = 'zdogwash'; wash.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;z-index:2;background:radial-gradient(ellipse at 50% 46%,rgba(255,24,36,0) 42%,rgba(255,24,36,.24) 78%,rgba(130,0,14,.5) 100%)';
     ctx.hud.appendChild(wash);
   }
   function setFog(k) {   // the fog and the sky blend toward a siren red, and back
@@ -76,7 +76,7 @@ export function createZombiesFx(ctx) {
       const t = ctx.clock(); ensureWash();
       // the siren: red at the edges of the screen and in the fog while the pack is out, easing in and out
       const on = f[Z2] > .5 ? 1 : 0; dog += (on - dog) * Math.min(1, dt * (on ? 1.6 : .9)); if (dog < .003 && !on) dog = 0;
-      const pulse = .55 + .45 * Math.sin(t * 3.8); if (wash) wash.style.opacity = (dog * (.55 + .45 * pulse)).toFixed(3); setFog(dog > 0 ? dog * (.2 + .22 * pulse) : 0);
+      const pulse = .55 + .45 * Math.sin(t * 3.8); if (wash) wash.style.opacity = (dog * (.55 + .45 * pulse)).toFixed(3); setFog(dog > 0 ? dog * (.1 + .16 * pulse) : 0);
       for (let i = blasts.length - 1; i >= 0; i--) { const b = blasts[i]; b.t += dt; if (b.t > BLAST_T) blasts.splice(i, 1); }
       for (let i = howls.length - 1; i >= 0; i--) { const h = howls[i]; h.t += dt; if (h.t > .9) howls.splice(i, 1); }
       // a manhole lid that rattles, harder as the crawler gets close to coming up
