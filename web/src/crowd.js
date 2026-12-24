@@ -7,37 +7,41 @@ import { THREE } from '../kit/ps2.js';
 import { protoOf, jointsOf } from './bake.js';
 
 const NB = 20, ROWS = 128, W = NB * 4;   // joints per rig, rows (zombies) in the matrix texture, texels per row
-const SKIN_DECL = 'varying float vD; varying float vG; attribute float bone; attribute vec4 iTint; uniform highp sampler2D uBones; uniform int uRow0;';
-const SKIN = `{ int bi = int(bone + .5); ivec2 tc = ivec2(bi * 4, gl_InstanceID + uRow0); mat4 B = mat4(texelFetch(uBones, tc, 0), texelFetch(uBones, tc + ivec2(1, 0), 0), texelFetch(uBones, tc + ivec2(2, 0), 0), texelFetch(uBones, tc + ivec2(3, 0), 0)); p = B * p; n = mat3(B) * n; }`;
+const SKIN_DECL = 'varying float vD; varying float vG; attribute float bone; attribute vec4 iTint; attribute float iRow; uniform highp sampler2D uBones;';
+const SKIN = `{ int bi = int(bone + .5); ivec2 tc = ivec2(bi * 4, int(iRow + .5)); mat4 B = mat4(texelFetch(uBones, tc, 0), texelFetch(uBones, tc + ivec2(1, 0), 0), texelFetch(uBones, tc + ivec2(2, 0), 0), texelFetch(uBones, tc + ivec2(3, 0), 0)); p = B * p; n = mat3(B) * n; }`;
 // the kit's material, with the instancing block swapped for skinning, a per-instance tint on the colour and a per-instance self-light
 function patch(m) {
   const v0 = m.vertexShader, f0 = m.fragmentShader, blk = /#ifdef USE_INSTANCING\s+p = instanceMatrix \* p; n = mat3\(instanceMatrix\) \* n;\s+#endif/;
   let v = v0.replace('varying float vD;', SKIN_DECL).replace(blk, SKIN).replace('vC = color * uTint;', 'vC = color * uTint * iTint.rgb; vG = iTint.a;'), f = f0.replace('varying float vD;', 'varying float vD; varying float vG;').replace('(vL + uGlow)', '(vL + uGlow + vG)');
-  if (v.indexOf('gl_InstanceID') < 0 || v.indexOf('iTint.rgb') < 0 || f.indexOf('+ vG') < 0 || v.indexOf('attribute float bone') < 0) throw new Error('the kit shader changed: crowd.js cannot patch it');
+  if (v.indexOf('iRow') < 0 || v.indexOf('iTint.rgb') < 0 || f.indexOf('+ vG') < 0 || v.indexOf('attribute float bone') < 0) throw new Error('the kit shader changed: crowd.js cannot patch it');
   m.vertexShader = v; m.fragmentShader = f; m.needsUpdate = true; return m;
 }
 export function createCrowd({ scene, stage }) {
   const data = new Float32Array(ROWS * W * 4), tex = new THREE.DataTexture(data, W, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-  const uBones = { value: tex }, looks = new Map(), order = [], frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _s = new THREE.Sphere(); let framed = false, used = 0, off = 0;
+  const uBones = { value: tex }, looks = new Map(), shared = new Map(), order = [], frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _s = new THREE.Sphere(); let framed = false, used = 0, off = 0;
   const stats = { drawn: 0, culled: 0, looks: 0 }; let all = false, warm = 0;
   const show = (z) => { const on = !!(z.outline || z.forced); if (on === !!z.classic) return; z.classic = on; z.g.traverse((o) => { if (o.isMesh && !o.userData.hull) o.visible = on; }); if (on) scene.add(z.g); else z.g.removeFromParent(); };
   function lookOf(z) {   // one per kind and look: the skinned geometries and their materials, the zombies of this look this frame
     const proto = protoOf(z); if (!proto || proto.bones > NB) return null; let L = looks.get(proto.key); if (L) return L;
-    const uRow0 = { value: 0 }, cap = ROWS;
+    const cap = ROWS, rows = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); rows.setUsage(THREE.DynamicDrawUsage);   // which row of the bone texture each instance reads
     const groups = proto.groups.map((g) => {
-      const geo = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(g.skin.attributes)) geo.setAttribute(k, g.skin.attributes[k]); const tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); tint.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iTint', tint); geo.instanceCount = 0;
-      const m = patch(g.material()); m.uniforms.uBones = uBones; m.uniforms.uRow0 = uRow0; const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh); return { mesh, geo, tint };
+      const geo = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(g.skin.attributes)) geo.setAttribute(k, g.skin.attributes[k]); const tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); tint.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iTint', tint); geo.setAttribute('iRow', rows); geo.instanceCount = 0;
+      // looks that share a texture and a self-light share a material, so the GPU state is set once for all of them
+      let m = shared.get(g.key); if (!m) { m = patch(g.material()); m.uniforms.uBones = uBones; shared.set(g.key, m); }
+      const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh); return { mesh, geo, tint };
     });
-    L = { proto, groups, rigs: [], uRow0 }; looks.set(proto.key, L); order.push(L); stats.looks++; return L;
+    L = { proto, groups, rigs: [], rows }; looks.set(proto.key, L); order.push(L); stats.looks++; return L;
   }
   return {
     stats, texture: tex,
     // call once for a rig the first time it is used: takes it out of the scene (the crowd draws it) and notes which of its materials feeds which group
     adopt(z) {
-      if (z.crowd !== undefined) return; z.crowd = null; const L = z.g && z.hips ? lookOf(z) : null;
-      if (!L) { z.g.traverse((o) => { if (o.isMesh && !o.userData.hull) o.visible = true; }); return; }   // not a rig we can bake: it stays a plain rig in the scene
-      const { bones, mats } = jointsOf(z, L.proto); if (bones.length > NB || mats.some((m) => !m)) { z.g.traverse((o) => { if (o.isMesh && !o.userData.hull) o.visible = true; }); return; }
-      z.crowd = { look: L, bones, mats, t0: mats.map((m) => m.uniforms.uTint.value.clone()), g0: mats.map((m) => m.uniforms.uGlow.value) }; z.g.removeFromParent();
+      if (z.crowd !== undefined) return; z.crowd = null; const L = z.g && z.hips ? lookOf(z) : null, plain = () => { z.g.traverse((o) => { if (o.isMesh && !o.userData.hull) o.visible = true; }); if (z.home && !z.g.parent) z.home.add(z.g); };
+      if (!L) return plain();   // not a rig we can bake: it stays a plain rig in the scene
+      const { bones, mats } = jointsOf(z, L.proto); if (bones.length > NB || mats.some((m) => !m)) return plain();
+      // the joint groups from the root down to the last joint, parents first: the only nodes whose matrices the crowd needs each frame
+      const chain = [], want = new Set(bones); for (const b of bones) for (let o = b; o; o = o.parent) want.add(o); z.g.traverse((o) => { if (want.has(o)) chain.push(o); });
+      z.crowd = { look: L, bones, mats, chain, t0: mats.map((m) => m.uniforms.uTint.value.clone()), g0: mats.map((m) => m.uniforms.uGlow.value) };
     },
     // the aimed zombie is a plain rig in the scene while it wears the outline (and every zombie, when `forceClassic(true)`: used by tools/crowd-check.mjs to compare the two ways of drawing)
     classic(z, on) { if (!z.crowd) return; z.outline = on; show(z); },
@@ -53,9 +57,9 @@ export function createCrowd({ scene, stage }) {
     end() {
       let row = 0; stats.drawn = 0; stats.culledLast = stats.culled;
       for (const L of order) {
-        const n = Math.min(L.rigs.length, ROWS - row); L.uRow0.value = row;
+        const n = Math.min(L.rigs.length, ROWS - row), ra = L.rows.array; for (let k = 0; k < n; k++) ra[k] = row + k; if (n) L.rows.needsUpdate = true;
         for (let k = 0; k < n; k++) {
-          const z = L.rigs[k], c = z.crowd, base = (row + k) * W * 4; z.g.updateMatrixWorld(true);
+          const z = L.rigs[k], c = z.crowd, base = (row + k) * W * 4, ch = c.chain; for (let j = 0; j < ch.length; j++) { const o = ch[j]; o.updateMatrix(); if (o === z.g) o.matrixWorld.copy(o.matrix); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); }
           for (let j = 0; j < c.bones.length; j++) data.set(c.bones[j].matrixWorld.elements, base + j * 16);
           for (let gi = 0; gi < L.groups.length; gi++) { const u = c.mats[gi].uniforms, t = u.uTint.value, t0 = c.t0[gi], a = L.groups[gi].tint.array, q = k * 4; a[q] = t0.x > 1e-3 ? t.x / t0.x : 1; a[q + 1] = t0.y > 1e-3 ? t.y / t0.y : 1; a[q + 2] = t0.z > 1e-3 ? t.z / t0.z : 1; a[q + 3] = u.uGlow.value - c.g0[gi]; }
         }

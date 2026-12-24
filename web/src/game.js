@@ -11,6 +11,7 @@ import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
 import { createCorpseLayer } from './corpses.js';
 import { createCrowd } from './crowd.js';
+import { batchStatic } from './batch.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
@@ -31,6 +32,7 @@ const blood = await loadBlood('./wasm/deadink.wasm');
 const sound = new Sound(blood);
 stage = new Stage($('c'), { W: 800, H: 450, w: 800, h: 450, pixel: true, bw: 640, samples: 0, comb: 0, grain: 0, bleed: 0, levels: 31, look: { ghost: .05, glow: .26, sat: 1.18, exposure: 1.22 } }); sizeStage(); addEventListener('resize', sizeStage);
 const world = buildWorld(stage), scene = stage.scene, LAMPS = world.LAMPS;
+const batched = batchStatic([world.props, world.wreck.g, world.cop.g].filter(Boolean), scene);   // props and the two cars never move: one mesh per look instead of a mesh per part (batch.js)
 // Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
 // the two feature modules (combat, base defense) get a context whose helpers are filled in lazily, because most of them are defined further down
 const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT };
@@ -609,7 +611,12 @@ updateHud = pfWrap(8, updateHud); pose = pfWrap(9, pose);
 // the crowd (crowd.js): adopt a rig before the other packages' hooks see it, and add it to the draw after they have run
 { const cz = cfx.zombie, bz = bfx.zombie; cfx.zombie = (i, z, f) => { if (z.crowd === undefined) crowd.adopt(z); cz(i, z, f); }; bfx.zombie = (i, z, f) => { bz(i, z, f); crowd.add(z); }; }
 crowd.end = pfWrap(13, crowd.end);
-{ const live = stage.live.bind(stage); stage.live = (t, p, o) => { const t0 = performance.now(), p0 = PF.sec[9]; live(t, p, o); PF.sec[10] += performance.now() - t0 - (PF.sec[9] - p0); if (PF.sync) { const g0 = performance.now(); stage.r.getContext().finish(); PF.sec[11] += performance.now() - g0; } }; }
+{ const live = stage.live.bind(stage), gl = stage.r.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), pending = []; PF.gpuMs = 0; PF.gpuN = 0; PF.hasTimer = !!ext;
+  stage.live = (t, p, o) => {
+    const t0 = performance.now(), p0 = PF.sec[9], q = PF.sync && ext && pending.length < 8 ? gl.createQuery() : null; if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    live(t, p, o); if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push(q); } PF.sec[10] += performance.now() - t0 - (PF.sec[9] - p0);
+    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) { const r = pending.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { PF.gpuMs += gl.getQueryParameter(r, gl.QUERY_RESULT) / 1e6; PF.gpuN++; } gl.deleteQuery(r); }
+  }; }
 stage.r.info.autoReset = false;
 { const fr = frame; frame = (ts) => {
   const t0 = performance.now(); stage.r.info.reset(); fr(ts); const inf = stage.r.info.render; PF.sec[12] += performance.now() - t0; PF.calls += inf.calls; PF.tris += inf.triangles;
@@ -623,10 +630,10 @@ function perf() {
   const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {}, secs = Math.max(.001, a.reduce((t, v) => t + v, 0) / 1000);
   PF_SEC.forEach((k, i) => { sec[k] = +(PF.sec[i] / fr).toFixed(3); }); const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
   return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), over33: a.filter((v) => v > 25).length, over50: a.filter((v) => v > 50).length, mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
-    sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, crowd: { ...crowd.stats }, counts: perfCounts(),
+    sectionsMs: sec, gpuMsPerFrame: PF.gpuN ? +(PF.gpuMs / PF.gpuN).toFixed(2) : null, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, crowd: { ...crowd.stats }, counts: perfCounts(),
     perSecond: { decalAdds: +((bloodDecals.stats.adds - (PF.d0 ? PF.d0.adds : 0)) / secs).toFixed(1), decalsRecycled: +((bloodDecals.stats.recycled - (PF.d0 ? PF.d0.recycled : 0)) / secs).toFixed(1), shadowsWanted: +((shadows.stats.wanted - (PF.s0 ? PF.s0.wanted : 0)) / fr).toFixed(1), corpsesMade: +((corpseLayer.stats.made - (PF.c0 ? PF.c0.made : 0)) / secs).toFixed(1), corpsesFaded: +((corpseLayer.stats.faded - (PF.c0 ? PF.c0.faded : 0)) / secs).toFixed(1), shadowsDroppedPerFrame: +((shadows.stats.dropped - (PF.s0 ? PF.s0.dropped : 0)) / fr).toFixed(1) } };
 }
-function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseLayer.stats }; }
+function perfReset() { PF.gpuMs = PF.gpuN = 0; PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseLayer.stats }; }
 // how many resting corpses overlap each other at the same height (they z-fight), lie inside a prop or poke through the arena wall: counted from each body's axis, feet to head (1.8 m)
 function artefacts() {
   const segs = [...corpseLayer.list.filter((c) => c.fade < 0).map((c) => ({ x: c.fx, z: c.fz, dx: Math.sin(c.phi), dz: Math.cos(c.phi), y: c.y0 })), ...corpses.map((c) => ({ x: c.x, z: c.zz, dx: -Math.sin(c.yaw), dz: -Math.cos(c.yaw), y: c.z.g.position.y }))], cols = world.colliders;
@@ -643,6 +650,6 @@ function artefacts() {
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
-Object.assign(window.DEADINK, { perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
+Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen

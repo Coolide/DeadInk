@@ -3,6 +3,7 @@
 // draw calls, triangles, and counts of zombies, corpses, decals, particles. The numbers come from `window.DEADINK.perf()` (see the end of web/src/game.js).
 // Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile]
 //   --uncapped  adds Chromium's --disable-gpu-vsync and --disable-frame-rate-limit, so frames are not held to 60 Hz and the p95 shows the real cost of a frame
+//   --throttle N  slows the page's CPU by N times (Chromium's CDP CPU throttle, like DevTools): a stand-in for a weaker machine
 //   --profile   adds a CPU profile of one window (CDP Profiler) and prints the functions with the most self time
 // Writes shots/stress-<tag>.json and shots/stress-<tag>-*.png (full frame, a close-up around the hero and a close-up of the ground at the east end).
 import { chromium } from 'playwright';
@@ -10,7 +11,7 @@ import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]); };
-const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), uncapped = !!arg('uncapped', false), prof = !!arg('profile', false);
+const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), uncapped = !!arg('uncapped', false), throttle = +arg('throttle', 1), prof = !!arg('profile', false);
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
@@ -20,6 +21,7 @@ const log = [];
 page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
 page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
+if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
 await page.goto(`${base}/web/game.html${px ? '?px=' + px : ''}`);
 await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(1500);
@@ -44,14 +46,14 @@ await page.evaluate(([N, gun]) => {
 const snap = async (name, clip) => page.screenshot({ path: join(root, 'shots', `stress-${tag}-${name}.png`), ...(clip ? { clip } : {}) });
 const counts = () => page.evaluate(() => { const f = window.DEADINK.state(); return { kills: f[28], alive: f[11], wave: f[9], hp: f[5] }; });
 await page.evaluate(() => window.DEADINK.perfReset());
-console.log(`stress "${tag}": ${N} zombies, gun ${gun}, px ${px || 'auto'}${uncapped ? ', uncapped' : ''}, warm-up ${warm}s, ${windows} x ${secs}s windows`);
+console.log(`stress "${tag}": ${N} zombies, gun ${gun}, px ${px || 'auto'}${uncapped ? ', uncapped' : ''}${throttle > 1 ? ', cpu x' + throttle : ''}, warm-up ${warm}s, ${windows} x ${secs}s windows`);
 const COLD = 6;   // the first seconds, while 100 zombies are created and the first wave of corpses lands: the hitches
 await page.waitForTimeout(COLD * 1000);
 const cold = await page.evaluate(() => window.DEADINK.perf());
 console.log(`  cold start (first ${COLD}s): p50 ${cold.p50}  p95 ${cold.p95}  max ${cold.max} ms  frames over 50 ms: ${cold.over50 ?? '-'}  | zombies pooled ${JSON.stringify(cold.counts.pooled)}`);
 await page.waitForTimeout((warm - COLD) * 1000);
 await snap('a-full'); await snap('b-hero', { x: 360, y: 190, width: 880, height: 500 });
-const out = { tag, N, gun, px, when: new Date().toISOString(), cold, windows: [] };
+const out = { tag, N, gun, px, uncapped, throttle, when: new Date().toISOString(), cold, windows: [] };
 for (let w = 0; w < windows; w++) {
   await page.evaluate(() => window.DEADINK.perfReset());
   await page.waitForTimeout(secs * 1000);
@@ -62,7 +64,7 @@ await snap('c-end'); await snap('d-hero', { x: 360, y: 190, width: 880, height: 
 if (doSync) {   // one more window with a GPU wait after every frame: splits the render section into CPU submit and GPU time
   await page.evaluate(() => { window.DEADINK.perfSync(true); window.DEADINK.perfReset(); }); await page.waitForTimeout(secs * 1000);
   out.sync = await page.evaluate(() => window.DEADINK.perf()); await page.evaluate(() => window.DEADINK.perfSync(false));
-  console.log(`  sync window: p50 ${out.sync.p50} ms  p95 ${out.sync.p95}  (cpu render ${out.sync.sectionsMs.render} + gpu wait ${out.sync.sectionsMs.gpu} ms per frame)`);
+  console.log(`  sync window: p50 ${out.sync.p50} ms  p95 ${out.sync.p95}  (cpu render ${out.sync.sectionsMs.render} ms per frame; GPU time of the scene and post passes: ${out.sync.gpuMsPerFrame === null ? 'no timer query on this browser' : out.sync.gpuMsPerFrame + ' ms per frame'})`);
 }
 if (prof) {   // CPU profile of one window: where the main thread spends its time (self time per function)
   const cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); await page.waitForTimeout(secs * 1000);

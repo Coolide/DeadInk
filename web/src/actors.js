@@ -162,7 +162,7 @@ export function makeZombie(kind, parent, v = 0) {
   g.traverse((o) => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) own.set(o.material, m = ownMaterial(o.material)); o.material = m; o.visible = false; });
   const z = { g, hips: J.hips, torso: J.torso, neck: J.neck, head: J.head, arm: { L: { sh: J["arm.L.sh"], el: J["arm.L.el"], hand: J["arm.L.hand"], s: T.t.arm.L.s }, R: { sh: J['arm.R.sh'], el: J['arm.R.el'], hand: J['arm.R.hand'], s: T.t.arm.R.s } },
     leg: { L: { hp: J['leg.L.hp'], kn: J['leg.L.kn'], ft: J['leg.L.ft'], s: T.t.leg.L.s }, R: { hp: J['leg.R.hp'], kn: J['leg.R.kn'], ft: J['leg.R.ft'], s: T.t.leg.R.s } }, H: T.t.H, setMood() { }, reach() { }, kind, variant: v };
-  if (parent) parent.add(g); return z;
+  z.home = parent; return z;   // not in the scene yet: crowd.js draws it, and puts it into `home` only when it has to be a plain rig
 }
 // arms out in front, a lurching walk
 export function poseZombie(z, t, k = 0, amp = 1) {

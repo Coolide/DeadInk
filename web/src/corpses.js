@@ -19,12 +19,12 @@ function segDist(ax, az, bx, bz, cx, cz, dx, dz) {
   return Math.hypot(wx + s * ux - t * vx, wz + s * uz - t * vz);
 }
 export function createCorpseLayer({ scene, shadows, state, decals, freeRig, rr }) {
-  const sets = new Map(), list = [], active = [], stats = { made: 0, faded: 0, stacked: 0, moved: 0 }; let serial = 0;
+  const shared = new Map(), sets = new Map(), list = [], active = [], stats = { made: 0, faded: 0, stacked: 0, moved: 0 }; let serial = 0;
   function setOf(rig) {
     const key = rig.kind + ':' + ((rig.variant | 0) % 6); let s = sets.get(key); if (s !== undefined) return s;
     const proto = protoOf(rig); if (!proto) { sets.set(key, null); return null; }
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 16), 16); attr.setUsage(THREE.DynamicDrawUsage);
-    const meshes = proto.groups.map((g) => { const m = new THREE.InstancedMesh(g.corpse, g.material(), CAP); m.instanceMatrix = attr; m.count = 0; m.frustumCulled = false; scene.add(m); return m; });
+    const meshes = proto.groups.map((g) => { let mt = shared.get(g.key); if (!mt) shared.set(g.key, mt = g.material()); const m = new THREE.InstancedMesh(g.corpse, mt, CAP); m.instanceMatrix = attr; m.count = 0; m.frustumCulled = false; scene.add(m); return m; });
     s = { key, attr, meshes, owners: [] }; sets.set(key, s); return s;
   }
   // can a point of a body lie here? props come from the sim's own table, so every package's props count

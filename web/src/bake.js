@@ -10,20 +10,20 @@ const protos = new Map(), _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 export const VARIANTS = 6;   // actors.js picks the shirt from v % 3 and the face from v % 2, so v % 6 covers every look
 const SKIP = new Set(['hull']);
 // parts that share a key are drawn by one mesh; the key is everything the shader treats differently
-const keyOf = (m) => { const u = m.uniforms; return [u.map.value ? u.map.value.uuid : 0, Math.round(u.uGlow.value * 50), Math.round(u.uEnvK.value * 20), u.uGlowM.value ? u.uGlowM.value.uuid : 0].join('|'); };
-function merge(parts, withBone) {
+export const keyOf = (m) => { const u = m.uniforms; return [u.map.value ? u.map.value.uuid : 0, Math.round(u.uGlow.value * 50), Math.round(u.uEnvK.value * 20), u.uGlowM.value ? u.uGlowM.value.uuid : 0].join('|'); };
+export function merge(parts, withBone) {
   let n = 0; for (const p of parts) n += p.geo.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3), bone = withBone ? new Float32Array(n) : null; let o = 0;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3), bone = withBone ? new Float32Array(n) : null, baked = parts[0].geo.attributes.bake ? new Float32Array(n * 3) : null; let o = 0;   // `bake`: light baked into the vertices (cars, buildings); it travels with the vertex
   for (const p of parts) {
     const g = p.geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, c = P.count; _n.getNormalMatrix(p.matrix); const t = p.tint;
     for (let i = 0; i < c; i++, o++) {
       _v.fromBufferAttribute(P, i).applyMatrix4(p.matrix); pos[o * 3] = _v.x; pos[o * 3 + 1] = _v.y; pos[o * 3 + 2] = _v.z;
       _v.fromBufferAttribute(N, i).applyMatrix3(_n).normalize(); nor[o * 3] = _v.x; nor[o * 3 + 1] = _v.y; nor[o * 3 + 2] = _v.z;
-      uv[o * 2] = U.getX(i); uv[o * 2 + 1] = U.getY(i); col[o * 3] = C.getX(i) * t.x; col[o * 3 + 1] = C.getY(i) * t.y; col[o * 3 + 2] = C.getZ(i) * t.z; if (bone) bone[o] = p.bone;
+      if (baked) { const B = g.attributes.bake; baked[o * 3] = B.getX(i); baked[o * 3 + 1] = B.getY(i); baked[o * 3 + 2] = B.getZ(i); } uv[o * 2] = U.getX(i); uv[o * 2 + 1] = U.getY(i); col[o * 3] = C.getX(i) * t.x; col[o * 3 + 1] = C.getY(i) * t.y; col[o * 3 + 2] = C.getZ(i) * t.z; if (bone) bone[o] = p.bone;
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  if (bone) g.setAttribute('bone', new THREE.BufferAttribute(bone, 1)); return g;
+  if (bone) g.setAttribute('bone', new THREE.BufferAttribute(bone, 1)); if (baked) g.setAttribute('bake', new THREE.BufferAttribute(baked, 3)); return g;
 }
 // The prototype of a rig: material groups, each with its corpse geometry and the shader settings to draw it. Cached per kind and look. Returns null for a rig that is not built from plain kit meshes.
 export function protoOf(rig) {
