@@ -22,7 +22,7 @@ const caption = () => page.evaluate(() => { const c = document.getElementById('r
 const part = (i, id, x, z) => page.evaluate(([i, id, x, z]) => { const f = window.DEADINK.state(), o = 3408 + i * 8; f[o] = 1; f[o + 1] = 9; f[o + 2] = x; f[o + 3] = z; f[o + 4] = id; f[o + 5] = 120; f[o + 6] = id; f[o + 7] = 0; }, [i, id, x, z]);
 const zomb = (i, kind, x, z, hp = 9999, speed = 0) => page.evaluate(([i, kind, x, z, hp, speed]) => { const f = window.DEADINK.state(), o = 128 + i * 20; for (let k = 0; k < 20; k++) f[o + k] = 0; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 6] = hp; f[o + 9] = speed; f[o + 10] = .4; f[o + 12] = hp; f[o + 15] = 1; f[11] = Math.max(f[11], i + 1); }, [i, kind, x, z, hp, speed]);
 const groundParts = () => page.evaluate(() => { const f = window.DEADINK.state(); let n = 0; for (let i = 0; i < 96; i++) { const o = 3408 + i * 8; if (f[o] && f[o + 1] === 9) n++; } return n; });
-const aim = async (x, z) => { for (let k = 0; k < 4; k++) { const [sx, sy] = await page.evaluate(([x, z]) => window.DEADINK.project(x, 0, z), [x, z]); await page.mouse.move(sx, sy); await page.waitForTimeout(k < 3 ? 450 : 250); } };
+const aim = async (x, z) => { for (let k = 0; k < 4; k++) { const [sx, sy] = await page.evaluate(([x, z]) => window.DEADINK.project(x, 1.0, z), [x, z]); await page.mouse.move(sx, sy); await page.waitForTimeout(k < 3 ? 450 : 250); } };   // the game aims on a plane 1 m up
 const goto = async (x, z, extra = {}, settle = 500) => { await set({ 1: x, 2: z, 3: 0, 4: 0, 5: 100000, 35: 100000, 40: 0, 41: 0, ...extra }); await page.waitForTimeout(settle); };
 // the events the radio shell sees: wrap r6.event once and keep a log
 await page.evaluate(() => { const r6 = window.DEADINK.r6, orig = r6.event.bind(r6); window.__ev = []; r6.event = (t, x, z, a, b, c) => { if (t >= 96 && t <= 103) window.__ev.push([t, +x.toFixed(1), +z.toFixed(1), a, b, +(+c).toFixed(2)]); return orig(t, x, z, a, b, c); }; if (window.DEADINK.arm) window.DEADINK.arm(); });
@@ -42,7 +42,7 @@ check('a relay box says it needs the tower (kind 61, flag 8)', g.near[0] === 61 
 await b.shot('r02-relay-needs-tower.png');
 
 // ---- 2. radio parts come from the dead: a real kill at wave 5 (the first deadline), then the parts are walked over one by one
-await goto(-6, 3, { 9: 5, 24: 99999 }, 400); await zomb(0, 0, -2.5, 3, 1, 0); await aim(-2.5, 3); await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.up(); await page.waitForTimeout(500);
+await goto(-6, 3, { 9: 5, 24: 99999 }, 400); await zomb(0, 0, -2.5, 3, 1, 0); await aim(-2.5, 3); const k0 = (await get()).alive; await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up(); await page.waitForTimeout(500);
 check('a kill at wave 5 drops a radio part (the first deadline)', (await groundParts()) === 1, 'on the ground: ' + (await groundParts()));
 await b.shot('r03-part-dropped.png');
 await b.kill(); await set({ 9: 1 });
@@ -81,7 +81,7 @@ check('a fresh press carries on from the saved progress and installs the radio',
 await page.keyboard.up('KeyE'); await b.shot('r09-tower-powering.png'); await page.waitForTimeout(2200); g = await get();
 const tev = await evs(98);
 check('E_TOWER a=0 (installed) then a=1 (powered), the tower is on', g.tower === 2 && tev.some((e) => e[3] === 0) && tev.some((e) => e[3] === 1), JSON.stringify(tev));
-await b.shot('r10-tower-on.png'); await b.goto(42.2, -3.2, 600); await b.shot('r11-tower-on-close.png');
+await set({ [X.COOL]: 99999 }); await b.shot('r10-tower-on.png');   // (the first transmission is held back until step 6) await b.goto(42.2, -3.2, 600); await b.shot('r11-tower-on-close.png');
 check('the chip counts the transmissions', /TRANSMISSIONS|TUNING|ON AIR/.test(await chip()), await chip());
 
 // ---- 5. relays: need 2 scrap, hold E 4 s (the first transmission is held back while this goes on)
@@ -100,7 +100,7 @@ await set({ 93: 9 }); await goto(27.0, 5.9, {}, 900); await page.keyboard.down('
 check('relay 3 (zone 3) wired too: two relays', g.relay[2] === 1 && g.nrel === 2 && g.scrap === 7, JSON.stringify({ relay: g.relay, scrap: g.scrap }));
 
 // ---- 6. the first transmission: tuning 2 s ahead, the caption, the gate dimming, one at a time
-await goto(42.2, -3.2, { 9: 1, 24: 99999, [X.COOL]: 0 }, 300); await evClear();
+await evClear(); await goto(42.2, -3.2, { 9: 1, 24: 99999, [X.COOL]: 0 }, 300);
 let tuned = false, started = false, gapSeen = 0, frames = 0, capShot = false; const t0 = Date.now(); let cp = null, maxPlay = 0, lastId = -1;
 while (Date.now() - t0 < 36000) {
   g = await get(); cp = await caption(); if (g.tuneid > 0) tuned = true; if (g.play > 0) { started = true; lastId = g.play - 1; maxPlay = Math.max(maxPlay, g.play); }
@@ -140,10 +140,10 @@ check('the log is hidden when Tab is let go', await page.evaluate(() => !documen
 
 // ---- 9. the last transmission: all six relays and wave 25; two voices, the second one is SOLACE
 await set({ [X.NREL]: 6, [X.RELAY]: 1, [X.RELAY + 1]: 1, [X.RELAY + 2]: 1, [X.RELAY + 3]: 1, [X.RELAY + 4]: 1, [X.RELAY + 5]: 1, 9: 24, [X.HEARD]: 2047, [X.COOL]: 0, 24: 99999 }); await page.waitForTimeout(3000);
-g = await get(); check('wave 24 with all six relays: still locked (status 0)', g.status[11] === 0 && g.play === 0, JSON.stringify(g.status));
+g = await get(); check('wave 24 with all six relays: still locked (status 0)', g.status[11] === 0 && g.play === 0, JSON.stringify({ status: g.status, play: g.play, tune: g.tuneid, cool: g.cool, wave: g.wave, nrel: g.nrel, tower: g.tower, quiet: g.quiet, gen: g.gen }));
 await set({ 9: 25 }); await page.waitForTimeout(700); g = await get(); check('wave 25: the last transmission is ready (status 1) or already tuning', g.status[11] >= 1, JSON.stringify(g.status));
 w = 0; while (w++ < 40) { g = await get(); if (g.play === 12) break; await page.waitForTimeout(250); }
-check('transmission 11 plays', g.play === 12, JSON.stringify({ play: g.play, playt: g.playt }));
+check('transmission 11 plays', g.play === 12, JSON.stringify({ play: g.play, playt: g.playt, status: g.status, tune: g.tuneid, cool: g.cool, wave: g.wave, gen: g.gen, alive: g.alive }));
 if (!quick) {
   const seen = new Set(); let shot2 = false; while (true) { g = await get(); if (g.play !== 12) break; cp = await caption(); if (cp) { seen.add(cp.who); if (cp.who === 'SOLACE' && !shot2) { shot2 = true; await b.shot('r19-solace.png'); } } await page.waitForTimeout(200); }
   check('both voices were captioned: DR OKOYE then SOLACE', seen.has('DR OKOYE') && seen.has('SOLACE'), JSON.stringify([...seen]));
