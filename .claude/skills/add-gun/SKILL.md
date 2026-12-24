@@ -1,0 +1,60 @@
+---
+name: add-gun
+description: Checklist for adding a new gun to Dead Ink (sim stats, fire sound, hero model, wall board, labels, tests, flow test). Derived from how the revolver (id 6) and the ray gun (id 7) were added.
+disable-model-invocation: true
+argument-hint: "[gun-name] [wall-price] [short description of how it should feel]"
+---
+# Add a gun to Dead Ink
+
+Gun to add: $ARGUMENTS
+
+Ask for anything missing: a lower-case name, a display label, a wall price, which zone it is sold in, and whether it needs behaviour beyond a bullet (splash, pierce, burn). Then work through the steps in order. Game logic and all sound stay in Blood. The web shell only draws and plays.
+
+Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/src/layout.js` has 8 entries, 0 to 7), sound effect id **35** (the `SFX` map ends at `chip2: 34`). Recheck both before you start.
+
+## 1. Sim stats: `blood/sim.blood`
+- Update the comment above `g_cd`: "guns: pistol 0, smg 1, ... ray gun 7".
+- Add a `match` arm for the new id in every `g_*` function: `g_cd`, `g_mag`, `g_reload`, `g_cap`, `g_pellets`, `g_spread`, `g_speed`, `g_life`, `g_dmg`, `g_pierce`. A missing arm falls through to the `_` default, which is the minigun's numbers (cd 0.042, magazine 999, cap 9999, pellets 1, spread 0.09, speed 36, life 0.75, dmg 1, pierce 0). It does not fail.
+- `g_pierce` also encodes behaviour in `update_bullets`: 50 up to 150 is the flamethrower, 150 and above is the ray gun (splash). Plain bullets use 0, 1 or 2 (pistol, rifle, revolver). Pick a value outside those bands unless you want that behaviour. New behaviour goes in `fire()` or `update_bullets()`.
+- Almost nothing else in the sim is per gun (`fire()` sets the recoil for `g == 3` only). Buying works from the buy-point table (`IB`, kind 2, `id` = gun id, price from `world.js`). Magazine and reserve come from `mag_of` and `cap_of`. Pack-a-Punch and slots are generic.
+
+## 2. Sim tests: `blood/sim.blood`
+- Add a `test "..." { }` for the new gun. Copy the shape of `test "a ray gun blast hits the whole crowd, and a bullet in a wall leaves an impact"`: set `H_SLOTG`, `H_GUN`, `H_AMMO`, `H_RES`, spawn the dead with `spawn_at`, set `H_IN_FIRE`, `step`, assert kills and `H_AMMO`.
+- If it can be bought, extend `test "slots, wall guns, perks and Pack-a-Punch"`.
+
+## 3. Fire sound: `blood/sound.blood`
+- Add `else if id == 35 { ... }` in `sfx()`, an entry in `sfx_ms`, and the id in the doc comment above `sfx`. Models: id 22 (revolver) and id 23 (raygun). Keep it soft and natural.
+- Tests at the end of the file: `for id in 0..35` becomes `0..36` in "every sound effect renders audible, unclipped samples" (peak must be above 0.3 and at most 0.81), `22..35` becomes `22..36` in "the new effects 22 to 28 and the variants 29 to 34 are all there", and add an explicit block for the new id in "gun shots hit full strength within five milliseconds" (copy the one for id 22).
+
+## 4. Layout and ids: `web/src/layout.js`
+- Append the lower-case name to `GUN_NAMES` and the label to `GUN_LABEL` (same index = gun id).
+- Add `name: 35` to `SFX`. The key must equal the `GUN_NAMES` entry, because `web/src/game.js` plays `sound.play(GUN_NAMES[g])` (only `flamer` maps to `flame`).
+- `STATE_LEN` does not change.
+- Optional: `VOL` and `GAP` in `web/src/audio.js` (defaults are 0.5 and 0).
+
+## 5. Hero model: `web/src/actors.js`
+- Add the gun to the `GUNS` table (used by `web/src/mock3d.js`) and a `kind === 'name'` branch in `makeGun`: barrel along +z, grip at the origin, chamfered boxes, painted colours. Follow the revolver and ray gun branches.
+- One-handed guns are listed in `poseShoot` (`const L = h.gunKind === 'pistol' || ...`). Add yours there if it is one-handed.
+
+## 6. Wall board: `web/src/items.js` and `web/src/world.js`
+- `items.js`: add a `kind === 'name'` icon in `outline()` (the silhouette on the board) and check the model scale in `wallBoard` (`kind === 'raygun' ? 2.5 : 2.7`).
+- `world.js`: add `wallGun('name', 'LABEL', id, price, x, -10.88, 0)` next to the others. Existing: SMG -9.35, shotgun 4.65, revolver 11.65, rifle 25.65, ray gun 46.65. Pick `x` between the shop windows (`WIN_X`) and inside the zone you want. The gates are at x = -2.0, 20.6 and 36.0 (zones 1 to 4). There is room for 16 buy points (`IN`); 10 are used.
+
+## 7. HUD and effects: `web/src/game.js`
+- `GNAMES` next to `ZNAMES` is a copy of `GUN_LABEL`. Add the label.
+- In the `EV.SHOT` handler the screen-shake array `[.07, .06, ...][g]` is indexed by gun id. Add a number, or the shake becomes NaN. The shell-casing line excludes guns 3, 4, 6 and 7. Add yours if it ejects no casing.
+- Muzzle flash size and colour are chosen by `gun` in the render loop (`gun === 3 ? 2.2 : ...`, `gun === 7 ? [.4, 1, .6] : ...`).
+
+## 8. Flow test: `tools/flow.mjs`
+- In section "4. wall guns", add `await goto(x, -9.38, ...)`, a `shot('f3e-name.png')` and `await tap('KeyE')` after the existing ones. Print `slotG` as the ray gun line does. Note the hero has three slots, so a fourth purchase replaces the gun in hand.
+- Special effects (splash, burn) also get a case in `tools/fx.mjs` (section 6 is the ray gun).
+
+## 9. Docs
+- `AGENTS.md`: the wall gun list, and the "(0-34 ...)" range of sound effect ids.
+
+## 10. Verify
+1. `cd blood && blood check`, then `blood test`.
+2. `npm run build:wasm`, then `npm run smoke`.
+3. `npm run flow`, then look at `shots/f3*.png`. The board must show the icon, name and price, and `slotG` must list the new id after the purchase.
+4. `node tools/sfx-report.mjs`. The new effect must be listed, a gun's attack should be under 1 ms, and the peak must not clip.
+5. Report "Checked" and "Not checked". You cannot listen, so say what the numbers show and nothing about how it sounds. `flow` pokes the state; it is not a playthrough.

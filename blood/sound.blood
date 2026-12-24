@@ -714,6 +714,7 @@ pub fn sfx(id: u32, mut out: [f32]) -> u32 {
 // a pick bass, kicks, snares, taikos and cymbals, and a small orchestra of saw strings, low brass swells ("braams"), a formant choir, a cello,
 // a Shepard riser and a hall. A sixteenth note is `six` frames (a whole number at 48 kHz). Everything is added into an interleaved stereo
 // buffer (left, right, left, right); a second buffer, the reverb send, collects what should be in the hall. `music` returns the frames.
+// Track 7, Still Water, is the odd one out: a calm 45 s ambient loop for the menu pages (pad, felt piano, glass bells, no drums or bass) with its own voices, hall and master.
 //
 // Riff strings are 16 characters, one per sixteenth. Chugs and open chords: '.' rest, '0'-'9' 'a' 'b' = a palm-muted chug that many semitones above
 // the root, 'A'-'L' = an open ringing chord 0-11 semitones above the root. Melody strings: '.' rest, '-' hold, 'a'-'z' a note 0-25 semitones above the
@@ -2179,37 +2180,387 @@ priv fn track_pressman(mut out: [f32], mut bus: [f32], six: u64) {
 }
 
 
+// ---------------------------------------------------------------- 7 Still Water: a calm ambient loop
+// C major with one Lydian note (F sharp), 64 BPM, twelve bars of 4/4 (45 s). No drums and no bass: a warm slow pad, a felt piano that arpeggiates and sings a short
+// tune, glass bells with a dotted-eighth echo, and a long hall. Pass one (bars 0-3) is the pad and a slow arpeggio, pass two (4-7) adds the tune, pass three (8-11)
+// starts on the F and adds the bells. Every voice here writes with `put_w`, which wraps what runs past the end back to the start, so the swells and the tails go
+// straight through the loop point. The hall is run once round the loop first and `still_master` warms its filters up on the end of the loop, so there is no click there.
+
+/// Adds one stereo frame at `frame`; a frame past the end of the loop lands at the start of the loop instead.
+priv fn put_w(mut out: [f32], mut bus: [f32], fr: u64, frame: u64, l: f32, r: f32, send: f32) {
+    let f: u64 = if frame >= fr { frame - fr } else { frame }
+    put(mut out, mut bus, f, l, r, send)
+}
+/// A warm pad note: two voices (one leans left, one right) a couple of cents apart, each a sine with a soft second and third overtone, a slow smooth swell in
+/// (`att` frames) and out (`rel` frames after `len`), and a lazy volume drift in each ear. The voices are turning phasors, so no sine is computed per sample.
+priv fn still_pad(mut out: [f32], mut bus: [f32], fr: u64, start: u64, midi: f32, len: u64, rel: u64, att: u64, vel: f32, pan: f32, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let wa: f32 = TAU * f * 0.9991 / SR
+    let wb: f32 = TAU * f * 1.0009 / SR
+    let cwa: f32 = wa.cos()
+    let swa: f32 = wa.sin()
+    let cwb: f32 = wb.cos()
+    let swb: f32 = wb.sin()
+    let sd: u64 = noise_next(seed)
+    let pa: f32 = rnd01(sd) * TAU
+    sd = noise_next(sd)
+    let pb: f32 = rnd01(sd) * TAU
+    sd = noise_next(sd)
+    let qa: f32 = rnd01(sd) * TAU
+    sd = noise_next(sd)
+    let qb: f32 = rnd01(sd) * TAU
+    sd = noise_next(sd)
+    let da: f32 = TAU * (0.06 + 0.05 * rnd01(sd)) / SR
+    sd = noise_next(sd)
+    let db: f32 = TAU * (0.06 + 0.05 * rnd01(sd)) / SR
+    let xa: f32 = pa.cos()
+    let ya: f32 = pa.sin()
+    let xb: f32 = pb.cos()
+    let yb: f32 = pb.sin()
+    let ga: f32 = 1.0
+    let gb: f32 = 1.0
+    let gl: f32 = gl_of(pan)
+    let gr: f32 = gr_of(pan)
+    let total: u64 = len + rel
+    let k: u64 = 0
+    while k < total {
+        if k % 64 == 0 {
+            ga = 1.0 + 0.2 * (qa + k.to_f32() * da).sin()
+            gb = 1.0 + 0.2 * (qb + k.to_f32() * db).sin()
+        }
+        let nxa: f32 = xa * cwa - ya * swa
+        let nya: f32 = ya * cwa + xa * swa
+        let ma: f32 = 1.5 - 0.5 * (nxa * nxa + nya * nya)
+        xa = nxa * ma
+        ya = nya * ma
+        let nxb: f32 = xb * cwb - yb * swb
+        let nyb: f32 = yb * cwb + xb * swb
+        let mb: f32 = 1.5 - 0.5 * (nxb * nxb + nyb * nyb)
+        xb = nxb * mb
+        yb = nyb * mb
+        let va: f32 = ya + 0.24 * 2.0 * xa * ya + 0.07 * ya * (3.0 - 4.0 * ya * ya)
+        let vb: f32 = yb + 0.24 * 2.0 * xb * yb + 0.07 * yb * (3.0 - 4.0 * yb * yb)
+        let u: f32 = if k < att { k.to_f32() / att.to_f32() } else { 1.0 }
+        let a: f32 = u * u * (3.0 - 2.0 * u)
+        let w: f32 = if k > len { (k - len).to_f32() / rel.to_f32() } else { 0.0 }
+        let r: f32 = 1.0 - w * w * (3.0 - 2.0 * w)
+        let e: f32 = a * r * vel * 0.09
+        let ol: f32 = (va * ga * 0.8 + vb * gb * 0.3) * e
+        let orr: f32 = (vb * gb * 0.8 + va * ga * 0.3) * e
+        put_w(mut out, mut bus, fr, start + k, ol * gl, orr * gr, send)
+        k += 1
+    }
+}
+/// A soft felt piano note: five partials from one turning phasor per string (a Chebyshev recurrence gives the overtones), two strings a few cents apart
+/// (each leans to one ear), every partial with a quick and a slow decay (the higher ones die sooner, the higher notes die sooner), a 4 ms ramp in and a
+/// muffled felt thump. vel 0-1.
+priv fn felt(mut out: [f32], mut bus: [f32], fr: u64, start: u64, midi: f32, vel: f32, pan: f32, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let wa: f32 = TAU * f * 0.9997 / SR
+    let wb: f32 = TAU * f * 1.0004 / SR
+    let cwa: f32 = wa.cos()
+    let swa: f32 = wa.sin()
+    let cwb: f32 = wb.cos()
+    let swb: f32 = wb.sin()
+    let xa: f32 = 1.0
+    let ya: f32 = 0.0
+    let xb: f32 = 1.0
+    let yb: f32 = 0.0
+    let b: f32 = 0.55 + 0.45 * vel
+    let a1: f32 = 1.0
+    let a2: f32 = 0.7 * b
+    let a3: f32 = 0.36 * b * b
+    let a4: f32 = 0.2 * b * b * b
+    let a5: f32 = 0.1 * b * b * b * b
+    let lam: f32 = 1.5 * (1.0 + 0.5 * ((midi - 60.0) / 24.0).max(0.0))
+    let s1: f32 = dk(lam)
+    let s2: f32 = dk(lam * 1.6)
+    let s3: f32 = dk(lam * 2.2)
+    let s4: f32 = dk(lam * 2.8)
+    let s5: f32 = dk(lam * 3.4)
+    let f1: f32 = dk(lam * 4.0)
+    let f2: f32 = dk(lam * 6.4)
+    let f3: f32 = dk(lam * 8.8)
+    let f4: f32 = dk(lam * 11.2)
+    let f5: f32 = dk(lam * 13.6)
+    let es1: f32 = 1.0
+    let es2: f32 = 1.0
+    let es3: f32 = 1.0
+    let es4: f32 = 1.0
+    let es5: f32 = 1.0
+    let ef1: f32 = 1.0
+    let ef2: f32 = 1.0
+    let ef3: f32 = 1.0
+    let ef4: f32 = 1.0
+    let ef5: f32 = 1.0
+    let st: u64 = seed
+    let th: f32 = 0.0
+    let te: f32 = 1.0
+    let dte: f32 = dk(150.0)
+    let gl: f32 = gl_of(pan)
+    let gr: f32 = gr_of(pan)
+    let total: u64 = (6.2 / lam * SR).to_u64()
+    let k: u64 = 0
+    while k < total {
+        let nxa: f32 = xa * cwa - ya * swa
+        let nya: f32 = ya * cwa + xa * swa
+        let ma: f32 = 1.5 - 0.5 * (nxa * nxa + nya * nya)
+        xa = nxa * ma
+        ya = nya * ma
+        let nxb: f32 = xb * cwb - yb * swb
+        let nyb: f32 = yb * cwb + xb * swb
+        let mb: f32 = 1.5 - 0.5 * (nxb * nxb + nyb * nyb)
+        xb = nxb * mb
+        yb = nyb * mb
+        let ca: f32 = 2.0 * xa
+        let pa2: f32 = ca * ya
+        let pa3: f32 = ca * pa2 - ya
+        let pa4: f32 = ca * pa3 - pa2
+        let pa5: f32 = ca * pa4 - pa3
+        let cb: f32 = 2.0 * xb
+        let pb2: f32 = cb * yb
+        let pb3: f32 = cb * pb2 - yb
+        let pb4: f32 = cb * pb3 - pb2
+        let pb5: f32 = cb * pb4 - pb3
+        let e1: f32 = a1 * (0.6 * ef1 + 0.4 * es1)
+        let e2: f32 = a2 * (0.6 * ef2 + 0.4 * es2)
+        let e3: f32 = a3 * (0.6 * ef3 + 0.4 * es3)
+        let e4: f32 = a4 * (0.6 * ef4 + 0.4 * es4)
+        let e5: f32 = a5 * (0.6 * ef5 + 0.4 * es5)
+        let sa: f32 = e1 * ya + e2 * pa2 + e3 * pa3 + e4 * pa4 + e5 * pa5
+        let sb: f32 = e1 * yb + e2 * pb2 + e3 * pb3 + e4 * pb4 + e5 * pb5
+        es1 *= s1
+        es2 *= s2
+        es3 *= s3
+        es4 *= s4
+        es5 *= s5
+        ef1 *= f1
+        ef2 *= f2
+        ef3 *= f3
+        ef4 *= f4
+        ef5 *= f5
+        let thump: f32 = if k < 2400 {
+            st = noise_next(st)
+            th += 0.1 * (nf(st) - th)
+            te *= dte
+            th * te * 0.9
+        } else { 0.0 }
+        let u: f32 = if k < 200 { k.to_f32() / 200.0 } else { 1.0 }
+        let tap: f32 = if k + 2400 > total { (total - k).to_f32() / 2400.0 } else { 1.0 }
+        let g: f32 = u * u * (3.0 - 2.0 * u) * tap * vel * 0.34
+        let ol: f32 = (sa + 0.55 * sb) * g + thump * vel * 0.3
+        let orr: f32 = (sb + 0.55 * sa) * g + thump * vel * 0.3
+        put_w(mut out, mut bus, fr, start + k, ol * gl, orr * gr, send)
+        k += 1
+    }
+}
+/// A glass bell: a sine carrier whose phase is bent by a modulator 3.5 times higher (a small index that dies away in a quarter second, so the strike is
+/// glassy and the ring is nearly pure), a quieter inharmonic partial at 2.76 times, a 3 ms ramp in, and a long exponential ring.
+priv fn glass(mut out: [f32], mut bus: [f32], fr: u64, start: u64, midi: f32, vel: f32, pan: f32, send: f32, seed: u64) {
+    let f: f32 = hz_of(midi)
+    let wc: f32 = TAU * f / SR
+    let wm: f32 = wc * 3.5
+    let wp: f32 = wc * 2.76
+    let cwm: f32 = wm.cos()
+    let swm: f32 = wm.sin()
+    let cwp: f32 = wp.cos()
+    let swp: f32 = wp.sin()
+    let xm: f32 = 1.0
+    let ym: f32 = 0.0
+    let xp: f32 = 1.0
+    let yp: f32 = 0.0
+    let ph: f32 = rnd01(noise_next(seed)) * TAU
+    let idx: f32 = 1.8 * (0.5 + 0.5 * vel)
+    let di: f32 = dk(4.0)
+    let de: f32 = dk(1.1)
+    let dp: f32 = dk(2.6)
+    let ev: f32 = 1.0
+    let ep: f32 = 1.0
+    let gl: f32 = gl_of(pan)
+    let gr: f32 = gr_of(pan)
+    let total: u64 = 250000
+    let k: u64 = 0
+    while k < total {
+        let nxm: f32 = xm * cwm - ym * swm
+        let nym: f32 = ym * cwm + xm * swm
+        let mm: f32 = 1.5 - 0.5 * (nxm * nxm + nym * nym)
+        xm = nxm * mm
+        ym = nym * mm
+        let nxp: f32 = xp * cwp - yp * swp
+        let nyp: f32 = yp * cwp + xp * swp
+        let mp: f32 = 1.5 - 0.5 * (nxp * nxp + nyp * nyp)
+        xp = nxp * mp
+        yp = nyp * mp
+        ph += wc
+        if ph > TAU { ph -= TAU }
+        let y: f32 = (ph + idx * ym).sin() + 0.2 * yp * ep * ep
+        let u: f32 = if k < 144 { k.to_f32() / 144.0 } else { 1.0 }
+        let tap: f32 = if k + 4800 > total { (total - k).to_f32() / 4800.0 } else { 1.0 }
+        let o: f32 = y * u * tap * ev * vel * 0.2
+        put_w(mut out, mut bus, fr, start + k, o * gl, o * gr, send)
+        idx *= di
+        ev *= de
+        ep *= dp
+        k += 1
+    }
+}
+/// A bell with a dotted-eighth ping-pong echo of two repeats (each quieter and on the other side).
+priv fn bell(mut out: [f32], mut bus: [f32], fr: u64, start: u64, midi: f32, vel: f32, pan: f32, echo: u64, seed: u64) {
+    glass(mut out, mut bus, fr, start, midi, vel, pan, 0.7, seed)
+    glass(mut out, mut bus, fr, start + echo, midi, vel * 0.38, -0.8 * pan - 0.1, 0.7, seed + 3)
+    glass(mut out, mut bus, fr, start + echo * 2, midi, vel * 0.15, 0.7 * pan + 0.1, 0.7, seed + 7)
+}
+/// The master for the calm track: a gentle high-pass (nothing under about 90 Hz), a soft clip, a two-pole low-pass for a soft top, then the peak is set to
+/// `target`. The filters are first run over the last `pre` frames of the loop, so at the loop point they carry on from where they were instead of starting from zero.
+priv fn still_master(mut out: [f32], frames: u64, hp: f32, lp: f32, drive: f32, target: f32) {
+    let pre: u64 = 24000
+    let hl: f32 = 0.0
+    let hr: f32 = 0.0
+    let l1: f32 = 0.0
+    let l2: f32 = 0.0
+    let r1: f32 = 0.0
+    let r2: f32 = 0.0
+    let peak: f32 = 0.0001
+    let p: u64 = 0
+    while p < pre + frames {
+        let i: u64 = if p < pre { frames - pre + p } else { p - pre }
+        let xl: f32 = out[i * 2]
+        let xr: f32 = out[i * 2 + 1]
+        hl += hp * (xl - hl)
+        hr += hp * (xr - hr)
+        let cl: f32 = (drive * (xl - hl)).tanh() / drive
+        let cr: f32 = (drive * (xr - hr)).tanh() / drive
+        l1 += lp * (cl - l1)
+        l2 += lp * (l1 - l2)
+        r1 += lp * (cr - r1)
+        r2 += lp * (r1 - r2)
+        if p >= pre {
+            out[i * 2] = l2
+            out[i * 2 + 1] = r2
+            if l2.abs() > peak { peak = l2.abs() }
+            if r2.abs() > peak { peak = r2.abs() }
+        }
+        p += 1
+    }
+    let gain: f32 = target / peak
+    for i in 0..frames * 2 { out[i] = out[i] * gain }
+}
+/// which chord a bar of Still Water plays: 0 C, 1 F, 2 Am, 3 G. The third pass starts on the F, so it feels lifted.
+priv fn still_chord(bar: u64) -> u64 {
+    if bar == 8 { 1 } else if bar == 9 { 0 } else { bar % 4 }
+}
+priv fn pick5(i: u64, a: f32, b: f32, c: f32, d: f32, e: f32) -> f32 { if i == 0 { a } else if i == 1 { b } else if i == 2 { c } else if i == 3 { d } else { e } }
+/// the five pad notes of a chord, low to high (midi): Cmaj9, Fmaj7 with the sharp eleventh, Am9, G6/9
+priv fn pad_note(ci: u64, k: u64) -> f32 {
+    if ci == 0 { pick5(k, 48.0, 55.0, 59.0, 62.0, 64.0) } else if ci == 1 { pick5(k, 53.0, 57.0, 60.0, 64.0, 71.0) } else if ci == 2 { pick5(k, 52.0, 57.0, 60.0, 67.0, 71.0) } else { pick5(k, 55.0, 59.0, 62.0, 64.0, 69.0) }
+}
+/// the five notes the piano arpeggiates in a chord, low to high (midi)
+priv fn arp_note(ci: u64, k: u64) -> f32 {
+    if ci == 0 { pick5(k, 60.0, 64.0, 67.0, 71.0, 74.0) } else if ci == 1 { pick5(k, 60.0, 65.0, 69.0, 72.0, 76.0) } else if ci == 2 { pick5(k, 60.0, 64.0, 67.0, 69.0, 71.0) } else { pick5(k, 62.0, 64.0, 67.0, 69.0, 71.0) }
+}
+/// the arpeggio of a bar: eight eighths, a digit is one of the five chord notes, '.' a rest
+priv fn arp_still(bar: u64) -> str {
+    if bar == 0 { ".0.1.2.3" } else if bar < 4 { if bar % 2 == 0 { "0.1.2.3." } else { "0.12.3.2" } } else if bar % 4 == 3 { "0.1.2..." } else if bar % 2 == 0 { "0.1.2.1." } else { "0.1.2.3." }
+}
+/// the tune, one string a bar (eight eighths): '.' rest, '-' hold, 'a'-'z' a note 0-25 semitones above middle C (a C4, h G4, j A4, l B4, m C5, o D5, q E5, s F#5, t G5)
+priv fn mel_still(bar: u64) -> str {
+    if bar == 4 { "q---o-m-" } else if bar == 5 { "j---m-l-" } else if bar == 6 { "m---q-o-" } else if bar == 7 { "o---l---" } else if bar == 8 { "j-m-q---" } else if bar == 9 { "t-s-q---" } else if bar == 10 { "m---l-j-" } else if bar == 11 { "h---l-o-" } else { "........" }
+}
+/// the bells, same letters as the tune (x is B5)
+priv fn bell_still(bar: u64) -> str {
+    if bar == 1 { "....x..." } else if bar == 3 { "...q...." } else if bar == 4 { "q......." } else if bar == 6 { "m......." } else if bar == 7 { "....l..." } else if bar == 8 { "....q..." } else if bar == 9 { "....q..." } else if bar == 10 { "m......." } else if bar == 11 { "h......." } else { "........" }
+}
+priv fn track_stillwater(mut out: [f32], mut bus: [f32], six: u64) {
+    let bar_f: u64 = 16 * six
+    let fr: u64 = 12 * bar_f
+    let eighth: u64 = 2 * six
+    let lead: u64 = 3 * six
+    for bar in 0..12 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let sd: u64 = 33000 + bar * 70
+        let ci: u64 = still_chord(bar)
+        let bf: f32 = bar.to_f32()
+        // ---- the pad swells in a little before the bar line (the first one starts at the end of the loop) and fades out into the next chord
+        let ps: u64 = if bar == 0 { fr - lead } else { at0 - lead }
+        let pv: f32 = if bar < 4 { 0.85 } else if bar < 8 { 1.0 } else { 0.95 }
+        for k in 0..5 {
+            let m: f32 = pad_note(ci, k)
+            let v: f32 = if k == 0 { 0.55 } else { 0.8 }
+            still_pad(mut out, mut bus, fr, ps, m, bar_f + lead - 20000, 96000, 76800, v * pv, (k.to_f32() - 2.0) * 0.16, 0.2, sd + k * 11)
+        }
+        if bar >= 4 { still_pad(mut out, mut bus, fr, ps, pad_note(ci, 3) + 12.0, bar_f + lead - 20000, 96000, 76800, 0.28 * pv, 0.25, 0.25, sd + 70) }
+        // ---- the piano: a slow arpeggio, quieter once the tune is there
+        let ap: str = arp_still(bar)
+        let av: f32 = if bar < 4 { 0.5 } else { 0.34 }
+        for j in 0..8 {
+            let c: u8 = ap.byte(j)
+            if c != 46 {
+                let m: f32 = arp_note(ci, (c - 48).to_u64())
+                let acc: f32 = if j % 4 == 0 { 1.0 } else if j % 2 == 0 { 0.85 } else { 0.7 }
+                let pan: f32 = 0.35 * ((bar * 8 + j).to_f32() * 0.7).sin()
+                felt(mut out, mut bus, fr, at0 + j * eighth, m, av * acc, pan, 0.4, sd + j * 7)
+            }
+        }
+        // ---- the tune
+        let ml: str = mel_still(bar)
+        for j in 0..8 {
+            let c: u8 = ml.byte(j)
+            if c >= 97 && c <= 122 {
+                let m: f32 = 60.0 + (c - 97).to_f32()
+                let acc: f32 = if j == 0 { 1.0 } else if j % 2 == 0 { 0.9 } else { 0.8 }
+                felt(mut out, mut bus, fr, at0 + j * eighth, m, 0.62 * acc, 0.12, 0.45, sd + 300 + j * 5)
+            }
+        }
+        // ---- the bells
+        let bl: str = bell_still(bar)
+        for j in 0..8 {
+            let c: u8 = bl.byte(j)
+            if c >= 97 && c <= 122 {
+                let m: f32 = 60.0 + (c - 97).to_f32()
+                bell(mut out, mut bus, fr, at0 + j * eighth, m, 0.55 + 0.02 * bf, if bar % 2 == 0 { -0.35 } else { 0.35 }, 3 * six, sd + 600 + j)
+            }
+        }
+    }
+}
 priv fn track_six(t: u64) -> u64 {
-    if t == 0 { 4800 } else if t == 1 { 7500 } else if t == 2 { 6400 } else if t == 3 { 5000 } else if t == 4 { 4200 } else if t == 5 { 7200 } else { 4000 }
+    if t == 0 { 4800 } else if t == 1 { 7500 } else if t == 2 { 6400 } else if t == 3 { 5000 } else if t == 4 { 4200 } else if t == 5 { 7200 } else if t == 7 { 11250 } else { 4000 }
 }
 priv fn track_bars(t: u64) -> u64 {
-    if t == 0 { 24 } else if t == 1 { 16 } else if t == 2 { 16 } else if t == 3 { 24 } else if t == 4 { 24 } else if t == 5 { 16 } else { 24 }
+    if t == 0 { 24 } else if t == 1 { 16 } else if t == 2 { 16 } else if t == 3 { 24 } else if t == 4 { 24 } else if t == 5 { 16 } else if t == 7 { 12 } else { 24 }
 }
 
-/// Renders music track `track` (0-6) as interleaved stereo into `out` and returns the number of frames. Tracks:
+/// Renders music track `track` (0-7) as interleaved stereo into `out` and returns the number of frames. Tracks:
 /// 0 Dead Ink (hard rock, E minor, 150 BPM), 1 Hollow Hours (score, A minor, 96), 2 Wet Ink (drop-C half-time, 112.5), 3 The Press Room (score, C minor, 144),
-/// 4 Night Shift (gallop, D minor, 171), 5 Printworks (clean to heavy, G minor, 100), 6 The Pressman (boss, F# minor, 180).
+/// 4 Night Shift (gallop, D minor, 171), 5 Printworks (clean to heavy, G minor, 100), 6 The Pressman (boss, F# minor, 180),
+/// 7 Still Water (calm ambient for the menu pages: C major, 64 BPM, 45 s, no drums, quiet; it loops without a click).
 @export("music")
 pub fn music(mut out: [f32], track: u32) -> u32 {
-    let t: u64 = umin(track.to_u64(), 6)
+    let t: u64 = umin(track.to_u64(), 7)
     let six: u64 = track_six(t)
     let frames: u64 = track_bars(t) * 16 * six
     for i in 0..out.len() { out[i] = 0.0 }
     let bus: Vec<f32> = []
     for i in 0..out.len() { bus.push(0.0) }
-    if t == 0 { track_deadink(mut out, mut bus, six) } else if t == 1 { track_hollow(mut out, mut bus, six) } else if t == 2 { track_wetink(mut out, mut bus, six) } else if t == 3 { track_pressroom(mut out, mut bus, six) } else if t == 4 { track_nightshift(mut out, mut bus, six) } else if t == 5 { track_printworks(mut out, mut bus, six) } else { track_pressman(mut out, mut bus, six) }
-    fold(mut out, frames)
-    fold(mut bus, frames)
-    let score: bool = t == 1 || t == 3 || t == 6
-    if score { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else { hall(mut out, bus, frames, 0.45, 0.78, 0.4, 0.6) }
-    let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
-    let lg: f32 = if score { 0.1 } else if t == 2 { 0.05 } else { 0.35 }
-    let thr: f32 = if t == 6 { 0.2 } else if score { 0.3 } else { 0.3 }
-    let drv: f32 = if t == 6 { 2.8 } else if score { 2.0 } else { 1.8 }
-    let lpc: f32 = if score { 0.6 } else { 0.68 }
-    if t == 1 { arc = [2.4, 1.6, 1.0, 1.0, 1.2] }
-    if t == 3 { arc = [2.4, 1.6, 1.0, 1.0, 1.05] }
-    master(mut out, frames, lg, thr, 1.0, drv, lpc, arc, 0.85)
+    if t == 0 { track_deadink(mut out, mut bus, six) } else if t == 1 { track_hollow(mut out, mut bus, six) } else if t == 2 { track_wetink(mut out, mut bus, six) } else if t == 3 { track_pressroom(mut out, mut bus, six) } else if t == 4 { track_nightshift(mut out, mut bus, six) } else if t == 5 { track_printworks(mut out, mut bus, six) } else if t == 7 { track_stillwater(mut out, mut bus, six) } else { track_pressman(mut out, mut bus, six) }
+    if t == 7 {
+        // Still Water wraps its own tails (`put_w`), so there is nothing to fold; a long soft hall, then its own master
+        hall(mut out, bus, frames, 0.35, 0.91, 0.45, 1.2)
+        still_master(mut out, frames, 0.012, 0.5, 1.2, 0.45)
+    } else {
+        fold(mut out, frames)
+        fold(mut bus, frames)
+        let score: bool = t == 1 || t == 3 || t == 6
+        if score { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else { hall(mut out, bus, frames, 0.45, 0.78, 0.4, 0.6) }
+        let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
+        let lg: f32 = if score { 0.1 } else if t == 2 { 0.05 } else { 0.35 }
+        let thr: f32 = if t == 6 { 0.2 } else if score { 0.3 } else { 0.3 }
+        let drv: f32 = if t == 6 { 2.8 } else if score { 2.0 } else { 1.8 }
+        let lpc: f32 = if score { 0.6 } else { 0.68 }
+        if t == 1 { arc = [2.4, 1.6, 1.0, 1.0, 1.2] }
+        if t == 3 { arc = [2.4, 1.6, 1.0, 1.0, 1.05] }
+        master(mut out, frames, lg, thr, 1.0, drv, lpc, arc, 0.85)
+    }
     frames.to_u32()
 }
 
@@ -2332,4 +2683,107 @@ test "music track 6 (The Pressman, the boss theme) renders one full stereo loop 
     let buf: Vec<f32> = blank(4400000)
     let n = music(mut buf, 6)
     assert loop_ok(buf, n.to_u64())
+}
+/// the loudness (rms over both ears) of `len` frames from frame `from`
+priv fn win_rms(buf: [f32], from: u64, len: u64) -> f32 {
+    let q: f32 = 0.0
+    for i in from..from + len { q += buf[i * 2] * buf[i * 2] + buf[i * 2 + 1] * buf[i * 2 + 1] }
+    (q / (len.to_f32() * 2.0)).sqrt()
+}
+/// the share of the energy below 150 Hz in the 4096 frames from `start`: bins 1 to 12 (11.7 Hz apart) of a Hann-windowed DFT of the mono mix
+priv fn low_share(buf: [f32], start: u64) -> f32 {
+    let x: Vec<f32> = []
+    let tot: f32 = 0.0
+    for i in 0..4096 {
+        let w: f32 = 0.5 - 0.5 * (TAU * i.to_f32() / 4096.0).cos()
+        let v: f32 = (buf[(start + i) * 2] + buf[(start + i) * 2 + 1]) * 0.5 * w
+        x.push(v)
+        tot += v * v
+    }
+    let low: f32 = 0.0
+    for k in 1..13 {
+        let re: f32 = 0.0
+        let im: f32 = 0.0
+        for i in 0..4096 {
+            let a: f32 = TAU * (k * i % 4096).to_f32() / 4096.0
+            re += x[i] * a.cos()
+            im -= x[i] * a.sin()
+        }
+        low += re * re + im * im
+    }
+    2.0 * low / (4096.0 * tot)
+}
+test "music track 7 (Still Water, the calm menu loop) is a quiet, clean, soft loop" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 7)
+    let fr: u64 = n.to_u64()
+    assert fr >= 1920000 && fr <= 2880000
+    assert fr == 2160000
+    let peak: f32 = 0.0
+    let left: f32 = 0.0
+    let right: f32 = 0.0
+    let quietest: f32 = 9.0
+    let sq: f32 = 0.0
+    let wins: u64 = fr / 4800
+    for w in 0..wins {
+        for i in w * 4800..(w + 1) * 4800 {
+            let l: f32 = buf[i * 2].abs()
+            let r: f32 = buf[i * 2 + 1].abs()
+            if l > peak { peak = l }
+            if r > peak { peak = r }
+            left += l
+            right += r
+        }
+        let rw: f32 = win_rms(buf, w * 4800, 4800)
+        if rw < quietest { quietest = rw }
+        sq += rw * rw
+    }
+    let rms: f32 = (sq / wins.to_f32()).sqrt()
+    assert peak > 0.2 && peak <= 0.85
+    assert rms > 0.04 && rms < 0.12
+    assert quietest > 0.02
+    assert left > 0.0 && right > 0.0
+    let share: f32 = 0.0
+    let worst: f32 = 0.0
+    for q in 0..24 {
+        let ls: f32 = low_share(buf, 1000 + q * (fr - 6000) / 24)
+        share += ls / 24.0
+        if ls > worst { worst = ls }
+    }
+    assert share < 0.15 && worst < 0.3
+}
+test "music track 7 (Still Water) runs from its last frame into its first without a click" {
+    let buf: Vec<f32> = blank(4400000)
+    let n = music(mut buf, 7)
+    let fr: u64 = n.to_u64()
+    let sum: f32 = 0.0
+    let big: f32 = 0.0
+    for w in 0..fr / 4800 {
+        for i in (if w == 0 { 1 } else { w * 4800 })..(w + 1) * 4800 {
+            let dl: f32 = (buf[i * 2] - buf[i * 2 - 2]).abs()
+            let dr: f32 = (buf[i * 2 + 1] - buf[i * 2 - 1]).abs()
+            sum += (dl + dr) * 0.5
+            if dl > big { big = dl }
+            if dr > big { big = dr }
+        }
+    }
+    let mean: f32 = sum / fr.to_f32()
+    let dl: f32 = (buf[0] - buf[fr * 2 - 2]).abs()
+    let dr: f32 = (buf[1] - buf[fr * 2 - 1]).abs()
+    let wrap: f32 = if dl > dr { dl } else { dr }
+    // the steps just before the loop point show how fast the signal moves there; the step across the loop point must be no bigger than they are
+    let near: f32 = 0.0
+    for i in fr - 2400..fr { near += ((buf[i * 2] - buf[i * 2 - 2]).abs() + (buf[i * 2 + 1] - buf[i * 2 - 1]).abs()) * 0.5 }
+    near = near / 2400.0
+    assert wrap < near * 1.5
+    assert wrap < mean * 3.0
+    assert wrap < big * 0.5
+    let last: f32 = win_rms(buf, fr - 2400, 2400)
+    let first: f32 = win_rms(buf, 0, 2400)
+    assert last > first * 0.6 && last < first * 1.67
+}
+/// `music` returns bars * 16 * the sixteenth, so this is the length of each track in frames (no render needed)
+test "music tracks 0 to 6 keep their lengths and track 7 is 45 s" {
+    let want: [u64; 8] = [1843200, 1920000, 1638400, 1920000, 1612800, 1843200, 1536000, 2160000]
+    for t in 0..8 { assert track_bars(t) * 16 * track_six(t) == want[t] }
 }

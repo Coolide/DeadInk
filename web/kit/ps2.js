@@ -1,5 +1,5 @@
-// DEADINK PATCHES (search "DEADINK"): Stage takes {W,H,w,h} so it can render landscape. Everything else is the upstream kit.
-// Dead Ink: PS2-era style kit, extracted unmodified from artemnovitckii/claude-animation-skills (MIT) skills/ps2/template.html.
+// Dead Ink: PS2-era style kit, from artemnovitckii/claude-animation-skills (skills/ps2/template.html). MIT, Copyright (c) 2026 Artem Novitckii; the licence text is in NOTICE.
+// Changes made for Dead Ink are marked "DEADINK": Stage takes {W,H,w,h} so it can render landscape, and an export list was added at the bottom. The rest is the upstream kit.
 // Only this header and the export list at the bottom are added. Look rules: small render scaled up soft, painted textures,
 // per-vertex light, thick fog, wet mirrored ground, ghost of the previous frame, interlace lines.
 import * as THREE from "three";

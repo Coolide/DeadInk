@@ -2,3 +2,8 @@ node_modules/
 .blood/
 *.wasm
 .DS_Store
+dist/
+shots/
+.claude/settings.local.json
+.claude/agent-memory-local/
+CLAUDE.local.md

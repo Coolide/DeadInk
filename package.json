@@ -1,7 +1,9 @@
 {
   "name": "dead-ink",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "description": "A top-down zombie arcade game. The rules and every sound are written in Blood and compiled to WebAssembly; three.js draws it.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
@@ -9,7 +11,9 @@
     "test:blood": "cd blood && blood test",
     "smoke": "node tools/play.mjs 8",
     "flow": "node tools/flow.mjs",
-    "mockups": "node tools/shoot3d.mjs"
+    "pack": "node tools/pack.mjs",
+    "check:dist": "node tools/dist-check.mjs",
+    "learn": "node tools/learn.mjs"
   },
   "devDependencies": {
     "acorn": "^8.19.2",

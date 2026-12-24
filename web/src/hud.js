@@ -1,0 +1,39 @@
+// HUD art for the zombie game: perk shields, gun silhouettes, skulls, the stitched heart. Plain SVG strings, no images.
+// Style: PS2-era sticker badges. A dark outline, a flat colour, a bone-white glyph with a hard drop shadow.
+const INK = '#05040c', BONE = '#f1eddf';
+const polar = (cx, cy, r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+const burst = (cx, cy, ro, ri, n) => Array.from({ length: n * 2 }, (_, i) => polar(cx, cy, i % 2 ? ri : ro, (i / (n * 2)) * Math.PI * 2 - Math.PI / 2).map((v) => v.toFixed(1)).join(',')).join(' ');
+const bullet = (rot, cx, cy, fill, stroke) => `<g transform="rotate(${rot} ${cx} ${cy})"><path d="M${cx} ${cy - 22}q5 6 5 12v22h-10v-22q0-6 5-12z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round"/><rect x="${cx - 5}" y="${cy + 6}" width="10" height="3" fill="${stroke}"/></g>`;
+const reloadArrow = () => { const cx = 32, cy = 30, r = 20, a0 = -0.9, a1 = 3.5, [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1), tx = -Math.sin(a1), ty = Math.cos(a1), nx = Math.cos(a1), ny = Math.sin(a1); const tip = [x1 + tx * 9, y1 + ty * 9], b1 = [x1 + nx * 7, y1 + ny * 7], b2 = [x1 - nx * 7, y1 - ny * 7];
+  return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 1 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><polygon points="${tip.map((v) => v.toFixed(1))} ${b1.map((v) => v.toFixed(1))} ${b2.map((v) => v.toFixed(1))}" fill="currentColor"/>`; };
+// the four perks: [shield colour, darker rim, glyph]. Index = perk id (0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload)
+const PERK_ART = [
+  ['#b4552a', '#6e2c12', () => `<polygon points="${burst(32, 30, 19, 9, 8)}" fill="#f3d79a"/>${bullet(38, 32, 30, BONE, '#6e2c12')}${bullet(-38, 32, 30, BONE, '#6e2c12')}`],
+  ['#c4283c', '#6a0f1e', () => `<path d="M26 8h12v14h14v12H38v14H26V34H12V22h14z" fill="currentColor"/>${bullet(32, 34, 30, '#c4283c', BONE)}`],
+  ['#e0a21c', '#7a4c06', () => `<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"><path d="M36 20 31 34M35 24l10 4M35 24l-11 2M31 34l10 6-4 9M31 34l-9 7-9-3"/></g><circle cx="38" cy="13" r="5.5" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><ellipse cx="32" cy="52" rx="19" ry="5"/><ellipse cx="32" cy="52" rx="9" ry="2.6"/></g>`],
+  ['#3a9a44', '#165c1f', () => `<g fill="currentColor">${reloadArrow()}</g><path d="M25 17h14v21l-2 4H27l-2-4z" fill="currentColor"/><g stroke="#3a9a44" stroke-width="2.2"><path d="M27 23h10M27 28h10M27 33h10"/></g>`],
+];
+const SHIELD = 'M5 5H59V44Q59 48 56 51L32 72 8 51Q5 48 5 44Z';
+export const perkBadge = (id, lv, ROMAN, isNew) => { const [c, rim, g] = PERK_ART[id], gl = g();
+  return `<div class="perk${isNew ? ' new' : ''}"><svg viewBox="0 0 64 78" width="66" height="80"><path d="${SHIELD}" fill="${INK}" stroke="${INK}" stroke-width="5" stroke-linejoin="round" transform="translate(0 3)" opacity=".5"/><path d="${SHIELD}" fill="${c}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/><path d="M9 9H55V43L32 65 9 43Z" fill="none" stroke="${rim}" stroke-width="2.5" opacity=".7"/><path d="M5 5H59V30H5Z" fill="#fff" opacity=".13"/><g transform="translate(1.6 2.2)" style="color:${INK}" opacity=".5">${gl}</g><g style="color:${BONE}">${gl}</g></svg><b>${ROMAN[lv]}</b></div>`; };
+
+// gun silhouettes, barrel to the right, drawn on a 100 x 40 board
+const GUN_ART = {
+  pistol: '<rect x="14" y="9" width="62" height="12" rx="2"/><rect x="76" y="11" width="9" height="6"/><path d="M16 21h26l-3 17H25z"/><path d="M45 21v7h-7" fill="none" stroke="currentColor" stroke-width="3"/>',
+  smg: '<rect x="10" y="12" width="62" height="12" rx="2"/><rect x="72" y="14" width="22" height="6"/><rect x="0" y="14" width="10" height="8"/><path d="M26 24h12l-1 14H24z"/><path d="M48 24h9l2 16h-10z"/>',
+  rifle: '<path d="M0 15h22l6-4h46v10H28l-6 6H0z"/><rect x="74" y="13" width="24" height="5"/><rect x="40" y="21" width="9" height="15" rx="1"/><rect x="34" y="5" width="28" height="5" rx="2"/>',
+  shotgun: '<path d="M0 14h20l4-3h14v13H24l-4 5H0z"/><rect x="38" y="11" width="60" height="5"/><rect x="38" y="17" width="56" height="5"/><rect x="50" y="24" width="24" height="6" rx="2"/>',
+  flamer: '<rect x="2" y="5" width="28" height="28" rx="11"/><rect x="30" y="14" width="44" height="10"/><rect x="74" y="11" width="8" height="16"/><path d="M82 19 95 11 91 19 98 23 82 28z" fill="#ff9a30"/><path d="M36 24h10l-2 13H34z"/>',
+  minigun: '<circle cx="30" cy="20" r="14"/><rect x="42" y="9" width="54" height="5"/><rect x="42" y="17" width="54" height="5"/><rect x="42" y="25" width="54" height="5"/><rect x="88" y="6" width="5" height="28"/><path d="M26 32h12l-3 8H24z"/>',
+  revolver: '<rect x="20" y="9" width="40" height="13" rx="2"/><circle cx="46" cy="16" r="11"/><rect x="60" y="10" width="34" height="7"/><path d="M12 20h15l-4 18H6z"/><path d="M16 4l8 5-9 3z"/>',
+  raygun: '<ellipse cx="34" cy="17" rx="27" ry="11"/><path d="M8 8l12 4-10 6z"/><rect x="58" y="10" width="7" height="16" rx="2"/><rect x="68" y="12" width="7" height="12" rx="2"/><rect x="75" y="14" width="14" height="8"/><circle cx="92" cy="18" r="6" fill="#7dffa6"/><path d="M24 26h13l-3 12H21z"/>',
+};
+export const gunIcon = (name, w = 92) => `<svg viewBox="0 0 100 40" width="${w}" height="${w * .4}" style="overflow:visible"><g transform="translate(1.6 2.4)" fill="${INK}" opacity=".6" style="color:${INK}">${GUN_ART[name]}</g><g fill="currentColor">${GUN_ART[name]}</g></svg>`;
+
+// threat skulls (they replace the wanted stars): lit ones have red eyes
+export const skull = () => `<svg class="sk" viewBox="0 0 44 48" width="40" height="44"><path class="bone" d="M22 3C11 3 4 11 4 21c0 6 3 10 7 13v7h6v-4h3v4h4v-4h3v4h6v-7c4-3 7-7 7-13C40 11 33 3 22 3z" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><ellipse class="eye" cx="14.5" cy="22" rx="5" ry="6"/><ellipse class="eye" cx="29.5" cy="22" rx="5" ry="6"/><path d="M22 28l-3 6h6z" fill="${INK}"/><path d="M15 38v-4M22 40v-4M29 38v-4" stroke="${INK}" stroke-width="2"/></svg>`;
+
+// the heart in the health bar: sewn shut
+export const heartIcon = () => `<svg id="vheart" viewBox="0 0 48 44" width="52" height="48"><path d="M24 41C9 29 2 21 2 12 2 6 7 2 12 2c5 0 9 3 12 8 3-5 7-8 12-8 5 0 10 4 10 10 0 9-7 17-22 29z" fill="#b01428" stroke="${INK}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/><path d="M6 11l9 3-3 6 9 2-2 7 7 2" fill="none" stroke="${BONE}" stroke-width="2.2" stroke-linejoin="round" opacity=".85"/><path d="M10 9l4 5M17 13l-4 5M16 24l5-3M25 24l-1 5M22 31l7-1" stroke="${BONE}" stroke-width="2" stroke-linecap="round" opacity=".85"/><path d="M11 8c2-2 5-2 7 1" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/></svg>`;
+
+export const GUN_KEYS = Object.keys(GUN_ART);

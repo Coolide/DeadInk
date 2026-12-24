@@ -1,11 +1,13 @@
 // Dead Ink: the browser shell. Blood (wasm) owns the simulation and all sound; this file draws what Blood says and feeds it input.
-import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, makeStars, hex, lerp, clamp } from '../kit/ps2.js';
+import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, hex, lerp, clamp } from '../kit/ps2.js';
 import { buildWorld, bloodField, dropFields, blobShadows, decal } from './world.js';
 import { makePickupItem } from './items.js';
 import { roadblock as makeRoadblock } from './props.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
 import { loadBlood } from './sim.js';
 import { Sound, TRACK_NAMES } from './audio.js';
+import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
+import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
 const $ = (id) => document.getElementById(id), root = $('root'), hud = $('hud');
@@ -103,20 +105,22 @@ const tallyOf = (n) => { // chalk tally marks: groups of five, the fifth a slash
 hud.innerHTML = `
  <div id="gh" style="inset:0"><div id="rage"></div><div id="vig"></div>
  <div id="ps2">
-  <div id="tl" style="left:44px;top:26px;width:520px;display:flex;flex-direction:column;align-items:flex-start;gap:12px">
+  <div id="tl" style="left:44px;top:26px;width:520px;display:flex;flex-direction:column;align-items:flex-start;gap:14px">
    <div id="zonecard"><div class="zk">ZONE <b id="zn">1</b> OF 4</div><div class="zv serif" id="zname">the plaza</div><div class="zdots"><i></i><i></i><i></i><i></i></div></div>
-   <div id="perks" style="display:flex;gap:10px"></div>
+   <div id="perks" style="display:flex;gap:8px"></div>
   </div>
-  <div id="tr" style="right:44px;top:22px;width:480px;display:flex;flex-direction:column;align-items:flex-end;gap:7px">
-   <div style="display:flex;align-items:center;gap:10px">${heart}<div id="segs">${'<i></i>'.repeat(10)}</div><div class="num" id="hp" style="font-size:24px;width:62px;text-align:left">100</div></div>
-   <div class="coinrow"><svg width="46" height="46" viewBox="0 0 46 46" style="flex:none;filter:drop-shadow(0 3px 0 #05040c)"><circle cx="23" cy="23" r="20" fill="#f1c232" stroke="#05040c" stroke-width="4"/><circle cx="23" cy="23" r="13" fill="none" stroke="#a8761a" stroke-width="3"/><path d="M23 12l3.3 7 7.4 1-5.4 5.2 1.3 7.4L23 29l-6.6 3.6 1.3-7.4-5.4-5.2 7.4-1z" fill="#fff0a0" stroke="#8a5c12" stroke-width="1.5" stroke-linejoin="round"/></svg><div class="num green" id="coins" style="font-size:54px">$000000</div></div>
-   <div class="num" id="scoreRow" style="font-size:26px">SCORE <span id="score">0</span></div>
-   <svg id="stars" width="420" height="84" viewBox="0 0 420 84" style="width:330px;height:66px;margin-top:2px"></svg>
+  <div id="tr" style="right:44px;top:22px;width:520px;display:flex;flex-direction:column;align-items:flex-end;gap:10px">
+   <div id="vitals">${heartIcon()}<div id="vbar"><i id="vfill"></i><svg class="ecg" viewBox="0 0 600 34" preserveAspectRatio="none"><path d="${'M0 17H40L46 17L52 7L58 27L64 17H76L82 13L90 17H150'.repeat(1)}" transform="translate(0 0)" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/><path d="M150 17H190L196 17L202 7L208 27L214 17H226L232 13L240 17H300" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/><path d="M300 17H340L346 17L352 7L358 27L364 17H376L382 13L390 17H450" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/><path d="M450 17H490L496 17L502 7L508 27L514 17H526L532 13L540 17H600" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/></svg><span class="tk"></span></div><div class="num" id="hp">100</div><i class="drip" style="left:70px;animation-delay:.2s"></i><i class="drip" style="left:190px;animation-delay:1.6s"></i><i class="drip" style="left:280px;animation-delay:2.7s"></i></div>
+   <div class="plate">
+    <div class="coinrow"><svg width="46" height="46" viewBox="0 0 46 46" style="flex:none;filter:drop-shadow(0 3px 0 #05040c)"><circle cx="23" cy="23" r="20" fill="#f1c232" stroke="#05040c" stroke-width="4"/><circle cx="23" cy="23" r="13" fill="none" stroke="#a8761a" stroke-width="3"/><path d="M23 12l3.3 7 7.4 1-5.4 5.2 1.3 7.4L23 29l-6.6 3.6 1.3-7.4-5.4-5.2 7.4-1z" fill="#fff0a0" stroke="#8a5c12" stroke-width="1.5" stroke-linejoin="round"/></svg><div class="num gold" id="coins" style="font-size:50px">$000000</div></div>
+    <div class="num" id="scoreRow" style="font-size:24px;text-align:right;margin-top:6px">SCORE <span id="score">0</span></div>
+   </div>
+   <div id="threat"><span class="zk">THREAT</span><div id="skulls"></div></div>
    <div class="serif" id="combo" style="font-size:38px;display:none"></div>
   </div>
   <div id="wavebox" style="left:36px;bottom:30px;width:520px">
    <div id="tally" style="position:absolute;left:4px;bottom:150px;opacity:.95"></div>
-   <div id="waveN" class="num" style="position:absolute;left:0;bottom:6px;font-size:190px;line-height:.9;color:#b3141c;-webkit-text-stroke:5px #f4ede0;paint-order:stroke fill;text-shadow:0 7px 0 #05040c,0 12px 26px rgba(120,0,10,.7)">1</div>
+   <div id="waveN" class="wn">1</div>
    <div id="waveLeft" class="cap sm" style="position:absolute;left:8px;bottom:0"></div>
   </div>
   <div id="gunbox" style="right:40px;bottom:30px;width:470px;text-align:right">
@@ -130,12 +134,12 @@ hud.innerHTML = `
  <div id="cap" style="inset:0"><div id="msg" style="left:0;width:1600px;bottom:226px;text-align:center"></div><div id="toast" style="left:44px;top:200px"></div><div id="pops" style="inset:0;overflow:hidden"></div></div>
  <svg id="aim" viewBox="0 0 1600 900"><line id="aimline" x1="0" y1="0" x2="0" y2="0" stroke="#000" stroke-opacity=".5" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/><line id="aimline2" x1="0" y1="0" x2="0" y2="0" stroke="#fff21a" stroke-opacity=".85" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/></svg>
  <div id="cross"><svg viewBox="-21 -21 42 42"><circle r="14" fill="none" stroke="#000" stroke-width="5" stroke-opacity=".7"/><circle class="r" r="14" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#000" stroke-width="5" stroke-opacity=".7"/><path class="r" d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#fff" stroke-width="2.4"/><rect x="-2" y="-2" width="4" height="4" fill="#fff21a" stroke="#000" stroke-width="1.5"/></svg></div></div>
- <div id="title" class="screen"></div><div id="over" class="screen"></div><div id="pausescr" class="screen"></div>`;
-const el = Object.fromEntries(['waveN', 'waveLeft', 'tally', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'segs', 'stars', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'gh', 'zn', 'zname', 'zonecard', 'toast', 'hp'].map((k) => [k, $(k)]));
+ <div id="tab" class="screen"></div><div id="title" class="screen"></div><div id="over" class="screen"></div><div id="pausescr" class="screen"></div><div id="learn" class="screen"></div>`;
+const el = Object.fromEntries(['waveN', 'waveLeft', 'tally', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'vfill', 'vitals', 'skulls', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'gh', 'zn', 'zname', 'zonecard', 'toast', 'hp', 'tab', 'learn'].map((k) => [k, $(k)]));
 const put = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
 const ZNAMES = ['the plaza', 'main street', 'pressworks', 'loading dock'], GNAMES = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];
 let hi = +localStorage.getItem('deadink.hi') || 0;
-const STARS = makeStars(el.stars, 5); let starsLit = 0; STARS.forEach((s) => { s.s.style.opacity = 0; s.g.classList.add('sp'); });
+el.skulls.innerHTML = skull().repeat(5); const SKULLS = [...el.skulls.children]; let starsLit = 0;
 // the big gold title with a dark edge; `c` is the four gradient stops
 let titleN = 0;
 function bigTitle(el, text, o = {}) {
@@ -145,6 +149,9 @@ function bigTitle(el, text, o = {}) {
 }
 const RED = { c: ['#ffd8c8', '#ff6a50', '#c01a1a', '#ff7a5a'], edge: '#2a0606' };
 let bannerTone = '';
+const fmtTime = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0'); };
+const statsStrip = (f, big) => `<div class="stats${big ? ' big' : ''}">${[['ZOMBIES KILLED', fmt(f[H.KILLS])], ['TIME', fmtTime(f[H.T])], ['WAVE', f[H.WAVE] | 0], ['SCORE', fmt(f[H.SCORE])]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+let tabHeld = false, tabSig = '';
 function banner(text, sub = '', tone = 'gold') { if (mode === 'title') return; const b = el.banner; bigTitle(b, text.toUpperCase(), { ...(tone === 'red' ? RED : {}), width: 620 }); if (sub) b.insertAdjacentHTML('beforeend', `<div class="sub">${sub}</div>`); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 let msgLock = 0, lastTrack = -1;
 function toast(label, v) { const t = el.toast; t.innerHTML = `<div class="tst">${label}<b>${v}</b></div>`; const d = t.firstChild; d.style.animation = 'none'; void d.offsetWidth; d.style.animation = ''; }
@@ -196,14 +203,31 @@ const TITLE_ART = `<div style="inset:0;background:radial-gradient(ellipse at 50%
  <div class="serif" style="left:0;width:1600px;top:386px;text-align:center;font-size:46px">night shift at the printworks</div>
  <div class="serif blink" style="left:0;width:1600px;top:520px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to start</div>${volPanel('left:540px;width:520px;top:626px')}
  <div class="cap w sm" id="titlehi" style="right:44px;top:30px"></div>
+ <div class="cap sm" style="left:44px;top:30px">a game by <span style="color:#fff">@khalidontech</span></div>
+ <div class="lbtn" data-learn style="left:1096px;top:664px">${BTN_KEYS('L')}<span>how it's built</span></div>
  <div class="cap sm" style="left:0;width:1600px;bottom:30px;text-align:center">wasd to move &nbsp;·&nbsp; mouse or touchpad to aim &nbsp;·&nbsp; click or space to fire &nbsp;·&nbsp; e to buy &nbsp;·&nbsp; 1 2 3 q guns &nbsp;·&nbsp; - = volume &nbsp;·&nbsp; m music &nbsp;·&nbsp; esc pause</div>`;
 el.title.innerHTML = TITLE_ART; bigTitle($('ttl'), 'DEAD INK', { width: 980 });
+// ---- "how it's built": five short pages, with calm music (Blood's track 7) while they are open
+const navBtn = (d) => `<span class="sbtn skb" data-nav="${d}" data-skb="#f1eddf">${chevron(d)}</span>`;
+el.learn.innerHTML = `<div style="inset:0;background:radial-gradient(ellipse at 50% 40%,#150d11,#06030a)"></div>
+ <div class="lcard skb" data-skb="#7a5a46"><div class="lk">HOW IT'S BUILT · <b id="lp">1</b> OF ${LEARN_PAGES.length}</div><div class="lt" id="lt"></div><div class="zdots" id="ld">${LEARN_PAGES.map(() => '<i></i>').join('')}</div></div>
+ <div class="lnote skb" data-skb="#8d90b4">♪ <b>${TRACK_NAMES[7]}</b></div>
+ <div id="lbody" style="left:0;top:174px;width:1600px;height:620px"></div>
+ <div id="lnav" style="left:0;width:1600px;bottom:26px;text-align:center">${navBtn(-1)}${navBtn(1)}<span class="sbtn skb lback" data-back data-skb="#ffd23a"><b>ESC</b> back</span></div>`;
+document.fonts.load("26px 'Jersey 10'");
+let learnOpen = false, learnPage = 0;
+function showLearnPage(i) { learnPage = (i + LEARN_PAGES.length) % LEARN_PAGES.length; $('lbody').innerHTML = `<div class="lpg">${renderLearn(learnPage)}</div>`; $('lp').textContent = learnPage + 1; $('lt').textContent = LEARN_TITLES[learnPage]; [...$('ld').children].forEach((d, k) => d.classList.toggle('on', k <= learnPage)); sketchify(el.learn, 1 + learnPage); }
+async function openLearn() { if (mode !== 'title' || learnOpen) return; learnOpen = true; el.learn.classList.add('on'); await document.fonts.ready; showLearnPage(0); try { await sound.start(); } catch (e) { console.warn('audio unavailable', e); } if (learnOpen) sound.calm(true); }
+function closeLearn() { if (!learnOpen) return; learnOpen = false; el.learn.classList.remove('on'); sound.calm(false); }
 // ---------------------------------------------------------------- input
 const pend = { sw: 0, rl: 0 }, keys = {}, mouse = { x: 800, y: 450, down: false, moved: false }; let autoFire = false, mode = 'title';
 const MK = { KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's', KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd', Space: 'fire' };
 addEventListener('keydown', (e) => {
   if (MK[e.code]) { keys[MK[e.code]] = true; e.preventDefault(); }
+  if (e.code === 'Tab') { e.preventDefault(); if (mode === 'play') tabHeld = true; }
   if (e.repeat) return;
+  if (learnOpen) { if (e.code === 'ArrowRight' || e.code === 'KeyD') showLearnPage(learnPage + 1); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') showLearnPage(learnPage - 1); else if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyL' || e.code === 'Enter') closeLearn(); if (e.code !== 'KeyM' && e.code !== 'Minus' && e.code !== 'Equal') return; }
+  else if (e.code === 'KeyL' && mode === 'title') { openLearn(); return; }
   if (e.code === 'Enter') { if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') setPause(true); else if (mode === 'pause') setPause(false); }
   if (e.code === 'KeyF' && mode === 'play') { autoFire = !autoFire; msgLock = performance.now() + 1100; say(autoFire ? 'auto-fire on' : 'auto-fire off'); }
@@ -214,20 +238,20 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'Equal' || e.code === 'NumpadAdd') { const v = clamp(sound.vol.master + (e.code === 'Minus' || e.code === 'NumpadSubtract' ? -.1 : .1), 0, 1); sound.setVol('master', v); syncVols(); toast('VOLUME', Math.round(v * 100) + '%'); }
   if (e.code === 'KeyM') { const on = sound.toggleMusic(); if (mode === 'play') { msgLock = performance.now() + 1100; say(on ? 'music on' : 'music off'); } }
 });
-addEventListener('keyup', (e) => { if (MK[e.code]) keys[MK[e.code]] = false; if (e.code === 'KeyE') keys.use = false; });
+addEventListener('keyup', (e) => { if (MK[e.code]) keys[MK[e.code]] = false; if (e.code === 'Tab') tabHeld = false; if (e.code === 'KeyE') keys.use = false; });
 addEventListener('wheel', (e) => { if (mode === 'play') pend.sw = e.deltaY > 0 ? 4 : 5; }, { passive: true });
 const toRoot = (e) => { const r = root.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * 1600; mouse.y = (e.clientY - r.top) / r.height * 900; mouse.moved = true; el.cross.style.left = mouse.x + 'px'; el.cross.style.top = mouse.y + 'px'; };
 addEventListener('pointermove', toRoot);
-addEventListener('pointerdown', (e) => { toRoot(e); if (e.target.closest && e.target.closest('.vol')) return; if (e.button === 0) { mouse.down = true; if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); } });
+addEventListener('pointerdown', (e) => { toRoot(e); const hit = e.target.closest && e.target.closest('[data-nav],[data-back],[data-learn],a'); if (hit) { if (hit.dataset.nav) showLearnPage(learnPage + +hit.dataset.nav); else if ('back' in hit.dataset) closeLearn(); else if ('learn' in hit.dataset) openLearn(); return; } if (learnOpen) return; if (e.target.closest && e.target.closest('.vol')) return; if (e.button === 0) { mouse.down = true; if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); } });
 addEventListener('pointerup', () => { mouse.down = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('blur', () => { mouse.down = false; for (const k in keys) keys[k] = false; if (mode === 'play') setPause(true); });
+addEventListener('blur', () => { mouse.down = false; tabHeld = false; for (const k in keys) keys[k] = false; if (mode === 'play') setPause(true); });
 const showGame = (on) => { el.gh.style.display = on ? 'block' : 'none'; };
 showGame(false);
-function setPause(p) { if (p && mode !== 'play') return; mode = p ? 'pause' : 'play'; el.pausescr.classList.toggle('on', p); el.cross.style.display = p ? 'none' : 'block'; root.style.cursor = p ? 'default' : 'none'; sound.pause(p); lastTs = performance.now(); }
+function setPause(p) { if (p && mode !== 'play') return; if (p) $('pstats').innerHTML = statsStrip(blood.view(), true); mode = p ? 'pause' : 'play'; el.pausescr.classList.toggle('on', p); el.cross.style.display = p ? 'none' : 'block'; root.style.cursor = p ? 'default' : 'none'; sound.pause(p); lastTs = performance.now(); }
 el.pausescr.innerHTML = `<div style="inset:0;background:rgba(6,4,18,.7)"></div><div id="pt" style="left:0;top:170px;width:1600px;height:200px"></div>
- <div class="serif" style="left:0;width:1600px;top:380px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to continue</div>${volPanel('left:540px;width:520px;top:490px')}
- <div class="cap sm" style="left:0;width:1600px;top:704px;text-align:center">wasd move &nbsp;·&nbsp; mouse aim &nbsp;·&nbsp; click fire &nbsp;·&nbsp; e buy &nbsp;·&nbsp; r reload &nbsp;·&nbsp; 1 2 3 q guns &nbsp;·&nbsp; f auto-fire &nbsp;·&nbsp; m music</div>`; bigTitle($('pt'), 'PAUSED', { width: 560 });
+ <div class="serif" style="left:0;width:1600px;top:380px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to continue</div><div id="pstats" style="left:0;width:1600px;top:446px;text-align:center"></div>${volPanel('left:540px;width:520px;top:580px')}
+ <div class="cap sm" style="left:0;width:1600px;top:792px;text-align:center">tab stats &nbsp;·&nbsp; wasd move &nbsp;·&nbsp; mouse aim &nbsp;·&nbsp; click fire &nbsp;·&nbsp; e buy &nbsp;·&nbsp; r reload &nbsp;·&nbsp; 1 2 3 q guns &nbsp;·&nbsp; f auto-fire &nbsp;·&nbsp; m music</div>`; bigTitle($('pt'), 'PAUSED', { width: 560 });
 el.pausescr.style.position = 'absolute';
 for (const sc of [el.title, el.pausescr]) { sc.addEventListener('input', (e) => { const i = e.target; if (i.dataset && i.dataset.k) { sound.setVol(i.dataset.k, i.value / 100); syncVols(); } }); sc.addEventListener('pointerup', (e) => { if (e.target.dataset && e.target.dataset.k) e.target.blur(); }); }
 syncVols();
@@ -244,7 +268,7 @@ function resetWorld() {
 }
 let starting = false;
 async function startGame() {
-  if ((mode !== 'title' && mode !== 'over') || starting) return; starting = true;
+  if ((mode !== 'title' && mode !== 'over') || starting || learnOpen) return; starting = true;
   try { await sound.start(); } catch (e) { console.warn('audio unavailable', e); } starting = false; if (mode !== 'title' && mode !== 'over') return; resetWorld(); reinit((Math.random() * 1e9) | 0); mode = 'play'; acc = 0; lastTs = performance.now();
   clearPops(); starsLit = 0; showGame(true); el.title.classList.remove('on'); el.over.classList.remove('on'); el.cross.style.display = 'block'; root.style.cursor = 'none'; sound.music(true, 1);
 }
@@ -252,9 +276,10 @@ function gameOver(score) {
   mode = 'over'; overAt = clockT; overReady = false; sound.music(false); el.cross.style.display = 'none'; root.style.cursor = 'default';
   const f = blood.view(), newHi = score > hi; if (newHi) { hi = score; localStorage.setItem('deadink.hi', hi); }
   el.over.innerHTML = `<div style="inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(40,0,8,.55),rgba(14,0,6,.92))"></div><div id="ot" style="left:0;top:170px;width:1600px;height:200px"></div>
-   <div class="serif" style="left:0;width:1600px;top:380px;text-align:center;font-size:52px">${fmt(score)} points</div>
-   <div class="cap w" style="left:0;width:1600px;top:462px;text-align:center">wave ${f[H.WAVE]} &nbsp;·&nbsp; ${fmt(f[H.KILLS])} kills &nbsp;·&nbsp; ${newHi ? 'new best score' : 'best ' + fmt(hi)}</div>
-   <div class="serif blink" id="retry" style="left:0;width:1600px;top:620px;text-align:center;font-size:40px;visibility:hidden">${BTN_KEYS('CLICK')} to try again</div>`; bigTitle($('ot'), "YOU'RE DEAD", { ...RED, width: 900 });
+   <div class="serif" style="left:0;width:1600px;top:376px;text-align:center;font-size:52px">${fmt(score)} points</div>
+   <div style="left:0;width:1600px;top:466px;text-align:center">${statsStrip(f, true)}</div>
+   <div class="cap w" style="left:0;width:1600px;top:600px;text-align:center">${newHi ? 'new best score' : 'best ' + fmt(hi)}</div>
+   <div class="serif blink" id="retry" style="left:0;width:1600px;top:700px;text-align:center;font-size:40px;visibility:hidden">${BTN_KEYS('CLICK')} to try again</div>`; bigTitle($('ot'), "YOU'RE DEAD", { ...RED, width: 900 });
   el.over.style.position = 'absolute'; el.over.classList.add('on');
 }
 function nearestZombie(f) { let best = 1e9, bx = 0, bz = 0; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { const d = (f[o + 2] - f[H.PX]) ** 2 + (f[o + 3] - f[H.PZ]) ** 2; if (d < best) { best = d; bx = f[o + 2]; bz = f[o + 3]; } } } return best < 1e9 ? [bx, bz] : null; }
@@ -443,26 +468,27 @@ function updateHero(f, dt) {
   hero.torso.rotation.x += f[H.RECOIL] * .12; hero.g.position.set(f[H.PX], 0, f[H.PZ]); hero.g.rotation.y = f[H.FACE]; hero.g.visible = !(f[H.HURT] > 0 && Math.floor(clockT * 22) % 2 === 0); shadows.add(f[H.PX], f[H.PZ], .85);
 }
 let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1, lastWaveShown = -1, lastSlots = '', lastPerks = '';
-const segEls = [...el.segs.children], ROMAN = ['', 'I', 'II', 'III', 'IV'];
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 function updateHud(f, dt) {
   const wv = f[H.WAVE] | 0;
   if (wv !== lastWaveShown) { lastWaveShown = wv; put(el.waveN, wv); el.tally.innerHTML = tallyOf(wv); el.waveN.classList.remove('wavepulse'); void el.waveN.offsetWidth; el.waveN.classList.add('wavepulse'); }
+  const showTab = tabHeld && mode === 'play'; if (showTab !== el.tab._on) { el.tab._on = showTab; el.tab.classList.toggle('on', showTab); } if (showTab) { const sg = statsStrip(f, true); if (sg !== tabSig) { tabSig = sg; el.tab.innerHTML = `<div class="tabbox"><div class="serif" style="font-size:44px;text-align:center;margin-bottom:18px">still breathing</div>${sg}</div>`; } }
   put(el.waveLeft, f[H.BREAK] > 0 ? 'next wave in ' + Math.ceil(f[H.BREAK]) : (f[H.LEFT] | 0) + ' left');
-  const heat = clamp(Math.ceil(wv / 2), 1, 5); if (heat !== starsLit) { if (heat > starsLit && starsLit) { const g = STARS[heat - 1].g; g.classList.remove('star-pop'); void g.getBoundingClientRect(); g.classList.add('star-pop'); } starsLit = heat; STARS.forEach((q, i) => { q.s.style.opacity = i < heat ? 1 : 0; }); }
+  const heat = clamp(Math.ceil(wv / 2), 1, 5); if (heat !== starsLit) { if (heat > starsLit && starsLit) { const g = SKULLS[heat - 1]; g.classList.remove('skpop'); void g.getBoundingClientRect(); g.classList.add('skpop'); } starsLit = heat; SKULLS.forEach((q, i) => q.classList.toggle('on', i < heat)); }
   put(el.coins, '$' + String(Math.floor(f[H.COINS])).padStart(6, '0'));
   if (!popLive.length || shownScore > f[H.SCORE]) shownScore = f[H.SCORE]; put(el.score, fmt(shownScore));
-  put(el.hp, Math.ceil(f[H.HP])); const hp = Math.ceil(clamp(f[H.HP] / Math.max(1, f[H.MAXHP]), 0, 1) * 10); el.segs.classList.toggle('low', hp <= 3); if (hp !== lastHp) { lastHp = hp; segEls.forEach((q, i) => q.classList.toggle('off', i >= hp)); }
+  put(el.hp, Math.ceil(f[H.HP])); const hpf = clamp(f[H.HP] / Math.max(1, f[H.MAXHP]), 0, 1); if (hpf !== lastHp) { lastHp = hpf; el.vfill.style.width = (hpf * 100).toFixed(1) + '%'; el.vitals.classList.toggle('low', hpf <= .3); el.vitals.style.setProperty('--beat', (0.45 + hpf * 0.75).toFixed(2) + 's'); }
   const cb = f[H.COMBO], ct = cb > 1 && f[H.COMBOT] > 0 ? 'COMBO x' + cb : ''; if (el.combo._t !== ct) { if (ct && cb > lastCombo) { el.combo.classList.remove('bump'); void el.combo.offsetWidth; el.combo.classList.add('bump'); } el.combo._t = ct; el.combo.textContent = ct; el.combo.style.display = ct ? 'block' : 'none'; } lastCombo = cb;
   const z = clamp(((f[H.PX] > gateX[2] ? 3 : f[H.PX] > gateX[1] + .8 ? 2 : f[H.PX] > gateX[0] ? 1 : 0)), 0, 3); put(el.zn, z + 1); put(el.zname, ZNAMES[z]); if (el._zk !== z) { el._zk = z; [...el.zonecard.querySelectorAll('.zdots i')].forEach((d, k) => d.classList.toggle('on', k <= z)); if (z > 0) { el.zonecard.classList.remove('flash'); void el.zonecard.offsetWidth; el.zonecard.classList.add('flash'); } }
   // guns: three slots, the one in your hands lit
   const timed = f[H.TLEFT] > 0, cur = f[H.SLOT] | 0, g = timed ? f[H.TGUN] | 0 : f[H.GUN] | 0, pap = timed ? 0 : f[H.LEVEL] | 0;
-  const sig = [0, 1, 2].map((i) => (f[H.SLOTG + i] | 0) + ':' + (i === cur ? pap : f[H.SLOTP + i] | 0)).join(',') + '|' + cur + '|' + timed; if (sig !== lastSlots) { lastSlots = sig; el.slots.innerHTML = [0, 1, 2].map((i) => { const gi = f[H.SLOTG + i] | 0, has = f[H.SLOTG + i] >= 0, p = i === cur ? pap : f[H.SLOTP + i] | 0; return `<div class="slot ${i === cur && !timed ? 'cur' : ''} ${has ? '' : 'empty'}"><b>${i + 1}</b>${has ? GUN_LABEL[gi] : 'EMPTY'}${p ? `<span class="pap">${'★'.repeat(p)}</span>` : ''}</div>`; }).join(''); }
+  const sig = [0, 1, 2].map((i) => (f[H.SLOTG + i] | 0) + ':' + (i === cur ? pap : f[H.SLOTP + i] | 0)).join(',') + '|' + cur + '|' + timed; if (sig !== lastSlots) { lastSlots = sig; el.slots.innerHTML = [0, 1, 2].map((i) => { const gi = f[H.SLOTG + i] | 0, has = f[H.SLOTG + i] >= 0, p = i === cur ? pap : f[H.SLOTP + i] | 0; return `<div class="slot ${i === cur && !timed ? 'cur' : ''} ${has ? '' : 'empty'}"><b>${i + 1}</b>${has ? gunIcon(GUN_NAMES[gi]) : '<em></em>'}${p ? `<span class="pap">${'★'.repeat(p)}</span>` : ''}</div>`; }).join(''); }
   put(el.gunName, GNAMES[g] + (pap ? ' ' + ROMAN[pap] : '') + (pap ? ' PAP' : ''));
   if (g !== lastGunId) { lastGunId = g; ammoMax = 1; }
   if (timed) { put(el.ammo, '∞'); put(el.res, Math.ceil(f[H.TLEFT]) + 's'); }
   else { const rl = f[H.RELOAD] > 0, am = Math.floor(f[H.AMMO]); ammoMax = Math.max(ammoMax, am); put(el.ammo, rl ? '...' : am); put(el.res, '/ ' + (f[H.RES] > 9000 ? '∞' : Math.floor(f[H.RES]))); }
   // perks you own, with their level
-  const psig = [0, 1, 2, 3].map((i) => f[H.PERK + i] | 0).join(''); if (psig !== lastPerks) { const grew = lastPerks && psig !== lastPerks; lastPerks = psig; el.perks.innerHTML = [0, 1, 2, 3].map((i) => (f[H.PERK + i] | 0) ? `<div class="perk ${grew ? 'new' : ''}" style="background:linear-gradient(${PERKS[i].color},${PERKS[i].color}99)">${PERKS[i].short}<i>${ROMAN[f[H.PERK + i] | 0]}</i></div>` : '').join(''); }
+  const psig = [0, 1, 2, 3].map((i) => f[H.PERK + i] | 0).join(''); if (psig !== lastPerks) { const grew = lastPerks && psig !== lastPerks; lastPerks = psig; el.perks.innerHTML = [0, 1, 2, 3].map((i) => (f[H.PERK + i] | 0) ? perkBadge(i, f[H.PERK + i] | 0, ROMAN, grew) : '').join(''); }
   const bossHp = f[H.BOSSHP]; el.bossbar.style.display = bossHp > 0 ? 'block' : 'none'; el.bossfill.style.width = clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100) + '%'; put(el.bossname, BOSSES[f[H.BKIND] | 0] + ((f[H.BTIER] | 0) > 3 ? ' · TIER ' + (f[H.BTIER] | 0) : ''));
   el.vig.style.opacity = Math.max(hurtFx * 1.4, f[H.HP] < f[H.MAXHP] * .3 ? .35 + .25 * Math.sin(clockT * 7) : 0); el.rage.style.opacity = f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0;
   // what the use key would do here, then the gates

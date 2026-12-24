@@ -47,7 +47,7 @@ await page.evaluate(() => { const f = window.DEADINK.state(); const o = 128 + (f
 for (let i = 0; i < 6; i++) { await set({ 5: 200 }); await page.waitForTimeout(1500); if (i === 2) await shot('f6b-boss.png'); }
 console.log('boss later', JSON.stringify(await get())); await page.mouse.up();
 // 9. pause
-await page.keyboard.press('Escape'); await page.waitForTimeout(400); await shot('f7-pause.png'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+await page.keyboard.down('Tab'); await page.waitForTimeout(400); await shot('f7b-tab.png'); await page.keyboard.up('Tab'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); await shot('f7-pause.png'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
 // 10. die and retry
 await set({ 5: 1 }); await page.evaluate(() => { const f = window.DEADINK.state(); f[11] = 5; }); await page.waitForTimeout(7000); console.log('death', JSON.stringify(await get())); await shot('f8-over.png');
 await page.keyboard.press('Enter'); await page.waitForTimeout(1500); console.log('retry', JSON.stringify(await get()));

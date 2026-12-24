@@ -57,12 +57,6 @@ export function dropFields(scene, max = 120) {
   return { coin: mk(coinGeo(), coinMat()), stack: mk(stackGeo(), coinMat()), cash: mk(cash.body, cashMat()), note: mk(cash.top, noteMat()) };
 }
 
-/** The old single-mesh coin field, kept for the mock-up page. */
-export function coinField(scene, max = 60) {
-  const im = new THREE.InstancedMesh(coinGeo(), coinMat(), max); im.frustumCulled = false; im.count = 0; scene.add(im); let n = 0;
-  return { mesh: im, add(x, y, z, rot = 0, tilt = 0) { if (n >= max) return; im.setMatrixAt(n++, _m4.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(tilt, rot, 0)), _s.set(1, 1, 1))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
-}
-
 // ---------------------------------------------------------------- the world
 export function buildWorld(stage) {
   const scene = stage.scene, LAMPS = [], city = group(scene);
