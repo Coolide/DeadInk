@@ -49,6 +49,7 @@ export function createStationsFx(ctx, api) {
   function brickPose(v, st, i, a, dp, ck, dt) {
     const B = ringBricks[i], f = clamp(dp * 8 - i, 0, 1), set = f >= 1, part = f > 0 && f < 1, sn = st.snap[i];
     const c = v.rgb; B.m = f > 0 ? B.solid : B.ghost; if (B.mesh.material !== B.m) B.mesh.material = B.m; const u = B.m.uniforms;
+    const lg = 1 - .6 * (.3 * c[0] + .59 * c[1] + .11 * c[2]);   // a light colour (the workbench's amber) blooms into a flat blob at full glow: give it less so the studs still read
     let sc, glow, op, col;
     if (set) { sc = 1; glow = .3 + .12 * Math.sin(ck * 5 + i); op = 1; col = c; }
     else if (part) { sc = .5 + .5 * f; glow = .2 + .3 * f; op = 1; col = c; }
@@ -56,7 +57,7 @@ export function createStationsFx(ctx, api) {
     const k = ringK; sc *= 1.3 * (.3 + .7 * ease(k)) * (1 + .3 * sn);
     const R = v.ringR * (.85 + .15 * ease(k)), x = v.x + Math.cos(a) * R, z = v.z + .15 + Math.sin(a) * R * .92, y = v.ringY + .08 * Math.sin(ck * 2.2 + i * .9) + sn * sn * .9 + (1 - ease(k)) * -.8;
     B.mesh.position.set(x, y, z); B.mesh.rotation.set(0, -a + Math.PI / 2, 0); B.mesh.scale.setScalar(Math.max(.001, sc)); B.mesh.visible = k > .03;
-    u.uTint.value.set(col[0], col[1], col[2]); u.uGlow.value = glow + sn * 1.2; u.uOp.value = op * clamp(k * 1.4, 0, 1);
+    u.uTint.value.set(col[0], col[1], col[2]); u.uGlow.value = (glow + sn * 1.2) * lg; u.uOp.value = op * clamp(k * 1.4, 0, 1);
     return [x, y, z, set, col];
   }
 
@@ -130,7 +131,7 @@ export function createStationsFx(ctx, api) {
     const c = v.rgb, cx = v.x, cz = v.z;
     for (let k = 0; k < 70; k++) { const a = rr(0, TAU), s = rr(1, 5.5); ctx.emit(3, cx + rr(-.7, .7) * v.k, v.top + rr(-.3, .3), cz + .3, Math.sin(a) * s, rr(2.5, 9), Math.cos(a) * s * .8 + rr(.5, 2.5), rr(.5, 1.1), rr(.06, .13), k % 3 ? c[0] : 1, k % 3 ? c[1] : .95, k % 3 ? c[2] : .8, 1, 13); }
     for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; ctx.emit(1, v.px + Math.sin(a) * .5, .3, v.pz + Math.cos(a) * .5, Math.sin(a) * 5.5, rr(.6, 2), Math.cos(a) * 5.5, .5, .32, c[0], c[1], c[2], 1, 4); }
-    api.shake(.5); ctx.pop(v.name + ' ONLINE', v.x, v.top + .9, v.z + .3, v.color, 32);
+    api.shake(.5); ctx.pop(v.name + ' ONLINE', v.x, v.top + .9, v.z + .3, toHex(v.rgb.map((q) => q * .55 + .45)), 32);   // the machine's colour lifted towards white: a dark red or purple does not read on the night street
     if (ringTarget === i || ringK > .05) { ringBurst = 0; ringBurstId = i; ringTarget = i; for (let b = 0; b < 8; b++) { const a = spin + b / 8 * TAU, R = v.ringR; burstV[b].x = v.x + Math.cos(a) * R; burstV[b].y = v.ringY; burstV[b].z = v.z + .15 + Math.sin(a) * R * .92; burstV[b].vx = Math.cos(a) * rr(2.5, 4.5); burstV[b].vy = rr(3, 6.5); burstV[b].vz = Math.sin(a) * rr(2.5, 4.5) + 1.2; burstV[b].r = rr(-9, 9); } }
   }
 
@@ -215,7 +216,8 @@ export function createStationsFx(ctx, api) {
       const shown = broke ? 'E' : Math.floor(p * 100 + 1e-6) + '%', off = (78.54 * (1 - clamp(p, 0, 1))).toFixed(1), col = broke ? '#ff7a6a' : holding ? '#ffe58a' : '#ffd23a';
       if (pp._arc.getAttribute('stroke-dashoffset') !== off) pp._arc.setAttribute('stroke-dashoffset', off);
       if (pp._arc.getAttribute('stroke') !== col) pp._arc.setAttribute('stroke', col);
-      const txt = broke ? 'LET GO' : shown; if (pp._pct.textContent !== txt) pp._pct.textContent = txt; pp.classList.toggle('broke', broke);
+      const txt = broke ? 'HIT!' : shown; if (pp._pct.textContent !== txt) pp._pct.textContent = txt; pp.classList.toggle('broke', broke);
+      const pn = msg.querySelector('.pn'), nm = broke ? 'LET GO, THEN HOLD E AGAIN' : 'HOLD E TO POWER'; if (pn && pn.textContent !== nm) pn.textContent = nm;
     },
     // what the workbench's lamp should glow (basefx.js applies it)
     benchLamp() { return S[5].benchLamp === undefined ? 1 : S[5].benchLamp; },

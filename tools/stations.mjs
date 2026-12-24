@@ -19,7 +19,7 @@ let fails = 0; const check = (name, ok, info = '') => { console.log((ok ? 'PASS 
 // 117..122 power of stations 0..5 (fire rate, juggernog, stamina up, quick reload, pack-a-punch, workbench), 123 held (id + 1), 124 its progress
 const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for (const [k, v] of Object.entries(o)) f[+k] = v; }, o);
 const get = () => page.evaluate(() => { const f = window.DEADINK.state(), r = (a, n) => Array.from(f.slice(a, a + n)).map((v) => +v.toFixed(3));
-  return { mode: window.DEADINK.mode, px: +f[1].toFixed(2), pz: +f[2].toFixed(2), hp: f[5], coins: f[7], zones: f[12], alive: f[11], pap: f[29], near: r(60, 4), perks: r(76, 4), parts: f[102], gen: f[103], kits: f[106], pow: r(117, 6), hold: f[123], holdp: +f[124].toFixed(3), hurt: +f[25].toFixed(2), ev: f[30] }; });
+  return { mode: window.DEADINK.mode, px: +f[1].toFixed(2), pz: +f[2].toFixed(2), hp: f[5], coins: f[7], zones: f[12], alive: f[11], pap: f[29], near: r(60, 4), perks: r(76, 4), parts: f[102], gen: f[103], kits: f[106], pow: Array.from(f.slice(117, 123)).map((v) => +v.toFixed(6)), hold: f[123], holdp: +f[124].toFixed(3), hurt: +f[25].toFixed(2), ev: f[30] }; });
 const killAll = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });
 const zomb = (i, kind, x, z, hp = 9999, speed = 1.9) => page.evaluate(([i, kind, x, z, hp, speed]) => { const f = window.DEADINK.state(), o = 128 + i * 20; for (let k = 0; k < 20; k++) f[o + k] = 0; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 6] = hp; f[o + 9] = speed; f[o + 10] = .4; f[o + 12] = hp; f[o + 15] = 1; f[11] = Math.max(f[11], i + 1); }, [i, kind, x, z, hp, speed]);
 const prompt = () => page.evaluate(() => { const m = document.getElementById('msg'); return m ? m.innerText.replace(/\s+/g, ' ').trim() : ''; });
@@ -43,9 +43,10 @@ await tap('KeyE', 120); g = await get();
 check('a short tap neither sells nor powers fully: a little progress, nothing bought', g.perks[1] === 0 && g.coins === 90000 && g.pow[1] < 0.1, JSON.stringify({ perks: g.perks, coins: g.coins, pow: g.pow[1] }));
 await page.keyboard.down('KeyE'); await page.waitForTimeout(1400); g = await get(); await shot('n03-hold-1.4s.png');
 check('holding E: the machine is held and the progress rises (5 s for a perk)', g.hold === 2 && g.pow[1] > 0.15 && g.pow[1] < 0.5, JSON.stringify({ hold: g.hold, pow: g.pow[1], holdp: g.holdp }));
-await page.waitForTimeout(1100); await shot('n04-hold-2.5s.png'); await cam(-17.6, -10.4); await page.waitForTimeout(400); await shot('n04b-hold-closeup.png'); await cam(null);
+let w = 0; while ((await get()).pow[1] < 0.36 && w++ < 100) await page.waitForTimeout(40);   // screenshots take wall time and the hold keeps filling: shoot from this point on, then read the progress
+await shot('n04-hold-gameplay-cam.png'); await cam(-17.6, -10.4); await page.waitForTimeout(120); await shot('n04b-hold-closeup.png'); await cam(null);
 await page.keyboard.up('KeyE'); await page.waitForTimeout(250); g = await get(); const kept = g.pow[1]; p = await prompt();
-check('releasing E keeps the progress (about half)', g.hold === 0 && kept > 0.3 && kept < 0.75, 'progress ' + kept);
+check('releasing E keeps the progress (more than a third, not done)', g.hold === 0 && kept > 0.33 && kept < 0.95, 'progress ' + kept);
 await shot('n05-released-half.png'); await page.waitForTimeout(2500); g = await get();
 check('the progress is still there 2.5 s later, and the prompt shows it', Math.abs(g.pow[1] - kept) < 0.001 && /%/.test(await prompt()), JSON.stringify({ pow: g.pow[1], p: await prompt() }));
 // ---------------------------------------------------------------- 3. a zombie breaks the hold
@@ -56,7 +57,7 @@ await page.waitForTimeout(1200); g = await get(); check('E still down: the hold 
 await page.keyboard.up('KeyE'); await killAll(); await page.waitForTimeout(600);
 // ---------------------------------------------------------------- 4. finish it: the surge
 await page.keyboard.down('KeyE'); await page.waitForTimeout(350); g = await get(); check('after letting go and pressing again it carries on (held, or already done)', (g.hold === 2 || g.pow[1] === 1) && g.pow[1] > before, JSON.stringify({ hold: g.hold, pow: g.pow[1] }));
-let w = 0; while ((await get()).pow[1] < 0.985 && w++ < 80) await page.waitForTimeout(100);
+w = 0; while ((await get()).pow[1] < 0.985 && w++ < 80) await page.waitForTimeout(100);
 await page.waitForTimeout(60); await shot('n08-almost.png');
 w = 0; while ((await get()).pow[1] < 1 && w++ < 40) await page.waitForTimeout(50);
 await cam(-17.6, -10.4); await page.waitForTimeout(110); await shot('n09-surge-a.png'); await page.waitForTimeout(260); await shot('n10-surge-b.png'); await page.waitForTimeout(450); await shot('n11-surge-c.png'); await cam(null);
@@ -112,6 +113,24 @@ await page.evaluate(() => { const f = window.DEADINK.state(); f[4176] = 9; f[417
 await page.waitForTimeout(2300); await page.keyboard.press('Enter'); await page.waitForTimeout(1800); g = await get();
 check('after a restart every station is dead again', g.mode === 'play' && g.pow.every((v) => v === 0) && g.hold === 0, JSON.stringify({ mode: g.mode, pow: g.pow }));
 await set({ 12: 6, 24: 99999 }); await killAll(); await goto(-16.4, -4.6, {}, 600); await cam(-16.4, -10.4); await page.waitForTimeout(500); await shot('n26-after-restart.png'); await cam(null);
+// ---------------------------------------------------------------- 12. a fresh run: every one of the six powers by a real hold of E, in its own time, and then does its job
+const SPOTS = [[18.4, -8.9, 5, 'fire rate'], [-17.6, -8.9, 5, 'juggernog'], [-15.2, -8.9, 5, 'stamina up'], [32.65, -8.9, 5, 'quick reload'], [39.6, -8.75, 8, 'pack-a-punch'], [17.5, -0.1, 8, 'workbench']];
+await set({ 7: 90000, 13: 1, 64: 1, 102: 15 }); await killAll();
+for (let id = 0; id < 6; id++) {
+  const [sx, sz, secs, name] = SPOTS[id];
+  await goto(sx, sz, { 7: 90000, 13: 1, 64: 1, 102: 15 }, 700); g = await get();
+  check(name + ' is dead on a fresh run and asks for power', g.pow[id] === 0 && g.near[0] === 11 && g.near[1] === id, JSON.stringify({ pow: g.pow[id], near: g.near }));
+  const a0 = await simT(); await page.keyboard.down('KeyE'); w = 0; while ((await get()).pow[id] < 1 && w++ < 260) await page.waitForTimeout(50); const a1 = await simT(); await page.keyboard.up('KeyE'); await page.waitForTimeout(900);
+  g = await get(); p = await prompt();
+  check(name + ' powers by itself after ' + secs + ' s of held E (sim time ' + (a1 - a0).toFixed(2) + ' s)', g.pow[id] === 1 && Math.abs(a1 - a0 - secs) < 0.6, JSON.stringify({ pow: g.pow[id] }));
+  await shot('n27-' + id + '-' + name.replace(/ /g, '-') + '-on.png');
+  const job = id < 4 ? new RegExp(['FIRE RATE', 'JUGGERNOG', 'STAMINA', 'RELOAD'][id]) : id === 4 ? /PACK-A-PUNCH/ : /BUILD GENERATOR/;
+  check(name + ' now does its job (prompt: ' + p + ')', job.test(p) && g.near[0] !== 11, JSON.stringify({ near: g.near }));
+  if (id < 4) { await tap('KeyE'); g = await get(); check(name + ' sells its perk', g.perks[id] === 1, JSON.stringify(g.perks)); }
+  else if (id === 4) { await tap('KeyE'); g = await get(); check('Pack-a-Punch upgrades the gun', g.pap === 1, 'pap ' + g.pap); }
+  else { await tap('KeyE'); g = await get(); check('the workbench builds the generator', g.gen === 1 && g.parts === 0, JSON.stringify({ gen: g.gen, parts: g.parts })); }
+}
+g = await get(); check('all six are powered at the end', g.pow.every((v) => v === 1), JSON.stringify(g.pow));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
 console.log(fails ? fails + ' CHECK(S) FAILED' : 'all checks passed');
 await browser.close(); server.close(); process.exit(fails || log.length ? 1 : 0);
