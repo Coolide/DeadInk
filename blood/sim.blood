@@ -58,8 +58,8 @@ const H_IN_SWITCH: u64 = 46
 const H_IN_RELOAD: u64 = 47
 const H_USEPREV: u64 = 48
 const H_FLOWT: u64 = 49
+// the price of gate k (k = 0 to 4: zones 2 to 6) is H_PRICE0 + k. Slots 55 to 59 are free. The gate x list is in XG (the end of the XB block).
 const H_PRICE0: u64 = 50
-const H_GATE0: u64 = 57
 const H_NEAR: u64 = 60
 const H_NEARID: u64 = 61
 const H_NEARPRICE: u64 = 62
@@ -117,20 +117,23 @@ const GB: u64 = 6976
 const GBN: u64 = 64
 const XB: u64 = 7040
 const XN: u64 = 1024
+// the x of each gate (5 floats), written by init: zones package. The last floats of XB, so the other packages can use the front.
+const XG: u64 = 8048
 // the flow field: a 1 m grid over the arena. blocked flags for small and big walkers, distance to the hero for both, distance to the generator, and a queue
-const GW: u64 = 70
+// 130 columns: x from -20 to 110 (zone 6 ends at 101.5). 23 rows: z from -11.5 to 11.5.
+const GW: u64 = 130
 const GH: u64 = 23
-const NC: u64 = 1610
+const NC: u64 = 2990
 const FB0: u64 = 8064
-const FB1: u64 = 9674
-const FD0: u64 = 11284
-const FD1: u64 = 12894
-const FD2: u64 = 14504
-const FQ: u64 = 16114
+const FB1: u64 = 11054
+const FD0: u64 = 14044
+const FD1: u64 = 17034
+const FD2: u64 = 20024
+const FQ: u64 = 23014
 const GX0: f32 = -20.0
 const GZ0: f32 = -11.5
 const INF: f32 = 9999.0
-pub const STATE_LEN: u64 = 17920
+pub const STATE_LEN: u64 = 26200
 // ---------------------------------------------------------------- events
 const E_SHOT: f32 = 1.0
 const E_HIT: f32 = 2.0
@@ -155,7 +158,8 @@ const E_DENY: f32 = 21.0
 const E_SPLASH: f32 = 22.0
 const E_IMPACT: f32 = 23.0
 const ARENA_X0: f32 = -19.3
-const ARENA_X1: f32 = 48.4
+// the east end of zone 6. Until a gate is bought the zones end 0.9 m short of its gate (max_x).
+const ARENA_X1: f32 = 101.5
 const ARENA_Z: f32 = 10.2
 // ---------------------------------------------------------------- small helpers
 fn rnd(mut s: [f32]) -> f32 {
@@ -254,7 +258,7 @@ fn z_coin(kind: u64) -> f32 {
 // ---------------------------------------------------------------- map
 fn max_x(s: [f32]) -> f32 {
     let z: u64 = s[H_ZONES].to_u64()
-    if z >= 4 { ARENA_X1 } else { s[H_GATE0 + z - 1] - 0.9 }
+    if z >= 6 { ARENA_X1 } else { s[XG + z - 1] - 0.9 }
 }
 fn wall_at(x: f32, z: f32, r: f32) -> bool {
     z.abs() > 3.6 && x > 19.9 - r && x < 21.3 + r
@@ -383,10 +387,13 @@ fn flow_blocks(mut s: [f32]) {
         let base: bool = cz.abs() > 10.1 || cx < ARENA_X0 + 0.3 || cx > mx || (cx > 19.35 && cx < 21.85 && cz.abs() > 3.5)
         let a0: bool = base
         let a1: bool = base || cz.abs() > 8.6
-        for i in 0..CN {
-            let o: u64 = CB + i * CS
-            if inside_prop(s, o, cx, cz, 0.55) { a0 = true }
-            if inside_prop(s, o, cx, cz, 1.15) { a1 = true }
+        // cells that are already shut for everyone (closed zones, the walls) need no prop test
+        if !a0 {
+            for i in 0..CN {
+                let o: u64 = CB + i * CS
+                if inside_prop(s, o, cx, cz, 0.55) { a0 = true }
+                if inside_prop(s, o, cx, cz, 1.15) { a1 = true }
+            }
         }
         s[FB0 + c] = if a0 { 1.0 } else { 0.0 }
         s[FB1 + c] = if a1 { 1.0 } else { 0.0 }
@@ -525,9 +532,13 @@ pub fn init(mut s: [f32], seed: u32) {
     s[H_PRICE0] = 500.0
     s[H_PRICE0 + 1] = 1200.0
     s[H_PRICE0 + 2] = 2200.0
-    s[H_GATE0] = -2.0
-    s[H_GATE0 + 1] = 20.6
-    s[H_GATE0 + 2] = 36.0
+    s[H_PRICE0 + 3] = 3200.0
+    s[H_PRICE0 + 4] = 4500.0
+    s[XG] = -2.0
+    s[XG + 1] = 20.6
+    s[XG + 2] = 36.0
+    s[XG + 3] = 49.3
+    s[XG + 4] = 74.4
     combat_init(mut s)
     base_init(mut s)
 }
@@ -552,23 +563,36 @@ fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
     s[o + 6] = rnd(mut s) * 6.28
     s[o + 7] = 0.0
 }
-/// A spot at the edge of the open zones, far from the hero, that the flow field can walk to the hero from.
-/// The shopfront windows along the north wall the dead break out of (x of each pane pair), and the manholes in the south they climb out of.
+/// The shopfront windows along the north wall the dead break out of (x of each pane pair), west to east: the north wall of zones 5 and 6 has the same kind of panes.
+/// Mirrored in layout.js (WIN_X).
+const WIN_N: u64 = 25
 fn win_x(i: u64) -> f32 {
-    match i { 0 => -11.3, 1 => -7.5, 2 => -4.3, 3 => -0.5, 4 => 2.7, 5 => 6.5, 6 => 9.7, 7 => 13.5, 8 => 16.7, 9 => 23.7, 10 => 27.5, 11 => 30.7, 12 => 34.5, _ => 44.7 }
+    match i {
+        0 => -11.3, 1 => -7.5, 2 => -4.3, 3 => -0.5, 4 => 2.7, 5 => 6.5, 6 => 9.7, 7 => 13.5, 8 => 16.7, 9 => 23.7, 10 => 27.5, 11 => 30.7, 12 => 34.5, 13 => 44.7,
+        14 => 55.5, 15 => 58.7, 16 => 62.5, 17 => 65.7, 18 => 69.5,
+        19 => 79.7, 20 => 83.5, 21 => 86.7, 22 => 90.5, 23 => 93.7, _ => 97.5,
+    }
 }
 /// The west building's panes, on its east face (z of each pane pair).
 fn west_z(i: u64) -> f32 {
     match i { 0 => 5.7, 1 => 2.0, 2 => -2.3, _ => -6.0 }
 }
+/// The manholes in the south (x at z = 7.4), west to east. Mirrored in layout.js (HOLE_X).
+const HOLE_N: u64 = 8
 fn hole_x(i: u64) -> f32 {
-    match i { 0 => -12.0, 1 => 4.0, 2 => 24.5, _ => 36.5 }
+    match i { 0 => -12.0, 1 => 4.0, 2 => 24.5, 3 => 36.5, 4 => 58.0, 5 => 78.5, 6 => 88.0, _ => 96.0 }
 }
+/// A spot at the edge of the open zones, far from the hero, that the flow field can walk to the hero from.
+/// Only windows and manholes inside the open zones are picked (the lists run west to east), and for the first dozen tries only those within 45 m of the hero, so a long map does not send the dead on a minute-long walk.
 fn pick_spawn(mut s: [f32], big: bool) -> (f32, f32) {
     let hi: f32 = max_x(s) - 1.0
     let px: f32 = s[H_PX]
     let pz: f32 = s[H_PZ]
     let dst: u64 = if big { FD1 } else { FD0 }
+    let nw: u64 = 1
+    for i in 0..WIN_N { if win_x(i) < hi { nw = i + 1 } }
+    let nh: u64 = 1
+    for i in 0..HOLE_N { if hole_x(i) < hi { nh = i + 1 } }
     let x: f32 = win_x(0)
     let z: f32 = -9.9
     let tries: u64 = 0
@@ -576,21 +600,22 @@ fn pick_spawn(mut s: [f32], big: bool) -> (f32, f32) {
     while !ok && tries < 24 {
         let pick: f32 = rnd(mut s)
         if !big && pick < 0.2 {
-            x = hole_x((rnd(mut s) * 4.0).floor().to_u64() % 4)
+            x = hole_x((rnd(mut s) * nh.to_f32()).floor().to_u64() % nh)
             z = 7.4
         } else if !big && pick < 0.36 {
             x = -18.9
             z = west_z((rnd(mut s) * 4.0).floor().to_u64() % 4)
         } else {
-            x = win_x((rnd(mut s) * 14.0).floor().to_u64() % 14) + (rnd(mut s) - 0.5) * 0.9
+            x = win_x((rnd(mut s) * nw.to_f32()).floor().to_u64() % nw) + (rnd(mut s) - 0.5) * 0.9
             z = if big { -9.3 } else { -9.9 }
         }
         let dx: f32 = x - px
         let dz: f32 = z - pz
+        let d2: f32 = dx * dx + dz * dz
         // the big ones are checked one step inside: their own cell on the wall is shut in the big walkers' map
         let cz: f32 = if big { -7.8 } else { z }
         let reach: bool = s[dst + cell_of(x, cz)] < 9000.0 || s[H_FLOWOK] < 0.5
-        ok = dx * dx + dz * dz > 110.0 && reach && x < hi && x > ARENA_X0 - 0.6
+        ok = d2 > 110.0 && reach && x < hi && x > ARENA_X0 - 0.6 && (d2 < 2025.0 || tries >= 12)
         if x > 19.0 && x < 22.0 { ok = false }
         tries += 1
     }
@@ -854,9 +879,9 @@ fn move_player(mut s: [f32], dt: f32) {
 /// Gates (walk in), and everything with a use button: perk machines, wall guns, Pack-a-Punch.
 fn shop(mut s: [f32]) {
     let zones: u64 = s[H_ZONES].to_u64()
-    if zones < 4 {
+    if zones < 6 {
         let k: u64 = zones - 1
-        let gx: f32 = s[H_GATE0 + k]
+        let gx: f32 = s[XG + k]
         let price: f32 = s[H_PRICE0 + k]
         if (s[H_PX] - gx).abs() < 2.6 && s[H_COINS] >= price {
             s[H_COINS] -= price
@@ -1243,7 +1268,9 @@ fn update_zombies(mut s: [f32], dt: f32) {
                     }
                 }
             }
-            let (px1, pz1, hit) = move_clear(s, x, z, x + (vx + ax) * dt, z + (vz + az) * dt, r)
+            // the boss bumps into props with its body (1.3 m), not with the 1.9 m it takes up when it is hit or shoved: the flow field leaves 1.15 m round props, so the big ones fit wherever it leads them
+            let rp: f32 = if kind == 3 { 1.3 } else { r }
+            let (px1, pz1, hit) = move_clear(s, x, z, x + (vx + ax) * dt, z + (vz + az) * dt, rp)
             let nx: f32 = px1
             let nz: f32 = pz1
             if hit > 0.0 && kind == 3 && s[H_BSTATE] > 2.5 && s[H_BSTATE] < 3.5 {
@@ -1263,7 +1290,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
                     let tz2: f32 = wx / wl
                     // slide the way it is steering (the flow field's way round), not the way the hero happens to lie
                     let side: f32 = if tx2 * dirx + tz2 * dirz >= 0.0 { 1.0 } else { -1.0 }
-                    let (qx, qz, _h2) = move_clear(s, px1, pz1, px1 + tx2 * side * sp * dt, pz1 + tz2 * side * sp * dt, r)
+                    let (qx, qz, _h2) = move_clear(s, px1, pz1, px1 + tx2 * side * sp * dt, pz1 + tz2 * side * sp * dt, rp)
                     nx = qx
                     nz = qz
                 }
@@ -1429,6 +1456,25 @@ fn load_props(mut s: [f32]) {
         s[o + 4] = rt[i]
     }
 }
+// zonemap:begin (generated from web/src/zonemap.js by `node tools/zonecheck.mjs --write`: do not edit by hand)
+const ZPN: u64 = 18
+/// The props of zones 5 and 6 as the sim keeps them, written into colliders first..first + ZPN.
+fn load_zone_props(mut s: [f32], first: u64) {
+    let px: [f32; 18] = [49.3, 49.3, 51.4, 51.4, 53.8, 56.0, 53.8, 56.4, 64.0, 62.3, 68.7, 74.4, 74.4, 85.5, 85.5, 96.5, 98.2, 98.2]
+    let pz: [f32; 18] = [-6.9, 6.9, -9.0, 5.2, -8.9, -1.0, 8.6, 8.8, -1.6, 8.9, 8.9, -6.9, 6.9, -4.25, 4.25, 0.0, -5.8, 5.8]
+    let hx: [f32; 18] = [0.8, 0.8, 1.3, 0.95, 1.3, 3.05, 0.75, 0.65, 4.4, 3.1, 3.1, 0.8, 0.8, 5.9, 5.9, 1.4, 0.9, 0.9]
+    let hz: [f32; 18] = [3.3, 3.3, 1.2, 0.95, 0.12, 1.22, 1.3, 0.65, 3.4, 1.3, 1.3, 3.3, 3.3, 1.75, 1.75, -1.0, -1.0, -1.0]
+    let rt: [f32; 18] = [0.0, 0.0, 0.0, 0.0, 1.5708, 1.5708, 1.5708, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for i in 0..ZPN {
+        let o: u64 = CB + (first + i) * CS
+        s[o] = px[i]
+        s[o + 1] = pz[i]
+        s[o + 2] = hx[i]
+        s[o + 3] = hz[i]
+        s[o + 4] = rt[i]
+    }
+}
+// zonemap:end
 test "init is deterministic for the same seed" {
     let a = new_state()
     let b = new_state()
@@ -1723,4 +1769,479 @@ test "a boss wave brings a big boss that charges, slams and calls for help" {
     }
     assert sawattack
     assert s[H_BPHASE] > 1.5
+}
+// ---------------------------------------------------------------- zones 5 and 6: the freight yard and the foundry
+/// All six zones open, the old props and the new ones loaded, nothing spawning and a hero who cannot die.
+fn east_arena(mut s: [f32]) {
+    load_props(mut s)
+    load_zone_props(mut s, 28)
+    s[H_BREAK] = 9999.0
+    s[H_WAVE] = 1.0
+    s[H_ZONES] = 6.0
+    s[H_HP] = 1000000.0
+    s[H_MAXHP] = 1000000.0
+}
+/// Free cells (small walkers, or the big ones when big is true) between x0 and x1 that the field from the hero does not reach.
+fn unreached(s: [f32], big: bool, x0: f32, x1: f32) -> u64 {
+    let blk: u64 = if big { FB1 } else { FB0 }
+    let dst: u64 = if big { FD1 } else { FD0 }
+    let n: u64 = 0
+    for c in 0..NC {
+        let cx: f32 = cell_cx(c)
+        if cx > x0 && cx < x1 && s[blk + c] < 0.5 && s[dst + c] > 9000.0 { n += 1 }
+    }
+    n
+}
+fn free_cells(s: [f32], x0: f32, x1: f32) -> u64 {
+    let n: u64 = 0
+    for c in 0..NC {
+        let cx: f32 = cell_cx(c)
+        if cx > x0 && cx < x1 && s[FB0 + c] < 0.5 { n += 1 }
+    }
+    n
+}
+/// How far the zombie in slot i is from the hero.
+fn zdist(s: [f32], i: u64) -> f32 {
+    let o: u64 = ZB + i * ZS
+    let dx: f32 = s[o + 2] - s[H_PX]
+    let dz: f32 = s[o + 3] - s[H_PZ]
+    (dx * dx + dz * dz).sqrt()
+}
+test "the gates cost 500, 1200, 2200, 3200 and 4500 and stand at x -2, 20.6, 36, 49.3 and 74.4" {
+    let s = new_state()
+    init(mut s, 1)
+    assert s[H_PRICE0] == 500.0
+    assert s[H_PRICE0 + 1] == 1200.0
+    assert s[H_PRICE0 + 2] == 2200.0
+    assert s[H_PRICE0 + 3] == 3200.0
+    assert s[H_PRICE0 + 4] == 4500.0
+    assert s[XG] == -2.0
+    assert s[XG + 1] == 20.6
+    assert s[XG + 2] == 36.0
+    assert s[XG + 3] == 49.3
+    assert s[XG + 4] == 74.4
+    assert s[H_ZONES] == 1.0
+}
+test "gate 4 shuts the map at x 48.4 until 3200 coins are paid, then zone 5 is open to x 73.5" {
+    let s = new_state()
+    init(mut s, 31)
+    s[H_ZONES] = 4.0
+    s[H_BREAK] = 9999.0
+    s[H_PX] = 44.0
+    s[H_PZ] = 2.0
+    s[H_IN_MX] = 1.0
+    for i in 0..400 { step(mut s, 0.016) }
+    assert s[H_PX] < 48.4
+    assert s[H_PX] > 47.5
+    assert s[H_ZONES] == 4.0
+    // 3199 is not enough
+    s[H_COINS] = 3199.0
+    step(mut s, 0.016)
+    assert s[H_ZONES] == 4.0
+    assert s[H_COINS] == 3199.0
+    s[H_COINS] = 3300.0
+    step(mut s, 0.016)
+    assert s[H_ZONES] == 5.0
+    assert s[H_COINS] == 100.0
+    assert count_events(s, E_GATE) > 0
+    for i in 0..900 { step(mut s, 0.016) }
+    // through the door and on to gate 5, which is still shut
+    assert s[H_PX] > 72.0
+    assert s[H_PX] < 73.5
+}
+test "gate 5 shuts zone 6 until 4500 coins are paid, then the hero can run to the east end" {
+    let s = new_state()
+    init(mut s, 32)
+    s[H_ZONES] = 5.0
+    s[H_BREAK] = 9999.0
+    s[H_PX] = 70.0
+    s[H_PZ] = -2.0
+    s[H_IN_MX] = 1.0
+    for i in 0..200 { step(mut s, 0.016) }
+    assert s[H_PX] < 73.5
+    assert s[H_ZONES] == 5.0
+    s[H_COINS] = 4499.0
+    step(mut s, 0.016)
+    assert s[H_ZONES] == 5.0
+    s[H_COINS] = 4600.0
+    step(mut s, 0.016)
+    assert s[H_ZONES] == 6.0
+    assert s[H_COINS] == 100.0
+    for i in 0..1200 { step(mut s, 0.016) }
+    assert s[H_PX] > 100.5
+    assert s[H_PX] < 101.5
+    // nothing more to buy: the coins stay
+    assert s[H_COINS] == 100.0
+}
+test "clamp_xz stops things at the gate while it is shut and at the east end of zone 6" {
+    let s = new_state()
+    init(mut s, 1)
+    s[H_ZONES] = 4.0
+    let (a, _az) = clamp_xz(s, 300.0, 0.0, 0.5)
+    assert (a - 48.3).abs() < 0.001
+    s[H_ZONES] = 5.0
+    let (b, _bz) = clamp_xz(s, 300.0, 0.0, 0.5)
+    assert (b - 73.4).abs() < 0.001
+    s[H_ZONES] = 6.0
+    let (c, _cz) = clamp_xz(s, 300.0, 0.0, 0.5)
+    assert (c - 101.4).abs() < 0.001
+    // the same at the north and south walls, and the west end
+    let (d, dz) = clamp_xz(s, 90.0, 30.0, 0.5)
+    assert (d - 90.0).abs() < 0.001
+    assert (dz - 9.7).abs() < 0.001
+    let (e, _ez) = clamp_xz(s, -60.0, 0.0, 0.5)
+    assert (e - (ARENA_X0 + 0.5)).abs() < 0.001
+    // a bullet that leaves the east end is gone
+    let t = new_state()
+    init(mut t, 2)
+    t[H_ZONES] = 6.0
+    t[H_PX] = 99.0
+    t[H_PZ] = 0.0
+    t[H_IN_AX] = 120.0
+    t[H_IN_AZ] = 0.0
+    t[H_IN_FIRE] = 1.0
+    step(mut t, 0.016)
+    t[H_IN_FIRE] = 0.0
+    for i in 0..60 { step(mut t, 0.016) }
+    assert t[BB] == 0.0
+}
+test "the map closes and opens with the gates: zone 5 and 6 cells are shut until their gate is paid" {
+    let s = new_state()
+    init(mut s, 3)
+    east_arena(mut s)
+    s[H_ZONES] = 4.0
+    s[H_PX] = 46.0
+    step(mut s, 0.016)
+    assert s[FB0 + cell_of(52.5, 0.0)] > 0.5
+    assert s[FB0 + cell_of(80.5, -8.0)] > 0.5
+    assert free_cells(s, 48.6, 110.0) == 0
+    s[H_ZONES] = 5.0
+    step(mut s, 0.016)
+    assert s[FB0 + cell_of(52.5, 0.0)] < 0.5
+    assert s[FB0 + cell_of(80.5, -8.0)] > 0.5
+    assert free_cells(s, 48.6, 73.4) > 300
+    assert free_cells(s, 74.0, 110.0) == 0
+    s[H_ZONES] = 6.0
+    step(mut s, 0.016)
+    assert s[FB0 + cell_of(80.5, -8.0)] < 0.5
+    assert free_cells(s, 74.0, 110.0) > 300
+    // the walls of the furnace blocks and the warehouse are not walkable
+    assert s[FB0 + cell_of(85.5, -4.5)] > 0.5
+    assert s[FB0 + cell_of(64.5, -1.5)] > 0.5
+}
+test "every walkable cell of zones 5 and 6 reaches the hero: from the gate, from the middle and from the east end" {
+    let s = new_state()
+    init(mut s, 4)
+    east_arena(mut s)
+    s[H_PX] = 46.0
+    s[H_PZ] = 0.0
+    step(mut s, 0.016)
+    assert unreached(s, false, 48.6, 101.0) == 0
+    assert unreached(s, true, 48.6, 101.0) == 0
+    assert free_cells(s, 48.6, 101.0) > 600
+    // the hero in the middle of zone 6 (the crossing of the figure of eight) and at the far end
+    s[H_PX] = 85.5
+    s[H_PZ] = 0.0
+    s[H_FLOWT] = 0.0
+    step(mut s, 0.016)
+    assert unreached(s, false, 48.6, 101.0) == 0
+    assert unreached(s, true, 48.6, 101.0) == 0
+    s[H_PX] = 99.0
+    s[H_PZ] = 0.0
+    s[H_FLOWT] = 0.0
+    step(mut s, 0.016)
+    assert unreached(s, false, 48.6, 101.0) == 0
+    assert unreached(s, true, 48.6, 101.0) == 0
+    // the hero behind the warehouse
+    s[H_PX] = 64.0
+    s[H_PZ] = 5.0
+    s[H_FLOWT] = 0.0
+    step(mut s, 0.016)
+    assert unreached(s, false, 48.6, 101.0) == 0
+    assert unreached(s, true, 48.6, 101.0) == 0
+}
+test "the dead placed in every lane of zones 5 and 6 walk to a hero at the gate of zone 5" {
+    let s = new_state()
+    init(mut s, 41)
+    east_arena(mut s)
+    s[H_PX] = 47.5
+    s[H_PZ] = 0.0
+    // zone 5: the plaza, both lanes round the warehouse, the east lane, the nook by the manhole, between the container and the warehouse
+    spawn_at(mut s, 0, 54.5, -8.0)
+    spawn_at(mut s, 0, 58.2, -7.0)
+    spawn_at(mut s, 0, 68.0, -8.0)
+    spawn_at(mut s, 0, 72.0, -4.0)
+    spawn_at(mut s, 0, 72.0, 4.0)
+    spawn_at(mut s, 0, 64.0, 5.0)
+    spawn_at(mut s, 0, 55.0, 5.0)
+    spawn_at(mut s, 0, 58.0, 6.4)
+    spawn_at(mut s, 0, 58.4, -1.5)
+    // zone 6: the west lane, the north, middle and south lanes, the arena and between the ingot stacks
+    spawn_at(mut s, 0, 77.0, -8.0)
+    spawn_at(mut s, 0, 77.0, 8.0)
+    spawn_at(mut s, 0, 78.0, 0.0)
+    spawn_at(mut s, 0, 88.0, -8.0)
+    spawn_at(mut s, 0, 85.5, 0.0)
+    spawn_at(mut s, 0, 88.0, 8.0)
+    spawn_at(mut s, 0, 96.0, -9.0)
+    spawn_at(mut s, 0, 93.5, 0.0)
+    spawn_at(mut s, 0, 99.0, 9.0)
+    spawn_at(mut s, 1, 100.0, 0.0)
+    spawn_at(mut s, 1, 82.0, -8.5)
+    for i in 0..4200 { step(mut s, 0.016) }
+    assert s[H_ALIVE] > 18.0
+    assert furthest(s) < 4.0
+    assert s[H_TELE] < 0.5
+}
+test "the dead placed in every lane walk to a hero in the last-stand arena at the east end" {
+    let s = new_state()
+    init(mut s, 42)
+    east_arena(mut s)
+    s[H_PX] = 99.0
+    s[H_PZ] = 0.0
+    spawn_at(mut s, 0, 52.2, -6.0)
+    spawn_at(mut s, 0, 51.0, 0.0)
+    spawn_at(mut s, 0, 52.0, 8.0)
+    spawn_at(mut s, 0, 66.0, -8.5)
+    spawn_at(mut s, 0, 72.5, 0.0)
+    spawn_at(mut s, 0, 62.0, 4.5)
+    spawn_at(mut s, 0, 58.4, -1.5)
+    spawn_at(mut s, 0, 58.0, 6.4)
+    spawn_at(mut s, 0, 76.5, -8.0)
+    spawn_at(mut s, 0, 77.0, 0.0)
+    spawn_at(mut s, 0, 80.0, 8.5)
+    spawn_at(mut s, 0, 85.5, -8.0)
+    spawn_at(mut s, 0, 85.5, 0.0)
+    spawn_at(mut s, 0, 85.5, 8.0)
+    spawn_at(mut s, 1, 90.0, 0.0)
+    spawn_at(mut s, 0, 94.0, -9.0)
+    spawn_at(mut s, 0, 94.0, 9.0)
+    for i in 0..4200 { step(mut s, 0.016) }
+    assert s[H_ALIVE] > 14.0
+    assert furthest(s) < 4.0
+    assert s[H_TELE] < 0.5
+}
+/// One brute (kind 2) or the boss (kind 3) set down at (sx, sz) with the hero at (hx, hz) and all gates open. The tests then play 80 s.
+fn lone(mut s: [f32], kind: u64, sx: f32, sz: f32, hx: f32, hz: f32) {
+    east_arena(mut s)
+    s[H_PX] = hx
+    s[H_PZ] = hz
+    spawn_at(mut s, kind, sx, sz)
+}
+test "a brute from every lane of zones 5 and 6 reaches a hero at the gate and one in the arena without being stuck" {
+    let w0_0 = new_state()
+    init(mut w0_0, 43)
+    lone(mut w0_0, 2, 57.0, -8.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_0, 0.016) }
+    assert zdist(w0_0, 0) < 4.0
+    assert w0_0[H_TELE] < 0.5
+    let w0_1 = new_state()
+    init(mut w0_1, 43)
+    lone(mut w0_1, 2, 55.0, 5.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_1, 0.016) }
+    assert zdist(w0_1, 0) < 4.0
+    assert w0_1[H_TELE] < 0.5
+    let w0_2 = new_state()
+    init(mut w0_2, 43)
+    lone(mut w0_2, 2, 70.0, 4.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_2, 0.016) }
+    assert zdist(w0_2, 0) < 4.0
+    assert w0_2[H_TELE] < 0.5
+    let w0_3 = new_state()
+    init(mut w0_3, 43)
+    lone(mut w0_3, 2, 72.0, -8.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_3, 0.016) }
+    assert zdist(w0_3, 0) < 4.0
+    assert w0_3[H_TELE] < 0.5
+    let w0_4 = new_state()
+    init(mut w0_4, 43)
+    lone(mut w0_4, 2, 80.0, 8.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_4, 0.016) }
+    assert zdist(w0_4, 0) < 4.0
+    assert w0_4[H_TELE] < 0.5
+    let w0_5 = new_state()
+    init(mut w0_5, 43)
+    lone(mut w0_5, 2, 85.5, 0.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_5, 0.016) }
+    assert zdist(w0_5, 0) < 4.0
+    assert w0_5[H_TELE] < 0.5
+    let w1_0 = new_state()
+    init(mut w1_0, 43)
+    lone(mut w1_0, 2, 57.0, -8.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_0, 0.016) }
+    assert zdist(w1_0, 0) < 4.0
+    assert w1_0[H_TELE] < 0.5
+    let w1_1 = new_state()
+    init(mut w1_1, 43)
+    lone(mut w1_1, 2, 55.0, 5.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_1, 0.016) }
+    assert zdist(w1_1, 0) < 4.0
+    assert w1_1[H_TELE] < 0.5
+    let w1_2 = new_state()
+    init(mut w1_2, 43)
+    lone(mut w1_2, 2, 70.0, 4.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_2, 0.016) }
+    assert zdist(w1_2, 0) < 4.0
+    assert w1_2[H_TELE] < 0.5
+    let w1_3 = new_state()
+    init(mut w1_3, 43)
+    lone(mut w1_3, 2, 72.0, -8.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_3, 0.016) }
+    assert zdist(w1_3, 0) < 4.0
+    assert w1_3[H_TELE] < 0.5
+    let w1_4 = new_state()
+    init(mut w1_4, 43)
+    lone(mut w1_4, 2, 80.0, 8.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_4, 0.016) }
+    assert zdist(w1_4, 0) < 4.0
+    assert w1_4[H_TELE] < 0.5
+    let w1_5 = new_state()
+    init(mut w1_5, 43)
+    lone(mut w1_5, 2, 85.5, 0.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_5, 0.016) }
+    assert zdist(w1_5, 0) < 4.0
+    assert w1_5[H_TELE] < 0.5
+}
+// the boss stops to slam from about 8 m, which counts as arrived
+test "the boss from every lane of zones 5 and 6 reaches a hero at the gate and one in the arena without being stuck" {
+    let w0_0 = new_state()
+    init(mut w0_0, 43)
+    lone(mut w0_0, 3, 52.0, 0.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_0, 0.016) }
+    assert zdist(w0_0, 0) < 9.0
+    assert w0_0[H_TELE] < 0.5
+    let w0_1 = new_state()
+    init(mut w0_1, 43)
+    lone(mut w0_1, 3, 58.0, -8.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_1, 0.016) }
+    assert zdist(w0_1, 0) < 9.0
+    assert w0_1[H_TELE] < 0.5
+    let w0_2 = new_state()
+    init(mut w0_2, 43)
+    lone(mut w0_2, 3, 71.0, 5.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_2, 0.016) }
+    assert zdist(w0_2, 0) < 9.0
+    assert w0_2[H_TELE] < 0.5
+    let w0_3 = new_state()
+    init(mut w0_3, 43)
+    lone(mut w0_3, 3, 64.0, 5.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_3, 0.016) }
+    assert zdist(w0_3, 0) < 9.0
+    assert w0_3[H_TELE] < 0.5
+    let w0_4 = new_state()
+    init(mut w0_4, 43)
+    lone(mut w0_4, 3, 80.0, -8.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_4, 0.016) }
+    assert zdist(w0_4, 0) < 9.0
+    assert w0_4[H_TELE] < 0.5
+    let w0_5 = new_state()
+    init(mut w0_5, 43)
+    lone(mut w0_5, 3, 85.5, 0.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_5, 0.016) }
+    assert zdist(w0_5, 0) < 9.0
+    assert w0_5[H_TELE] < 0.5
+    let w0_6 = new_state()
+    init(mut w0_6, 43)
+    lone(mut w0_6, 3, 80.0, 8.0, 47.5, 0.0)
+    for i in 0..5000 { step(mut w0_6, 0.016) }
+    assert zdist(w0_6, 0) < 9.0
+    assert w0_6[H_TELE] < 0.5
+    let w1_0 = new_state()
+    init(mut w1_0, 43)
+    lone(mut w1_0, 3, 52.0, 0.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_0, 0.016) }
+    assert zdist(w1_0, 0) < 9.0
+    assert w1_0[H_TELE] < 0.5
+    let w1_1 = new_state()
+    init(mut w1_1, 43)
+    lone(mut w1_1, 3, 58.0, -8.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_1, 0.016) }
+    assert zdist(w1_1, 0) < 9.0
+    assert w1_1[H_TELE] < 0.5
+    let w1_2 = new_state()
+    init(mut w1_2, 43)
+    lone(mut w1_2, 3, 71.0, 5.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_2, 0.016) }
+    assert zdist(w1_2, 0) < 9.0
+    assert w1_2[H_TELE] < 0.5
+    let w1_3 = new_state()
+    init(mut w1_3, 43)
+    lone(mut w1_3, 3, 64.0, 5.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_3, 0.016) }
+    assert zdist(w1_3, 0) < 9.0
+    assert w1_3[H_TELE] < 0.5
+    let w1_4 = new_state()
+    init(mut w1_4, 43)
+    lone(mut w1_4, 3, 80.0, -8.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_4, 0.016) }
+    assert zdist(w1_4, 0) < 9.0
+    assert w1_4[H_TELE] < 0.5
+    let w1_5 = new_state()
+    init(mut w1_5, 43)
+    lone(mut w1_5, 3, 85.5, 0.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_5, 0.016) }
+    assert zdist(w1_5, 0) < 9.0
+    assert w1_5[H_TELE] < 0.5
+    let w1_6 = new_state()
+    init(mut w1_6, 43)
+    lone(mut w1_6, 3, 80.0, 8.0, 99.6, 1.0)
+    for i in 0..5000 { step(mut w1_6, 0.016) }
+    assert zdist(w1_6, 0) < 9.0
+    assert w1_6[H_TELE] < 0.5
+}
+test "the dead come out of the windows and manholes of zone 5 and zone 6 once their gates are open, and not before" {
+    let s = new_state()
+    init(mut s, 5)
+    quiet_arena(mut s)
+    s[H_PX] = 68.0
+    s[H_PZ] = -6.0
+    s[H_ZONES] = 5.0
+    let w5: u64 = 0
+    let h5: u64 = 0
+    let beyond: u64 = 0
+    for i in 0..300 {
+        let (x, z) = pick_spawn(mut s, false)
+        if x > 50.0 && z < -9.0 { w5 += 1 }
+        if x > 50.0 && z > 7.0 && z < 8.0 { h5 += 1 }
+        if x > 72.6 { beyond += 1 }
+        assert z < -9.0 || (z > 7.0 && z < 8.0) || x < -18.0
+    }
+    assert w5 > 20
+    assert h5 > 8
+    assert beyond == 0
+    s[H_ZONES] = 6.0
+    s[H_PX] = 90.0
+    let w6: u64 = 0
+    let h6: u64 = 0
+    for i in 0..300 {
+        let (x, z) = pick_spawn(mut s, false)
+        if x > 78.0 && z < -9.0 { w6 += 1 }
+        if x > 77.0 && z > 7.0 && z < 8.0 { h6 += 1 }
+        assert x < 100.6
+        assert x > ARENA_X0 - 0.7
+    }
+    assert w6 > 20
+    assert h6 > 8
+    // the big ones come through the north windows of the new zones too
+    let big6: u64 = 0
+    for i in 0..60 {
+        let (bx, bz) = pick_spawn(mut s, true)
+        assert bz < -9.0
+        if bx > 78.0 { big6 += 1 }
+    }
+    assert big6 > 3
+}
+test "spawn sites in the new zones are walkable once the flow field is built" {
+    let s = new_state()
+    init(mut s, 6)
+    east_arena(mut s)
+    s[H_PX] = 90.0
+    s[H_PZ] = 0.0
+    step(mut s, 0.016)
+    for i in 0..200 {
+        let (x, z) = pick_spawn(mut s, false)
+        assert s[FD0 + cell_of(x, z)] < 9000.0
+        let (bx, bz) = pick_spawn(mut s, true)
+        assert s[FD1 + cell_of(bx, -7.8)] < 9000.0
+    }
 }

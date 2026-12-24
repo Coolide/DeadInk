@@ -1,0 +1,46 @@
+// The map of zones 5 (freight yard) and 6 (foundry) as plain data: no three.js, no DOM, so Node tools and the Blood tests can read the same numbers the art is built from.
+// Blood owns the rules (blood/sim.blood). The gate positions, spawn lists and colliders below are mirrored there; `node tools/zonecheck.mjs` compares them.
+export const GATE_X = [-2.0, 20.6, 36.0, 49.3, 74.4];          // where each gate stands. Gate k opens zone k + 2.
+export const GATE_PRICE = [500, 1200, 2200, 3200, 4500];
+export const ARENA = { x0: -19.3, x1: 101.5, z: 10.2 };
+export const ZONE_NAMES = ['the plaza', 'main street', 'pressworks', 'loading dock', 'freight yard', 'the foundry'];
+export const ZONE_SUB = ['', 'the street is open', 'the dead are in the yard now', 'the loading dock', 'the freight yard', 'the foundry'];
+export const ZONE_COUNT = 6;
+/** The zone (0 to 5) a hero standing at x is in. Gate 2's wall is 1.4 m thick, so its zone starts a little later. */
+export function zoneAt(x) { let z = 0; for (let k = 0; k < GATE_X.length; k++) if (x > GATE_X[k] + (k === 1 ? .8 : 0)) z = k + 1; return z; }
+
+// The north wall: shopfronts and works in 7 m bays. The panes the dead break out of are at the bay start + 1.7 and + 5.5 (see WIN_X).
+export const WIN_X5 = [55.5, 58.7, 62.5, 65.7, 69.5];
+export const WIN_X6 = [79.7, 83.5, 86.7, 90.5, 93.7, 97.5];
+export const HOLE_X5 = [58.0];
+export const HOLE_X6 = [78.5, 88.0, 96.0];
+
+// ---------------------------------------------------------------- props
+// type: what the art builder draws. x, z, rot: where. hx, hz: the collider (hz -1 = circle of radius hx; no collider when `solid` is false).
+const P = (type, x, z, rot, hx, hz, o = {}) => ({ type, x, z, rot, hx, hz, solid: true, ...o });
+const D = (type, x, z, rot = 0, o = {}) => ({ type, x, z, rot, hx: 0, hz: 0, solid: false, ...o });   // decoration only: nothing to bump into
+
+export const ZONE5 = [
+  // gate 4: two walls with a 7.2 m door between them
+  P('gatewall', 49.3, -6.9, 0, .8, 3.3, { gate: 4 }), P('gatewall', 49.3, 6.9, 0, .8, 3.3, { gate: 4 }),
+  P('cranebase', 51.4, -9.0, 0, 1.3, 1.2),
+  P('booth', 51.4, 5.2, 0, .95, .95),
+  P('fence', 53.8, -8.9, Math.PI / 2, 1.3, .12),                                                      // a chain-link panel closing the crane's corner
+  P('container', 56.0, -1.0, Math.PI / 2, 3.05, 1.22, { c: 0 }),
+  P('forklift', 53.8, 8.6, Math.PI / 2, .75, 1.3), P('pallets', 56.4, 8.8, .15, .65, .65),
+  P('warehouse', 64.0, -1.6, 0, 4.4, 3.4),
+  P('wagon', 62.3, 8.9, 0, 3.1, 1.3, { kind: 'tank' }), P('wagon', 68.7, 8.9, 0, 3.1, 1.3, { kind: 'flat' }),
+];
+export const ZONE6 = [
+  P('gatewall', 74.4, -6.9, 0, .8, 3.3, { gate: 5 }), P('gatewall', 74.4, 6.9, 0, .8, 3.3, { gate: 5 }),
+  P('furnace', 85.5, -4.25, 0, 5.9, 1.75, { n: 0 }), P('furnace', 85.5, 4.25, 0, 5.9, 1.75, { n: 1 }),
+  P('ladle', 96.5, 0, 0, 1.4, -1),                                    // the casting pit: a ladle on its stand, a pillar to run round in the last-stand arena
+  P('slagpot', 98.2, -5.8, 0, .9, -1), P('slagpot', 98.2, 5.8, 0, .9, -1),
+];
+export const ZONE_PROPS = [...ZONE5, ...ZONE6];
+
+/** The sim's collider rows [x, z, half width, half depth, turn] for everything solid. */
+export function zoneColliders() { return ZONE_PROPS.filter((p) => p.solid).map((p) => [p.x, p.z, p.hx, p.hz, p.rot]); }
+
+// The colliders of zones 1 to 4 as web/src/world.js lists them (the same rows as `load_props` in blood/sim.blood), so the Node tools can walk the whole map.
+export const OLD = [[-14, -7, .55, .55, 0], [-12.6, -7.6, .44, .44, .5], [-13.4, -6, .385, .385, .2], [-15.6, -7.4, .43, -1, 0], [-16.4, -6.4, .43, -1, 0], [-9, 2.4, 1.3, .4, .2], [9.5, -3.4, 1.3, .4, -.3], [14, 4, 1.3, .4, 1.3], [17.6, -8, .55, .55, 0], [18.3, -7, .44, .44, .3], [17, 8.2, .43, -1, 0], [26, -8.4, .715, .715, 0], [27.4, -8.2, .55, .55, 0], [45, -8, .43, -1, 0], [45.9, -7.2, .43, -1, 0], [45.4, 8.4, .43, -1, 0], [-10, -7.2, .95, 2.2, 1.25], [10.6, 7.2, .95, 2.2, -.55], [30, -6, 2.2, 1.1, 0], [41, 5.4, 2.2, 1.1, .2], [31, 6.6, 2.2, 1.1, -.15], [44, -3, .9, .8, .5], [44, -1.2, .9, .8, .5], [44, .6, .9, .8, .5], [27, 9.6, .25, -1, 0], [38, 9.6, .25, -1, 0], [27, -9.6, .25, -1, 0], [38, -9.6, .25, -1, 0]];
