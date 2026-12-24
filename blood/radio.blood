@@ -76,10 +76,10 @@ const RD_TX: f32 = 42.2
 const RD_TZ: f32 = -5.9
 /// The relay box of zone k + 1 (k 0 to 5), one per zone along the south side of the street, clear of every prop and manhole (tools/zonecheck-style scan in tools/radio.mjs). x and z.
 fn rd_relay_x(k: u64) -> f32 {
-    match k { 0 => -8.0, 1 => 14.4, 2 => 27.0, 3 => 43.4, 4 => 62.5, _ => 84.0 }
+    match k { 0 => -8.0, 1 => 14.4, 2 => 27.0, 3 => 44.6, 4 => 62.5, _ => 84.0 }
 }
 fn rd_relay_z(k: u64) -> f32 {
-    match k { 0 => 7.2, 1 => 7.2, 2 => 7.0, 3 => 7.6, 4 => 6.5, _ => 7.4 }
+    match k { 0 => 7.2, 1 => 7.2, 2 => 7.0, 3 => 6.3, 4 => 6.5, _ => 7.4 }
 }
 
 // ---------------------------------------------------------------- the unlock table (the story: 12 transmissions)
