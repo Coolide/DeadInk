@@ -23,7 +23,8 @@ function stats(m, N) {
   let sq = 0; for (let i = 0; i < N * 2; i++) sq += m[i] * m[i];
   const NN = 4096, E = bands.map(() => 0), mono = new Float32Array(N); for (let i = 0; i < N; i++) mono[i] = (m[i * 2] + m[i * 2 + 1]) * 0.5;
   for (let s = 0; s + NN < N; s += NN * 24) { const re = new Float64Array(NN), im = new Float64Array(NN); for (let i = 0; i < NN; i++) re[i] = mono[s + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / NN)); fft(re, im); for (let k = 1; k < NN / 2; k++) { const f = k * SR / NN, p = re[k] * re[k] + im[k] * im[k]; bands.forEach(([a, z], j) => { if (f >= a && f < z) E[j] += p; }); } }
-  const tot = E.reduce((a, c) => a + c, 0) || 1; return { rms: Math.sqrt(sq / (2 * N)), lufs: lufs(m, N), sh: E.map((e) => e / tot * 100) };
+  const tot = E.reduce((a, c) => a + c, 0) || 1; let lr = 0, ll = 0, rr = 0; for (let i = 0; i < N; i++) { lr += m[i * 2] * m[i * 2 + 1]; ll += m[i * 2] ** 2; rr += m[i * 2 + 1] ** 2; }
+  return { rms: Math.sqrt(sq / (2 * N)), lufs: lufs(m, N), corr: lr / Math.sqrt(ll * rr + 1e-30), sh: E.map((e) => e / tot * 100) };
 }
 let bad = 0;
 for (const t of list) {
@@ -31,7 +32,7 @@ for (const t of list) {
   console.log(`\n== track ${t} "${TRACK_NAMES[t]}": whole mix before the master, rms ${sf.rms.toFixed(4)}`);
   for (let g = 0; g < names.length; g++) {
     const m = b.music(sc, base + (1 << g)).slice(), st = stats(m, m.length / 2); for (let i = 0; i < m.length; i++) sum[i] += m[i];
-    console.log(`  ${String(g).padStart(2)} ${names[g].padEnd(22)} rms ${st.rms.toFixed(4)}  ${(20 * Math.log10((st.rms + 1e-9) / sf.rms)).toFixed(1).padStart(6)} dB (K-weighted ${(st.lufs - sf.lufs).toFixed(1).padStart(6)} dB) under the mix   spectrum below 150 Hz ${st.sh[0].toFixed(0).padStart(3)} %  150-2500 ${st.sh[1].toFixed(0).padStart(3)} %  above ${st.sh[2].toFixed(0).padStart(3)} %`);
+    console.log(`  ${String(g).padStart(2)} ${names[g].padEnd(22)} rms ${st.rms.toFixed(4)}  ${(20 * Math.log10((st.rms + 1e-9) / sf.rms)).toFixed(1).padStart(6)} dB (K-weighted ${(st.lufs - sf.lufs).toFixed(1).padStart(6)} dB) under the mix   spectrum below 150 Hz ${st.sh[0].toFixed(0).padStart(3)} %  150-2500 ${st.sh[1].toFixed(0).padStart(3)} %  above ${st.sh[2].toFixed(0).padStart(3)} %  L/R ${st.corr.toFixed(2)}`);
   }
   let d = 0; for (let i = 0; i < sum.length; i++) d += (sum[i] - full[i]) ** 2; const dr = Math.sqrt(d / sum.length);
   const ok = dr < sf.rms * 0.02; if (!ok) bad++;

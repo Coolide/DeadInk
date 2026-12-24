@@ -460,6 +460,13 @@ priv fn m2_edges(mut out: [f32], frames: u64) {
         out[j * 2 + 1] = out[j * 2 + 1] * g
     }
 }
+/// Sets the loudest sample of the loop to `target` (a linear gain, so nothing is clipped): the master's own peak search also sees the start-up of its filters.
+priv fn m2_norm(mut out: [f32], frames: u64, target: f32) {
+    let pk: f32 = 0.0001
+    for i in 0..frames * 2 { if out[i].abs() > pk { pk = out[i].abs() } }
+    let g: f32 = target / pk
+    for i in 0..frames * 2 { out[i] = out[i] * g }
+}
 /// Plays one bar of a bass riff string: the fuzz bass on each note, optionally the same note an octave up (`octv`, a brighter fuzz) and a palm-muted guitar (`gtr`).
 priv fn m2_riff(mut out: [f32], mut bus: [f32], b0: u64, six: u64, root: f32, pat: str, vel: f32, drive: f32, octv: f32, gtr: f32, seed: u64) {
     for st in 0..16 {
@@ -726,6 +733,117 @@ priv fn track_undertow(mut out: [f32], mut bus: [f32], six: u64, stem: u64) {
     }
 }
 
+// ---------------------------------------------------------------- 10 Last Edition
+// D minor, 60 BPM, 11 bars of 4 s (44 s). A solo piano sings a falling fifth (A to D, then F to Bb, D to G, E to A) over Dm, Bb, Gm, A; a cello enters in bar 2 and takes the motif an
+// octave down in bar 4; a string bed grows under it; from bar 6 a soft timpani heartbeat and violins; bars 8-9 are the swell (Bb, A) with choir and high strings carrying the motif
+// at the top of the range, and bar 10 settles on Dm with a piano arpeggio that runs back into bar 0. Letters in the melody strings are eighths: base note G3 = 55, a = 55 ... z = 80.
+priv fn m2_e_ci(bar: u64) -> u64 { if bar < 8 { bar % 4 } else if bar == 8 { 1 } else if bar == 9 { 3 } else { 0 } }
+/// four notes of a chord, low to high (root, fifth, octave, upper third): Dm, Bb, Gm, A
+priv fn m2_e_ch(ci: u64, k: u64) -> f32 {
+    if ci == 0 { pick4(k, 50.0, 57.0, 62.0, 65.0) } else if ci == 1 { pick4(k, 46.0, 53.0, 58.0, 62.0) } else if ci == 2 { pick4(k, 43.0, 50.0, 55.0, 58.0) } else { pick4(k, 45.0, 52.0, 57.0, 61.0) }
+}
+/// the piano's top line, eight eighths a bar ('.' rest, '-' hold)
+priv fn m2_e_mel(bar: u64) -> str {
+    if bar == 0 { "o---h---" } else if bar == 1 { "k---d---" } else if bar == 2 { "t-r-p-m-" } else if bar == 3 { "v-w-v-o-" }
+    else if bar == 4 { "o-t-r-o-" } else if bar == 5 { "p-t-r-p-" } else if bar == 6 { "t---y-w-" } else if bar == 7 { "v---z-y-" }
+    else if bar == 8 { "w-t-r-p-" } else if bar == 9 { "v-q-o-j-" } else { "t-------" }
+}
+/// the cello line (base note D2 = 38, a = 38): bars 2-3 low held notes, bars 4-7 the falling fifth an octave under the piano, then the low swell
+priv fn m2_e_cel(bar: u64) -> str {
+    if bar == 2 { "f-------" } else if bar == 3 { "h-------" } else if bar == 4 { "h---a---" } else if bar == 5 { "p---i---" } else if bar == 6 { "m---f---" } else if bar == 7 { "o---h---" }
+    else if bar == 8 { "i-------" } else if bar == 9 { "o---h---" } else if bar == 10 { "a-------" } else { "........" }
+}
+/// plays an eight-slot line: kind 0 felt piano, 1 cello; a note lasts until the next one (the '-' after it)
+priv fn m2_e_line(mut out: [f32], mut bus: [f32], fr: u64, b0: u64, six: u64, base: f32, pat: str, vel: f32, kind: u64, pan: f32, send: f32, seed: u64) {
+    let eighth: u64 = 2 * six
+    for j in 0..8 {
+        let c: u8 = pat.byte(j)
+        let off: f32 = m2_ln(c)
+        if off >= 0.0 {
+            let n: u64 = 1
+            for q in 1..8 {
+                let at: u64 = j + q
+                if at < 8 {
+                    if pat.byte(at) == 45 && n == q { n = q + 1 }
+                }
+            }
+            let at: u64 = (b0 * six) + j * eighth
+            if kind == 0 { felt(mut out, mut bus, fr, at, base + off, vel * (if j == 0 { 1.0 } else { 0.85 }), pan, send, seed + j * 5) }
+            else { cello(mut out, mut bus, at, base + off, n * eighth - 3000, vel, pan, send, seed + j * 5) }
+        }
+    }
+}
+/// stem groups of track 10: 0 piano, 1 cello, 2 string bed, 3 high strings, 4 choir, 5 low pulse (basses and timpani)
+priv fn track_edition(mut out: [f32], mut bus: [f32], six: u64, stem: u64) {
+    let bar_f: u64 = 16 * six
+    let frames: u64 = 11 * bar_f
+    let eighth: u64 = 2 * six
+    for bar in 0..11 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let bf: f32 = bar.to_f32()
+        let sd: u64 = 52000 + bar * 90
+        let ci: u64 = m2_e_ci(bar)
+        // ---- piano: the rolling left hand (eighths), the singing right hand
+        if m2_on(stem, 0) {
+            let lh: [f32; 8] = [0.0, 1.0, 2.0, 3.0, 2.0, 1.0, 2.0, 1.0]
+            let lv: f32 = if bar < 4 { 0.42 } else if bar < 8 { 0.34 } else { 0.38 }
+            for j in 0..8 {
+                let k: u64 = lh[j].to_u64()
+                felt(mut out, mut bus, frames, at0 + j * eighth, m2_e_ch(ci, k), lv * (if j % 4 == 0 { 1.0 } else { 0.78 }), -0.25 + 0.07 * j.to_f32(), 0.45, sd + j * 3)
+            }
+            let mv: f32 = if bar < 8 { 0.62 } else if bar == 10 { 0.5 } else { 0.5 }
+            m2_e_line(mut out, mut bus, frames, b0, six, 55.0, m2_e_mel(bar), mv, 0, 0.12, 0.5, sd + 40)
+            if bar >= 4 && bar < 8 { m2_e_line(mut out, mut bus, frames, b0, six, 67.0, m2_e_mel(bar), mv * 0.4, 0, 0.2, 0.5, sd + 80) }
+        }
+        // ---- cello
+        if m2_on(stem, 1) && bar >= 2 { m2_e_line(mut out, mut bus, frames, b0, six, 38.0, m2_e_cel(bar), 0.5 + 0.04 * bf, 1, -0.2, 0.45, sd + 120) }
+        // ---- the string bed: three chord tones, slow attack, growing
+        if m2_on(stem, 2) && bar >= 2 {
+            let v: f32 = if bar < 4 { 0.16 } else if bar < 8 { 0.28 + 0.03 * (bf - 4.0) } else if bar < 10 { 0.45 } else { 0.34 }
+            for k in 0..3 { strn(mut out, mut bus, at0, m2_e_ch(ci, k) + (if k == 0 { 0.0 } else { 12.0 }), bar_f + 12000, v, 0.2 + 0.02 * bf, 40000, 1, 0.5, sd + 160 + k) }
+        }
+        // ---- the high strings: from bar 6, a line at the top
+        if m2_on(stem, 3) && bar >= 6 {
+            let v: f32 = if bar < 8 { 0.26 } else { 0.45 }
+            for k in 0..2 { strn(mut out, mut bus, at0, m2_e_ch(ci, 2 + k) + 12.0, bar_f + 8000, v, 0.35 + 0.03 * bf, 36000, 1, 0.55, sd + 200 + k) }
+            if bar >= 8 && bar < 10 {
+                let ml: str = m2_e_mel(bar)
+                for j in 0..8 {
+                    let c: u8 = ml.byte(j)
+                    let off: f32 = m2_ln(c)
+                    if off >= 0.0 {
+                        let n: u64 = 1
+                        for q in 1..8 {
+                            let at: u64 = j + q
+                            if at < 8 { if ml.byte(at) == 45 && n == q { n = q + 1 } }
+                        }
+                        strn(mut out, mut bus, at0 + j * eighth, 55.0 + off + 12.0, n * eighth - 1500, 0.55, 0.5, 8000, 1, 0.55, sd + 240 + j)
+                    }
+                }
+            }
+        }
+        // ---- the choir: ooh to aah over the swell
+        if m2_on(stem, 4) && (bar == 8 || bar == 9 || bar == 10) {
+            let cv: f32 = if bar == 10 { 0.3 } else { 0.5 }
+            let rl: u64 = if bar == 10 { 60000 } else { 14000 }
+            for k in 0..3 { choir(mut out, mut bus, at0, m2_e_ch(ci, k + 1) + 12.0, bar_f - 3000, rl, cv * (1.0 - 0.15 * k.to_f32()), 0.0, if bar == 9 { 1.0 } else { 0.7 }, 0.6, sd + 280 + k) }
+        }
+        // ---- the heartbeat and the basses
+        if m2_on(stem, 5) {
+            if bar >= 4 { strn(mut out, mut bus, at0, m2_e_ch(ci, 0) - 12.0, bar_f + 6000, 0.45, 0.1, 30000, 1, 0.4, sd + 320) }
+            if bar >= 6 && bar < 10 {
+                let tv: f32 = 0.3 + 0.1 * (bf - 6.0)
+                m2_timp(mut out, mut bus, at0, 38.0, tv, 0.0, 3.0, 0.5)
+                m2_timp(mut out, mut bus, at0 + 6 * six, 38.0, tv * 0.7, 0.0, 3.0, 0.5)
+                m2_timp(mut out, mut bus, at0 + 8 * six, 38.0, tv * 0.85, 0.0, 3.0, 0.5)
+                if bar == 8 || bar == 9 { m2_timp(mut out, mut bus, at0 + 14 * six, 45.0, tv * 0.8, 0.0, 3.0, 0.5) }
+            }
+            if bar == 8 { m2_timp(mut out, mut bus, at0, 33.0, 0.8, 0.0, 2.2, 0.5) }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the dispatcher
 /// Renders music track `track` (8 to 12) as interleaved stereo into `out`; returns the frames. It zeroes `out` itself (sound.blood's `music` does that only for 0 to 7).
 /// Ids 1000 and up are for measuring, not for the game: 1000 + 100 * (track - 8) + stem renders that track with only the stem groups of the mask `stem` (0 = all),
@@ -741,14 +859,16 @@ pub fn music2(mut out: [f32], track: u32) -> u32 {
     for i in 0..out.len() { out[i] = 0.0 }
     let bus: Vec<f32> = []
     for i in 0..out.len() { bus.push(0.0) }
-    if t == 8 { track_gravity(mut out, mut bus, six, stem) } else if t == 9 { track_undertow(mut out, mut bus, six, stem) }
+    if t == 8 { track_gravity(mut out, mut bus, six, stem) } else if t == 9 { track_undertow(mut out, mut bus, six, stem) } else if t == 10 { track_edition(mut out, mut bus, six, stem) }
     fold(mut out, frames)
     fold(mut bus, frames)
     let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
-    if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) } else if t == 9 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) }
+    if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) } else if t == 9 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else if t == 10 { hall(mut out, bus, frames, 0.6, 0.92, 0.35, 1.2) }
     if !stems {
-        if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) } else if t == 9 { master(mut out, frames, 0.9, 0.25, 1.0, 2.2, 0.58, arc, 0.85) }
         m2_edges(mut out, frames)
+        if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) } else if t == 9 { master(mut out, frames, 0.9, 0.25, 1.0, 2.2, 0.58, arc, 0.85) } else if t == 10 { arc = [1.35, 1.15, 1.0, 1.0, 1.0]; master(mut out, frames, 0.12, 0.3, 1.0, 1.5, 0.5, arc, 0.85) }
+        m2_edges(mut out, frames)
+        m2_norm(mut out, frames, 0.85)
     }
     frames.to_u32()
 }
