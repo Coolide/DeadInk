@@ -221,13 +221,12 @@ export function press(parent) {
   tintR(PU.plate, '#c8ccdc'); B.box(4.0, .06, .06, 0, 2.97, -.3);                                                                                            // the ink manifold
   for (let i = 0; i < 4; i++) B.region(...PU.ink(i)).ink('#ffffff').box(.12, .08, .08, X[i], 2.97, -.3);
   B.region(...PU.paper).ink('#ffffff').quad([-1.7, 2.62, .62], [2.0, 2.62, .62], [2.0, 2.62, -.62], [-1.7, 2.62, -.62], 3, 1);                                      // the paper web running over the units
-  B.quad([-1.7, 2.665, -.62], [2.0, 2.665, -.62], [2.0, 2.665, .62], [-1.7, 2.665, .62]);                                                                      // (the same web seen from below, so it has two faces)
   B.region(...PU.gear).ink('#ffffff'); for (const s of [-1, 1]) { B.at(s * 2.155, 1.55, .15, 0, 0, -s * Math.PI / 2); disc(B, .34, 0, 14, true); B.at(); }   // gear covers on the end faces
   B.region(0, 0, 1, 1);
   // the paper reel on its arms
   B.region(...PU.plate).ink('#7a8098'); for (const z of [-.78, .78]) bevel(B, .12, .72, .1, -1.62, 2.96, z, .02);
   B.region(...PU.reel).ink('#ffffff'); B.at(-1.62, 3.25, 0, Math.PI / 2, 0, 0).tube(.46, .46, 1.3, 18, -.65).at();
-  B.region(...PU.paper).ink('#ffffff').quad([-1.15, 2.64, .62], [-1.15, 2.64, -.62], [-1.15, 3.25, -.62], [-1.15, 3.25, .62]).quad([-1.17, 2.64, -.62], [-1.17, 2.64, .62], [-1.17, 3.25, .62], [-1.17, 3.25, -.62]);   // the web leaving the reel
+  B.region(...PU.paper).ink('#ffffff').quad([-1.16, 2.64, .62], [-1.16, 2.64, -.62], [-1.16, 3.25, -.62], [-1.16, 3.25, .62]);   // the web leaving the reel (one quad: the material is double sided, a second face 2 cm behind it only fought with it)
   B.at(-1.62, 3.25, .652, Math.PI / 2, 0, 0); disc(B.region(...PU.gear), .46, 0, 18, true); B.at(); B.at(-1.62, 3.25, -.652, -Math.PI / 2, 0, 0); disc(B, .46, 0, 18, true); B.at();
   tintR(PU.plate, '#aeb4cc'); B.at(-1.62, 3.25, 0, Math.PI / 2, 0, 0).tube(.07, .07, 1.5, 8, -.75).at();                                                    // the spindle
   B.mesh(pm, g, { crease: 40 });
