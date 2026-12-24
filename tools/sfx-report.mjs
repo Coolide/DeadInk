@@ -5,6 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { loadBlood } from '../web/src/sim.js';
 import { SFX } from '../web/src/layout.js';
+import { SFX2 } from '../web/src/sfxmap.js';   // round 5: audio.js merges these names into VOL, GAP and VARIANTS; node tools/sfx-lego.mjs measures them
 import { VOL, GAP, VARIANTS } from '../web/src/audio.js';
 const wasm = await readFile(new URL('../web/wasm/deadink.wasm', import.meta.url));
 globalThis.fetch = async () => ({ arrayBuffer: async () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
@@ -26,8 +27,8 @@ console.log(`${Object.keys(SFX).length} effects rendered in ${ms.toFixed(0)} ms`
 const fails = [], names = Object.keys(SFX), ids = Object.values(SFX).sort((x, y) => x - y);
 ids.forEach((id, i) => { if (id !== i) fails.push(`SFX ids are not 0..${ids.length - 1} without gaps or repeats (found ${id} at position ${i})`); });
 for (const n of names) if (VOL[variantOf[n] ?? n] === undefined) fails.push(`${n}: no VOL entry (play() would use .5)`);
-for (const [base, list] of Object.entries(VARIANTS)) for (const v of list) if (!(v in SFX)) fails.push(`VARIANTS ${base}: ${v} is not in SFX`);
-for (const [tbl, nm] of [[VOL, 'VOL'], [GAP, 'GAP'], [VARIANTS, 'VARIANTS']]) for (const k of Object.keys(tbl)) if (!(k in SFX)) fails.push(`${nm} has "${k}", which is not an effect`);
+for (const [base, list] of Object.entries(VARIANTS)) for (const v of list) if (!(v in SFX) && !(v in SFX2)) fails.push(`VARIANTS ${base}: ${v} is not in SFX`);
+for (const [tbl, nm] of [[VOL, 'VOL'], [GAP, 'GAP'], [VARIANTS, 'VARIANTS']]) for (const k of Object.keys(tbl)) if (!(k in SFX) && !(k in SFX2)) fails.push(`${nm} has "${k}", which is not an effect`);
 for (const n of names) { const s = stat[n]; if (!(s.peak > .3 && s.peak <= .81)) fails.push(`${n}: peak ${s.peak.toFixed(2)} is outside 0.3 to 0.81`); }
 const SWELL = new Set(['gate', 'wave', 'boss', 'over', 'rage', 'groan', 'heart', 'gen_start', 'saboteur']);   // these build up on purpose
 for (const n of names) if (!SWELL.has(n) && stat[n].attack >= 5) fails.push(`${n}: reaches half its peak after ${stat[n].attack.toFixed(1)} ms, not within 5 ms`);

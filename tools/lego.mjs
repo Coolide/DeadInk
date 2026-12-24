@@ -116,6 +116,10 @@ const cost = await page.evaluate(async () => {
 });
 console.log(`  lego.event cost (microseconds per call): kill ${cost.kills.toFixed(2)}, shot/hit ${cost.shots.toFixed(2)}, hold tick ${cost.ticks.toFixed(2)}`);
 check('lego.event is cheap: under 20 microseconds for a kill, a shot and a tick', cost.kills < 20 && cost.shots < 20 && cost.ticks < 20);
+// ---- 8b. start-up cost: Sound.prepare() renders every effect once on the main thread; time the old 60 and the new 75 in the real browser
+const rt = await page.evaluate(() => { const b = window.DEADINK.blood, sc = b.scratch(48000 * 3), t = (a, z) => { const t0 = performance.now(); for (let i = a; i < z; i++) b.sfx(i, sc); return performance.now() - t0; }; t(0, 135); return { old: t(0, 60), lego: t(60, 135) }; });
+console.log(`  render time in the browser (second pass, warm): ids 0-59 ${rt.old.toFixed(0)} ms, ids 60-134 ${rt.lego.toFixed(0)} ms`);
+check('rendering the 75 new effects at start-up costs under 250 ms', rt.lego < 250, `${rt.lego.toFixed(0)} ms (old 60: ${rt.old.toFixed(0)} ms)`);
 // ---- 9. a look at the game while a perk is drunk and a station is powered (the sounds make no pictures, this only shows nothing broke)
 await run('look', [E(17, 1, 1, 2000), E(63, 1, 1, 2)], 400); await page.screenshot({ path: join(root, 'shots', 'lego1-perk-and-power.png') });
 await run('look', [E(59, 2, 1), E(48)], 600); await page.screenshot({ path: join(root, 'shots', 'lego2-toast.png') });

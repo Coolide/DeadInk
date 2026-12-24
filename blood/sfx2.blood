@@ -156,8 +156,9 @@ priv fn s2_fin(mut out: [f32], n: u64, cut: f32, drive: f32) {
 priv fn s2_tickn(mut out: [f32], k: u64, v: u64) {
     let notes: [f32; 8] = [72.0, 74.0, 76.0, 77.0, 79.0, 81.0, 83.0, 84.0]
     let hz: f32 = hz_of(notes[k])
-    let seed: u64 = 7000 + k * 31 + v * 101
-    s2_tick(mut out, 0.0, 0.9, 0.17, 0.4, seed)
+    let seed: u64 = 7000 + v * 101   // the same click for every step, so the eight notes come out equally loud
+    s2_tick(mut out, 0.0, 1.25, 0.17, 0.45, seed)
+    s2_mode(mut out, 0.0, 3300.0 + 90.0 * k.to_f32(), 700.0, 0.22, 0.05)
     s2_bar(mut out, 0.0, hz, 40.0 + k.to_f32() * 2.0, 0.8)
     if v == 1 {
         s2_tick(mut out, 5.5, 0.35, 0.14, 0.36, seed + 9)
@@ -525,7 +526,7 @@ pub fn sfx2(id: u32, mut out: [f32]) -> u32 {
     if id >= 60 && id <= 75 {
         s2_tickn(mut out, ((id - 60) % 8).to_u64(), ((id - 60) / 8).to_u64())
         cut = 6500.0
-        drv = 1.2
+        drv = 1.5
     } else if id == 76 || id == 77 {
         s2_hold_start(mut out, (id - 76).to_u64())
         cut = 4500.0
