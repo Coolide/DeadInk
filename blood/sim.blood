@@ -199,36 +199,36 @@ fn times(base: f32, n: f32) -> f32 {
     for i in 0..n.to_u64() { m = m * base }
     m
 }
-// ---------------------------------------------------------------- guns: pistol 0, smg 1, rifle 2, shotgun 3, flamethrower 4, minigun 5, revolver 6, ray gun 7
+// ---------------------------------------------------------------- guns: pistol 0, smg 1, rifle 2, shotgun 3, flamethrower 4, minigun 5, revolver 6, ray gun 7, typesetter 8, longshot 9, thumper 10 (ids 8 and up: guns2.blood)
 fn g_cd(g: u64) -> f32 {
-    match g { 0 => 0.27, 1 => 0.085, 2 => 0.125, 3 => 0.72, 4 => 0.04, 6 => 0.5, 7 => 0.26, _ => 0.042 }
+    match g { gx if gx >= 8 => gn_cd(gx), 0 => 0.27, 1 => 0.085, 2 => 0.125, 3 => 0.72, 4 => 0.04, 6 => 0.5, 7 => 0.26, _ => 0.042 }
 }
 fn g_mag(g: u64) -> f32 {
-    match g { 0 => 12.0, 1 => 32.0, 2 => 30.0, 3 => 8.0, 6 => 6.0, 7 => 20.0, _ => 999.0 }
+    match g { gx if gx >= 8 => gn_mag(gx), 0 => 12.0, 1 => 32.0, 2 => 30.0, 3 => 8.0, 6 => 6.0, 7 => 20.0, _ => 999.0 }
 }
 fn g_reload(g: u64) -> f32 {
-    match g { 0 => 0.85, 1 => 1.15, 3 => 1.9, 6 => 2.0, 7 => 1.6, _ => 1.4 }
+    match g { gx if gx >= 8 => gn_reload(gx), 0 => 0.85, 1 => 1.15, 3 => 1.9, 6 => 2.0, 7 => 1.6, _ => 1.4 }
 }
 fn g_cap(g: u64) -> f32 {
-    match g { 1 => 192.0, 2 => 210.0, 3 => 64.0, 6 => 60.0, 7 => 140.0, _ => 9999.0 }
+    match g { gx if gx >= 8 => gn_cap(gx), 1 => 192.0, 2 => 210.0, 3 => 64.0, 6 => 60.0, 7 => 140.0, _ => 9999.0 }
 }
 fn g_pellets(g: u64) -> u64 {
     match g { 3 => 7, _ => 1 }
 }
 fn g_spread(g: u64) -> f32 {
-    match g { 0 => 0.02, 1 => 0.075, 2 => 0.03, 3 => 0.2, 4 => 0.16, 6 => 0.008, 7 => 0.012, _ => 0.09 }
+    match g { gx if gx >= 8 => gn_spread(gx), 0 => 0.02, 1 => 0.075, 2 => 0.03, 3 => 0.2, 4 => 0.16, 6 => 0.008, 7 => 0.012, _ => 0.09 }
 }
 fn g_speed(g: u64) -> f32 {
-    match g { 0 => 30.0, 1 => 32.0, 2 => 40.0, 3 => 26.0, 4 => 13.0, 6 => 48.0, 7 => 25.0, _ => 36.0 }
+    match g { gx if gx >= 8 => gn_speed(gx), 0 => 30.0, 1 => 32.0, 2 => 40.0, 3 => 26.0, 4 => 13.0, 6 => 48.0, 7 => 25.0, _ => 36.0 }
 }
 fn g_life(g: u64) -> f32 {
-    match g { 3 => 0.42, 4 => 0.42, 0 => 0.7, 6 => 0.8, 7 => 1.15, _ => 0.75 }
+    match g { gx if gx >= 8 => gn_life(gx), 3 => 0.42, 4 => 0.42, 0 => 0.7, 6 => 0.8, 7 => 1.15, _ => 0.75 }
 }
 fn g_dmg(g: u64) -> f32 {
-    match g { 2 => 2.0, 4 => 9.0, 6 => 6.0, 7 => 8.0, _ => 1.0 }
+    match g { gx if gx >= 8 => gn_dmg(gx), 2 => 2.0, 4 => 9.0, 6 => 6.0, 7 => 8.0, _ => 1.0 }
 }
 fn g_pierce(g: u64) -> f32 {
-    match g { 2 => 1.0, 4 => 99.0, 6 => 2.0, 7 => 200.0, _ => 0.0 }
+    match g { gx if gx >= 8 => gn_pierce(gx), 2 => 1.0, 4 => 99.0, 6 => 2.0, 7 => 200.0, _ => 0.0 }
 }
 /// Pack-a-Punch: level 1 hits 2.2x, level 2 hits 3.6x, level 3 hits 5.5x, and the magazine and reserve grow by half a magazine per level.
 fn pap_mult(p: f32) -> f32 {
@@ -768,7 +768,7 @@ fn fire(mut s: [f32]) {
     let fz: f32 = face.cos()
     let mx: f32 = s[H_PX] + fx * 0.85
     let mz: f32 = s[H_PZ] + fz * 0.85
-    let n: u64 = g_pellets(g)
+    let n: u64 = if g >= 8 { 0 } else { g_pellets(g) }
     let dmgm: f32 = g_dmg(g) * pap_mult(pap) * rage * caliber_mult(s)
     // the flamethrower and the ray gun ignore special rounds; every other bullet carries the active element
     let el: u64 = if g == 4 || g == 7 { 0 } else { spec_active(s) }
@@ -777,10 +777,12 @@ fn fire(mut s: [f32]) {
         let sp: f32 = g_speed(g) * (0.92 + rnd(mut s) * 0.16)
         bullet_el(mut s, mx, mz, a.sin() * sp, a.cos() * sp, g_life(g), dmgm, g_pierce(g), el.to_f32())
     }
+    if g >= 8 { gn_fire(mut s, g, mx, mz, face, dmgm, el.to_f32()) }
     s[H_CD] = g_cd(g) * times(0.88, s[H_PERK]) * rate_mult(s) / (if s[H_RAGE] > 0.0 { 1.7 } else { 1.0 })
-    s[H_RECOIL] = if g == 3 { 1.0 } else { 0.5 }
+    s[H_RECOIL] = if g == 3 { 1.0 } else { gn_recoil(g) }
     emit(mut s, E_SHOT, mx, mz, g.to_f32(), face, 0.0)
     if !timed { s[H_AMMO] -= 1.0 }
+    if g >= 8 { gn_tidy(mut s) }
     if el > 0 { spec_spend(mut s, el) }
 }
 fn start_reload(mut s: [f32], g: u64) {
@@ -1064,29 +1066,40 @@ fn splash_ev(mut s: [f32], x: f32, z: f32, r: f32, dmg: f32, ev: f32) {
     }
 }
 fn update_bullets(mut s: [f32], dt: f32) {
+    bullets_step(mut s, dt, false)
+    // LONGSHOT rounds (guns2.blood) are fast: they move in sub-steps of at most 0.45 m so they cannot jump over the dead or through a wall
+    let n: u64 = gn_substeps(s, dt)
+    for k in 0..n { bullets_step(mut s, dt / n.to_f32(), true) }
+}
+/// One step of every bullet that is not fast (`fast` false) or of the fast ones only.
+fn bullets_step(mut s: [f32], dt: f32, fast: bool) {
     for i in 0..BN {
         let o: u64 = BB + i * BS
-        if s[o] != 0.0 {
+        if s[o] != 0.0 && gn_fast(s, o) == fast {
             s[o + 1] += s[o + 3] * dt
             s[o + 2] += s[o + 4] * dt
             s[o + 5] -= dt
             let bx: f32 = s[o + 1]
             let bz: f32 = s[o + 2]
             let flame: bool = s[o + 7] >= 50.0 && s[o + 7] < 150.0
-            let ray: bool = s[o + 7] >= 150.0
+            let ray: bool = s[o + 7] >= 150.0 && s[o + 7] < 300.0
+            let gren: bool = s[o + 7] >= 300.0
             let gw: bool = bz.abs() > 3.6 && bx > 19.9 && bx < 21.3
             let edge: bool = bz < -ARENA_Z - 0.4 || bx < ARENA_X0 - 0.4 || bx > max_x(s) + 0.6
             if gw || edge {
                 // a bullet that hits a wall: sparks and a chip, or a ping off the shutter and its wall
                 let sp0: f32 = (s[o + 3] * s[o + 3] + s[o + 4] * s[o + 4]).sqrt().max(0.01)
-                if ray { splash(mut s, bx, bz, 2.0, s[o + 6] * 0.7) } else if !flame { emit(mut s, E_IMPACT, bx, bz, if gw { 1.0 } else { 0.0 }, s[o + 3] / sp0, s[o + 4] / sp0) }
+                if ray { splash(mut s, bx, bz, 2.0, s[o + 6] * 0.7) } else if gren { gn_boom(mut s, o, bx, bz) } else if !flame { emit(mut s, E_IMPACT, bx, bz, if gw { 1.0 } else { 0.0 }, s[o + 3] / sp0, s[o + 4] / sp0) }
                 s[o] = 0.0
             }
             if s[o] != 0.0 && s[o + 5] <= 0.0 {
-                if ray { splash(mut s, bx, bz, 2.0, s[o + 6] * 0.7) }
+                if ray { splash(mut s, bx, bz, 2.0, s[o + 6] * 0.7) } else if gren { gn_boom(mut s, o, bx, bz) }
                 s[o] = 0.0
             }
-            if s[o] != 0.0 && bz > ARENA_Z + 0.4 { s[o] = 0.0 }
+            if s[o] != 0.0 && bz > ARENA_Z + 0.4 {
+                if gren { gn_boom(mut s, o, bx, bz) }
+                s[o] = 0.0
+            }
             if s[o] != 0.0 {
                 for j in 0..ZN {
                     let zo: u64 = ZB + j * ZS
@@ -1095,11 +1108,13 @@ fn update_bullets(mut s: [f32], dt: f32) {
                         let rr: f32 = z_rad(kind) + if flame { 0.35 } else { 0.2 }
                         let dx: f32 = s[zo + 2] - bx
                         let dz: f32 = s[zo + 3] - bz
-                        if dx * dx + dz * dz < rr * rr {
+                        if dx * dx + dz * dz < rr * rr && !gn_seen(s, o, j) {
                             let sp: f32 = (s[o + 3] * s[o + 3] + s[o + 4] * s[o + 4]).sqrt().max(0.01)
                             let ux: f32 = s[o + 3] / sp
                             let uz: f32 = s[o + 4] / sp
-                            if ray {
+                            if gren {
+                                gn_boom(mut s, o, bx, bz)
+                            } else if ray {
                                 splash(mut s, bx, bz, 2.6, s[o + 6])
                                 s[o] = 0.0
                             } else if flame {
@@ -1109,6 +1124,7 @@ fn update_bullets(mut s: [f32], dt: f32) {
                                     emit(mut s, E_HIT, bx, bz, kind.to_f32(), ux, uz)
                                 }
                             } else {
+                                gn_mark(mut s, o, j)
                                 s[zo + 6] -= s[o + 6]
                                 s[zo + 7] = 0.12
                                 let push: f32 = if kind >= 2 { 0.3 } else { 2.2 }

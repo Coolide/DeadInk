@@ -1,0 +1,773 @@
+namespace deadink
+// Round 6 guns: 8 TYPESETTER (auto lead-type staple gun that pierces), 9 LONGSHOT (bolt-action sniper), 10 THUMPER (grenade launcher).
+// Owner: the guns work package. The stat tables of sim.blood (`g_cd`, `g_mag`, ...) hand ids 8 and up to the `gn_` tables below, `mag_of` and `cap_of` stay the only place
+// where a magazine or a reserve is sized (Pack-a-Punch and perks scale them there). Spare block XG2 7744 to 7807 is reserved for this package (nothing is stored in it yet).
+//
+// What is new in the sim for these guns, and where it lives:
+//  * `fire()` calls `gn_fire` for ids >= 8 (it needs the cursor for the Thumper's lob) and `gn_tidy` (ammo stays whole), `gn_recoil` gives the kick.
+//  * Bullets of these guns carry a tag in the owner field (slot 9): 2 + tag * 2^21 + a memory of the last three zombies hit (7 bits each, slot + 1). A bullet that knows
+//    the zombie it is passing through does not hit it again on the next sub-step, so "pierces 2" means: hits 3 zombies, each once. The pistol, the rifle and the old bullets
+//    keep owner 0 (hero) or 1 (turret) and behave exactly as before. Tag 1 TYPESETTER, 2 LONGSHOT, 3 THUMPER.
+//  * `update_bullets` takes small sub-steps for LONGSHOT rounds (90 m/s would jump over a zombie in one frame) and lets a THUMPER grenade (pierce field 400) go off through `gn_boom`.
+const XG2: u64 = 7744
+const GN_TYPESETTER: u64 = 8
+const GN_LONGSHOT: u64 = 9
+const GN_THUMPER: u64 = 10
+/// bits of one slot in a bullet's hit memory, the size of the tag step, and the pierce value that marks a grenade (bands: 50 to 149 flame, 150 to 299 ray gun, 300 and up grenade)
+const GN_TAG: u64 = 2097152
+const GN_GRENADE: f32 = 400.0
+/// a grenade flies to the cursor: no nearer than 2.5 m and no further than 14 m from the muzzle
+const GN_LOB_MIN: f32 = 2.5
+const GN_LOB_MAX: f32 = 14.0
+/// the blast of a grenade: radius in metres (a blast element makes it half as big again and a third stronger)
+const GN_BLAST_R: f32 = 3.0
+// ---------------------------------------------------------------- the stat tables of ids 8 to 10 (sim.blood `g_*` call these for g >= 8)
+fn gn_cd(g: u64) -> f32 { match g { 8 => 0.1, 9 => 1.15, _ => 0.9 } }
+fn gn_mag(g: u64) -> f32 { match g { 8 => 40.0, 9 => 5.0, _ => 6.0 } }
+fn gn_reload(g: u64) -> f32 { match g { 8 => 2.4, 9 => 3.0, _ => 2.8 } }
+fn gn_cap(g: u64) -> f32 { match g { 8 => 240.0, 9 => 40.0, _ => 36.0 } }
+fn gn_spread(g: u64) -> f32 { match g { 8 => 0.025, _ => 0.0 } }
+fn gn_speed(g: u64) -> f32 { match g { 8 => 34.0, 9 => 90.0, _ => 16.0 } }
+fn gn_life(g: u64) -> f32 { match g { 8 => 0.62, _ => 0.9 } }
+fn gn_dmg(g: u64) -> f32 { match g { 8 => 1.5, 9 => 14.0, _ => 10.0 } }
+fn gn_pierce(g: u64) -> f32 { match g { 8 => 2.0, 9 => 5.0, _ => GN_GRENADE } }
+/// How hard the hero's body kicks: the sniper and the launcher more than the rest.
+fn gn_recoil(g: u64) -> f32 { match g { 9 => 1.0, 10 => 0.9, _ => 0.5 } }
+// ---------------------------------------------------------------- firing
+/// A bullet of gun `g` with an element, marked with the gun's tag and an empty hit memory.
+fn gn_bullet(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f32, pierce: f32, el: f32, tag: u64) {
+    let slot: u64 = BN
+    for i in 0..BN {
+        if slot == BN && s[BB + i * BS] == 0.0 { slot = i }
+    }
+    if slot == BN { slot = (s[H_T] * 60.0).to_u64() % BN }
+    let o: u64 = BB + slot * BS
+    s[o] = 1.0
+    s[o + 1] = x
+    s[o + 2] = z
+    s[o + 3] = vx
+    s[o + 4] = vz
+    s[o + 5] = life
+    s[o + 6] = dmg
+    s[o + 7] = pierce
+    s[o + 8] = el
+    s[o + 9] = 2.0 + (tag * GN_TAG).to_f32()
+}
+/// Called by `fire()` for gun ids >= 8, at the muzzle (mx, mz), the hero facing `face`, with the damage already scaled (Pack-a-Punch, rage, caliber) and the element of the round.
+/// TYPESETTER and LONGSHOT shoot one bullet. THUMPER lobs a grenade at the cursor: its flight time is the distance to the cursor over its speed, so it lands where you aim.
+fn gn_fire(mut s: [f32], g: u64, mx: f32, mz: f32, face: f32, dmg: f32, el: f32) {
+    if g == GN_THUMPER {
+        let dx: f32 = s[H_IN_AX] - mx
+        let dz: f32 = s[H_IN_AZ] - mz
+        let d: f32 = (dx * dx + dz * dz).sqrt().max(GN_LOB_MIN).min(GN_LOB_MAX)
+        let sp: f32 = g_speed(g)
+        gn_bullet(mut s, mx, mz, face.sin() * sp, face.cos() * sp, d / sp, dmg, g_pierce(g), el, g - 7)
+    } else {
+        let a: f32 = face + (rnd(mut s) - 0.5) * 2.0 * g_spread(g)
+        let sp: f32 = g_speed(g) * (0.92 + rnd(mut s) * 0.16)
+        gn_bullet(mut s, mx, mz, a.sin() * sp, a.cos() * sp, g_life(g), dmg, g_pierce(g), el, g - 7)
+    }
+}
+/// After a shot of one of these guns: whole rounds only (an ammo pickup of 1.5 magazines of 5 would leave half a round).
+fn gn_tidy(mut s: [f32]) {
+    s[H_AMMO] = s[H_AMMO].floor()
+    if s[H_RES] < 9000.0 { s[H_RES] = s[H_RES].floor() }
+}
+// ---------------------------------------------------------------- the hit memory
+/// The tag of the gun that fired bullet o (0 for an old bullet).
+fn gn_tag_of(s: [f32], o: u64) -> u64 {
+    if s[o + 9] < 2.0 { 0 } else { (s[o + 9] - 2.0).to_u64() / GN_TAG }
+}
+/// True for a LONGSHOT round: these take sub-steps.
+fn gn_fast(s: [f32], o: u64) -> bool { s[o + 9] >= 2.0 && gn_tag_of(s, o) == 2 }
+/// Has bullet o already hit the zombie in slot j (one of its last three)?
+fn gn_seen(s: [f32], o: u64, j: u64) -> bool {
+    if s[o + 9] < 2.0 {
+        false
+    } else {
+        let m: u64 = (s[o + 9] - 2.0).to_u64() % GN_TAG
+        let k: u64 = j + 1
+        m % 128 == k || (m / 128) % 128 == k || m / 16384 == k
+    }
+}
+/// Bullet o has hit the zombie in slot j: remember it, forget the oldest of three.
+fn gn_mark(mut s: [f32], o: u64, j: u64) {
+    if s[o + 9] >= 2.0 {
+        let u: u64 = (s[o + 9] - 2.0).to_u64()
+        let tag: u64 = u / GN_TAG
+        let m: u64 = u % GN_TAG
+        s[o + 9] = 2.0 + (tag * GN_TAG + (m * 128) % GN_TAG + j + 1).to_f32()
+    }
+}
+/// How many sub-steps the LONGSHOT rounds take this frame so that none moves more than 0.45 m in one (a shambler is 0.9 m across, with the bullet 1.3 m): 1 to 8.
+fn gn_substeps(s: [f32], dt: f32) -> u64 {
+    let m: f32 = 0.0
+    for i in 0..BN {
+        let o: u64 = BB + i * BS
+        if s[o] != 0.0 && gn_fast(s, o) {
+            let sp: f32 = (s[o + 3] * s[o + 3] + s[o + 4] * s[o + 4]).sqrt()
+            if sp * dt > m { m = sp * dt }
+        }
+    }
+    let n: u64 = (m / 0.45).floor().to_u64() + 1
+    imin(n, 8)
+}
+// ---------------------------------------------------------------- the grenade
+/// Sets `v` as the third number of the newest event of this kind at (x, z) in this frame's list (the shell reads the element of a blast from it).
+fn gn_stamp(mut s: [f32], kind: f32, x: f32, z: f32, v: f32) {
+    let n: u64 = s[H_EVN].to_u64()
+    let found: bool = false
+    for k in 0..n {
+        let o: u64 = EB + (n - 1 - k) * ES
+        if !found && s[o] == kind && s[o + 1] == x && s[o + 2] == z {
+            s[o + 5] = v
+            found = true
+        }
+    }
+}
+/// The grenade in bullet slot o goes off at (x, z): the existing blast (`splash_ev`, event E_BLAST: a radius, b damage, c element), a harder shove for the dead that survive it,
+/// and the element of the round on everything in reach. The hero is never touched: the blast only reads and writes zombie slots.
+fn gn_boom(mut s: [f32], o: u64, x: f32, z: f32) {
+    let el: u64 = s[o + 8].to_u64()
+    let r: f32 = if el == 4 { GN_BLAST_R * 1.5 } else { GN_BLAST_R }
+    let dmg: f32 = if el == 4 { s[o + 6] * 1.3 } else { s[o + 6] }
+    s[o] = 0.0
+    splash_ev(mut s, x, z, r, dmg, E_BLAST)
+    gn_stamp(mut s, E_BLAST, x, z, el.to_f32())
+    let near: u64 = ZN
+    let best: f32 = 99999.0
+    for j in 0..ZN {
+        let zo: u64 = ZB + j * ZS
+        if s[zo] != 0.0 {
+            let kind: u64 = s[zo + 1].to_u64()
+            let dx: f32 = s[zo + 2] - x
+            let dz: f32 = s[zo + 3] - z
+            let d: f32 = (dx * dx + dz * dz).sqrt()
+            let reach: f32 = r + z_rad(kind)
+            if d < reach {
+                let fall: f32 = 1.0 - 0.6 * (d / reach)
+                let ux: f32 = if d > 0.01 { dx / d } else { 0.0 }
+                let uz: f32 = if d > 0.01 { dz / d } else { 1.0 }
+                // splash_ev already gave 6 (the big ones 0.5) times the falloff; a grenade throws the small dead more than twice as far, and a brute a little
+                let extra: f32 = if kind >= 3 { 0.0 } else if kind == 2 { 1.0 } else { 5.0 }
+                s[zo + 4] += ux * extra * fall
+                s[zo + 5] += uz * extra * fall
+                if el == 1 {
+                    ignite_zombie(mut s, zo, dmg * 0.25, 3.0)
+                } else if el == 2 {
+                    chill_zombie(mut s, zo)
+                } else if el == 3 {
+                    stun_zombie(mut s, zo)
+                    if d < best { best = d; near = j }
+                }
+            }
+        }
+    }
+    // arc: one chain of lightning from the zombie nearest the blast
+    if near < ZN {
+        let zo: u64 = ZB + near * ZS
+        if s[zo] != 0.0 { arc_chain(mut s, zo, dmg) }
+    }
+}
+// ---------------------------------------------------------------- tests
+/// The hero at (-15, 8) in a bare lab, facing north (-z), holding gun g in slot 1 with a full magazine and a full reserve.
+fn gn_arm(mut s: [f32], g: u64) {
+    s[H_PX] = -15.0
+    s[H_PZ] = 8.0
+    s[H_IN_AX] = -15.0
+    s[H_IN_AZ] = -12.0
+    s[H_SLOTG] = g.to_f32()
+    s[H_SLOT] = 0.0
+    s[H_GUN] = g.to_f32()
+    s[H_LEVEL] = 0.0
+    s[H_AMMO] = g_mag(g)
+    s[H_RES] = g_cap(g)
+    s[H_CD] = 0.0
+    s[H_RELOAD] = 0.0
+}
+fn gn_ticks(mut s: [f32], n: u64, dt: f32) {
+    for i in 0..n { tick(mut s, dt) }
+}
+/// One shot: the fire button down for one frame.
+fn gn_shot(mut s: [f32], dt: f32) {
+    s[H_IN_FIRE] = 1.0
+    tick(mut s, dt)
+    s[H_IN_FIRE] = 0.0
+}
+fn gn_live(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..BN { if s[BB + i * BS] != 0.0 { n += 1 } }
+    n
+}
+/// The offset of the first live bullet (BB + BN * BS if there is none).
+fn gn_first(s: [f32]) -> u64 {
+    let at: u64 = BN
+    for i in 0..BN { if at == BN && s[BB + i * BS] != 0.0 { at = i } }
+    BB + at * BS
+}
+/// The offset of the zombie slot of the i-th dummy placed in a fresh lab.
+fn gn_slot(i: u64) -> u64 { ZB + i * ZS }
+/// A grenade standing still at (x, z) that goes off on the next update: tag 3, element el.
+fn gn_mine(mut s: [f32], x: f32, z: f32, dmg: f32, el: f32) {
+    gn_bullet(mut s, x, z, 0.0, 0.0, 0.01, dmg, GN_GRENADE, el, 3)
+}
+/// The damage a blast of radius r does to a zombie of body radius body at distance d from its centre, the way splash_ev works it out.
+fn gn_fall(d: f32, r: f32, body: f32) -> f32 { 1.0 - 0.6 * (d / (r + body)) }
+test "TYPESETTER, LONGSHOT and THUMPER have the numbers of the brief, and the old guns are untouched" {
+    // TYPESETTER: auto, 1.5 a hit, pierces 2, tight spread, 40 rounds, a slower reload than the smg, the rifle and the shotgun's 1.9
+    assert close(g_dmg(8), 1.5)
+    assert g_pierce(8) == 2.0
+    assert g_mag(8) == 40.0
+    assert g_cap(8) == 240.0
+    assert g_spread(8) < g_spread(2)
+    assert g_reload(8) > g_reload(1)
+    assert g_reload(8) > g_reload(2)
+    assert g_reload(8) > g_reload(3)
+    assert g_cd(8) < g_cd(2)
+    assert g_pellets(8) == 1
+    // LONGSHOT: very slow, 14 a hit, pierces up to 5 (a sixth zombie is the last one hit), a fast long-lived round, 5 rounds, the longest reload
+    assert close(g_dmg(9), 14.0)
+    assert g_pierce(9) == 5.0
+    assert g_mag(9) == 5.0
+    assert g_cap(9) == 40.0
+    assert g_cd(9) > 2.0 * g_cd(6)
+    assert g_speed(9) > 2.0 * g_speed(2)
+    assert g_speed(9) * g_life(9) > 60.0
+    assert g_reload(9) > g_reload(8)
+    assert g_reload(9) > g_reload(3)
+    assert g_spread(9) == 0.0
+    // THUMPER: slow grenades, 6 rounds, a pierce value in the grenade band, 10 centre damage
+    assert close(g_dmg(10), 10.0)
+    assert g_pierce(10) >= 300.0
+    assert g_mag(10) == 6.0
+    assert g_cap(10) == 36.0
+    assert g_speed(10) < g_speed(3)
+    assert g_cd(10) > g_cd(6)
+    assert g_reload(10) > g_reload(3)
+    // the old tables did not move (the minigun is the default arm)
+    assert close(g_dmg(2), 2.0)
+    assert g_pierce(2) == 1.0
+    assert g_pierce(6) == 2.0
+    assert g_pierce(7) == 200.0
+    assert g_mag(5) == 999.0
+    assert close(g_cd(5), 0.042)
+    assert g_mag(7) == 20.0
+}
+test "the TYPESETTER fires on its own while the button is held: ten a second, one round each, never a reload before the magazine is empty" {
+    let s = new_state()
+    init(mut s, 31); lab(mut s); gn_arm(mut s, 8)
+    s[H_IN_FIRE] = 1.0
+    gn_ticks(mut s, 60, 0.016667)
+    let shots: u64 = count_events(s, E_SHOT)
+    assert shots >= 9
+    assert shots <= 11
+    assert close(s[H_AMMO], 40.0 - shots.to_f32())
+    assert s[H_RELOAD] == 0.0
+    assert close(s[H_RES], 240.0)
+    // the shot event names the gun and the muzzle sits 0.85 m in front of the hero
+    let e: u64 = find_event(s, E_SHOT)
+    assert s[e + 3] == 8.0
+    assert close(s[e + 2], 7.15)
+    // a magazine of 40 lasts 4 s; then the reload takes 2.4 s and refills it from the reserve
+    gn_ticks(mut s, 190, 0.016667)
+    assert s[H_RELOAD] > 0.0
+    assert s[H_AMMO] < 1.0
+    s[H_IN_FIRE] = 0.0
+    gn_ticks(mut s, 150, 0.016667)
+    assert s[H_RELOAD] == 0.0
+    assert s[H_AMMO] == 40.0
+    assert s[H_RES] < 240.0
+    assert s[H_RES] > 150.0
+}
+test "a TYPESETTER staple goes through 2 zombies and stops in the third: it hits 3 in a row, each once, and never the 4th" {
+    let s = new_state()
+    init(mut s, 32); lab(mut s); gn_arm(mut s, 8)
+    for i in 0..5 { dummy(mut s, 0, -15.0, 4.0 - i.to_f32() * 1.2, 100.0) }
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 60, 0.016667)
+    assert close(s[gn_slot(0) + 6], 98.5)
+    assert close(s[gn_slot(1) + 6], 98.5)
+    assert close(s[gn_slot(2) + 6], 98.5)
+    assert close(s[gn_slot(3) + 6], 100.0)
+    assert close(s[gn_slot(4) + 6], 100.0)
+    assert gn_live(s) == 0
+}
+test "the TYPESETTER kills a wave 1 shambler (3 health) with two staples and a runner with one" {
+    let s = new_state()
+    init(mut s, 33); lab(mut s); gn_arm(mut s, 8)
+    dummy(mut s, 0, -15.0, 3.0, z_hp(0, 1.0))
+    dummy(mut s, 1, -14.0, 1.0, z_hp(1, 1.0))
+    assert close(z_hp(0, 1.0), 3.0)
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 30, 0.016667)
+    assert s[H_KILLS] == 0.0
+    assert close(s[gn_slot(0) + 6], 1.5)
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 30, 0.016667)
+    assert s[H_KILLS] == 1.0
+    // a runner (1 health) dies to the second staple of a burst aimed at it: aim at it and shoot once
+    s[H_IN_AX] = -14.0
+    s[H_IN_AZ] = 1.0
+    s[H_CD] = 0.0
+    gn_ticks(mut s, 3, 0.016667)
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 40, 0.016667)
+    assert s[H_KILLS] == 2.0
+}
+test "a LONGSHOT round hits up to 6 zombies in a line for 14 each, at 60 frames a second and at the slowest frame the sim allows, and never the 7th" {
+    for pass in 0..2 {
+        let dt: f32 = if pass == 0 { 0.016667 } else { 0.05 }
+        let s = new_state()
+        init(mut s, (34 + pass).to_u32()); lab(mut s); gn_arm(mut s, 9)
+        for i in 0..9 { dummy(mut s, 0, -15.0, 5.0 - i.to_f32() * 1.1, 1000.0) }
+        gn_shot(mut s, dt)
+        gn_ticks(mut s, (1.0 / dt).to_u64() + 1, dt)
+        let hit: u64 = 0
+        let intact: u64 = 0
+        for i in 0..9 {
+            if close(s[gn_slot(i) + 6], 986.0) { hit += 1 }
+            if close(s[gn_slot(i) + 6], 1000.0) { intact += 1 }
+        }
+        assert hit == 6
+        assert intact == 3
+        // the six in front of the muzzle are the ones that were hit, nearest first
+        for i in 0..6 { assert close(s[gn_slot(i) + 6], 986.0) }
+        assert gn_live(s) == 0
+    }
+}
+test "a LONGSHOT round kills 6 wave 1 shamblers in a line with one shot and takes 1 round from the magazine of 5" {
+    let s = new_state()
+    init(mut s, 36); lab(mut s); gn_arm(mut s, 9)
+    for i in 0..7 { dummy(mut s, 0, -15.0, 5.0 - i.to_f32() * 1.2, z_hp(0, 1.0)) }
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 60, 0.016667)
+    assert s[H_KILLS] == 6.0
+    assert s[H_AMMO] == 4.0
+    assert close(s[gn_slot(6) + 6], 3.0)
+}
+test "the LONGSHOT is a bolt action: one round every 1.15 s, 5 in the magazine, 3 s to reload from the reserve" {
+    let s = new_state()
+    init(mut s, 37); lab(mut s); gn_arm(mut s, 9)
+    s[H_IN_FIRE] = 1.0
+    gn_ticks(mut s, 144, 0.016667)
+    assert count_events(s, E_SHOT) == 3
+    assert s[H_AMMO] == 2.0
+    // the last two rounds, and the magazine runs dry: the reload starts by itself
+    gn_ticks(mut s, 140, 0.016667)
+    assert count_events(s, E_SHOT) == 5
+    assert s[H_AMMO] == 0.0
+    assert s[H_RELOAD] > 2.5
+    assert s[H_RES] == 40.0
+    s[H_IN_FIRE] = 0.0
+    gn_ticks(mut s, 190, 0.016667)
+    assert s[H_RELOAD] == 0.0
+    assert s[H_AMMO] == 5.0
+    assert s[H_RES] == 35.0
+}
+test "a LONGSHOT round stops in the gate wall even at the slowest frame, and leaves an impact" {
+    let s = new_state()
+    init(mut s, 38); lab(mut s); gn_arm(mut s, 9)
+    s[H_PX] = 10.0
+    s[H_PZ] = -8.0
+    s[H_IN_AX] = 40.0
+    s[H_IN_AZ] = -8.0
+    gn_shot(mut s, 0.05)
+    gn_ticks(mut s, 6, 0.05)
+    assert count_events(s, E_IMPACT) == 1
+    let e: u64 = find_event(s, E_IMPACT)
+    assert s[e + 1] > 19.8
+    assert s[e + 1] < 20.6
+    assert gn_live(s) == 0
+}
+test "the THUMPER lobs a grenade that lands where the cursor is: 16 m/s, no nearer than 2.5 m and no further than 14 m" {
+    let s = new_state()
+    init(mut s, 40); lab(mut s); gn_arm(mut s, 10)
+    // the cursor 7.15 m beyond the muzzle
+    s[H_IN_AZ] = 0.0
+    gn_shot(mut s, 0.016667)
+    let b: u64 = gn_first(s)
+    assert s[b] == 1.0
+    assert s[b + 7] >= 300.0
+    assert close(s[b + 6], 10.0)
+    assert close(s[b + 5] + 0.016667, 7.15 / 16.0)
+    assert gn_tag_of(s, b) == 3
+    assert count_events(s, E_BLAST) == 0
+    gn_ticks(mut s, 40, 0.016667)
+    assert count_events(s, E_BLAST) == 1
+    let e: u64 = find_event(s, E_BLAST)
+    assert s[e + 1] > -15.01
+    assert s[e + 1] < -14.99
+    assert (s[e + 2] - 0.0).abs() < 0.3
+    assert close(s[e + 3], 3.0)
+    assert close(s[e + 4], 10.0)
+    assert s[e + 5] == 0.0
+    assert gn_live(s) == 0
+    assert s[H_AMMO] == 5.0
+    // a cursor 40 m away: the grenade stops at 14 m
+    let t = new_state()
+    init(mut t, 41); lab(mut t); gn_arm(mut t, 10)
+    t[H_IN_AZ] = -60.0
+    gn_shot(mut t, 0.016667)
+    gn_ticks(mut t, 80, 0.016667)
+    let f: u64 = find_event(t, E_BLAST)
+    assert (t[f + 2] - (7.15 - 14.0)).abs() < 0.3
+    // a cursor right at the hero's feet: the grenade still flies 2.5 m
+    let u = new_state()
+    init(mut u, 42); lab(mut u); gn_arm(mut u, 10)
+    u[H_IN_AZ] = 7.5
+    gn_shot(mut u, 0.016667)
+    gn_ticks(mut u, 30, 0.016667)
+    let g: u64 = find_event(u, E_BLAST)
+    assert (u[g + 2] - (7.15 - 2.5)).abs() < 0.3
+}
+test "a THUMPER grenade goes off on the first zombie it meets, not at the cursor" {
+    let s = new_state()
+    init(mut s, 43); lab(mut s); gn_arm(mut s, 10)
+    s[H_IN_AZ] = -20.0
+    dummy(mut s, 0, -15.0, 3.0, 100.0)
+    dummy(mut s, 0, -15.0, -4.0, 100.0)
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 50, 0.016667)
+    assert count_events(s, E_BLAST) == 1
+    let e: u64 = find_event(s, E_BLAST)
+    assert (s[e + 2] - 3.0).abs() < 0.9
+    assert s[gn_slot(0) + 6] < 95.0
+    assert s[gn_slot(0) + 6] > 88.0
+    // the second one is 7 m away from the blast and is not touched
+    assert close(s[gn_slot(1) + 6], 100.0)
+    assert gn_live(s) == 0
+}
+test "a grenade that meets a wall goes off there" {
+    let s = new_state()
+    init(mut s, 44); lab(mut s); gn_arm(mut s, 10)
+    s[H_PX] = 15.0
+    s[H_PZ] = -8.0
+    s[H_IN_AX] = 40.0
+    s[H_IN_AZ] = -8.0
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 60, 0.016667)
+    assert count_events(s, E_BLAST) == 1
+    let e: u64 = find_event(s, E_BLAST)
+    assert s[e + 1] > 19.4
+    assert s[e + 1] < 20.2
+}
+test "a THUMPER blast: 10 at the centre falling to 40 percent at the edge of 3 m, nothing beyond, and a big shove" {
+    let s = new_state()
+    init(mut s, 45); lab(mut s)
+    // small ones at 0.5, 1, 2, 3 and 3.6 m; a brute and the boss at 3.6 m too
+    let ds: [f32; 5] = [0.5, 1.0, 2.0, 3.0, 3.6]
+    for i in 0..5 { dummy(mut s, 0, ds[i], 0.0, 100.0) }
+    dummy(mut s, 2, 0.0, 3.6, 100.0)
+    dummy(mut s, 3, 0.0, -3.6, 1000.0)
+    gn_mine(mut s, 0.0, 0.0, 10.0, 0.0)
+    update_bullets(mut s, 0.02)
+    for i in 0..4 {
+        let d: f32 = ds[i]
+        assert close(100.0 - s[gn_slot(i) + 6], 10.0 * gn_fall(d, 3.0, 0.45))
+        // splash_ev's shove of 6 plus the grenade's 5, both with the falloff, away from the centre
+        assert close(s[gn_slot(i) + 4], 11.0 * gn_fall(d, 3.0, 0.45))
+        assert close(s[gn_slot(i) + 5], 0.0)
+    }
+    // 3.6 m is out of reach for a small zombie (3 + 0.45), in reach of a brute (3 + 0.78) and of the boss (3 + 1.9)
+    assert close(s[gn_slot(4) + 6], 100.0)
+    assert s[gn_slot(4) + 4] == 0.0
+    assert close(100.0 - s[gn_slot(5) + 6], 10.0 * gn_fall(3.6, 3.0, 0.78))
+    // a brute: splash_ev's flat 0.5 plus 1 with the falloff; the boss only the flat 0.5
+    assert close(s[gn_slot(5) + 5], 0.5 + gn_fall(3.6, 3.0, 0.78))
+    assert close(1000.0 - s[gn_slot(6) + 6], 10.0 * gn_fall(3.6, 3.0, 1.9))
+    assert close(s[gn_slot(6) + 5], -0.5)
+    assert close(s[H_BOSSHP], s[gn_slot(6) + 6])
+    // the event: radius, damage, element 0
+    let e: u64 = find_event(s, E_BLAST)
+    assert close(s[e + 3], 3.0)
+    assert close(s[e + 4], 10.0)
+}
+test "the THUMPER kills a clump of wave 1 shamblers with one grenade" {
+    let s = new_state()
+    init(mut s, 46); lab(mut s); gn_arm(mut s, 10)
+    s[H_IN_AZ] = 2.0
+    for i in 0..6 { dummy(mut s, 0, -15.0 + (i % 3).to_f32() * 0.9 - 0.9, 2.0 - (i / 3).to_f32() * 1.0, z_hp(0, 1.0)) }
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 40, 0.016667)
+    assert s[H_KILLS] == 6.0
+    assert count_events(s, E_BLAST) == 1
+}
+test "a THUMPER blast never hurts or pushes the hero, even a blast element one that reaches 4.5 m, even with the hero in the middle of it" {
+    for el in 0..5 {
+        let s = new_state()
+        init(mut s, 47); lab(mut s)
+        s[H_HP] = 100.0
+        s[H_MAXHP] = 100.0
+        s[H_PX] = 0.6
+        s[H_PZ] = 0.0
+        // the dead stand 1.5 m and more from the hero (they would bite closer): two on the far side of the blast, one behind the hero
+        dummy(mut s, 0, -2.0, 0.0, 100.0)
+        dummy(mut s, 0, -1.0, 2.0, 100.0)
+        dummy(mut s, 0, 2.5, 0.0, 100.0)
+        gn_mine(mut s, 0.0, 0.0, 30.0, el.to_f32())
+        tick(mut s, 0.02)
+        assert s[H_HP] == 100.0
+        assert s[H_HURT] == 0.0
+        assert s[H_PVX] == 0.0
+        assert s[H_PVZ] == 0.0
+        assert count_events(s, E_BLAST) == 1
+        assert count_events(s, E_HURT) == 0
+        // and the dead did feel it
+        assert s[gn_slot(0) + 6] < 100.0
+    }
+}
+test "special rounds on the THUMPER: fire, cryo and arc grenades work on everything in 3 m, blast makes it 4.5 m and a third stronger" {
+    // fire: 3 s of burning at a quarter of the damage a second, on everything in reach and nothing outside it
+    let s = new_state()
+    init(mut s, 48); lab(mut s)
+    dummy(mut s, 0, 2.0, 0.0, 100.0)
+    dummy(mut s, 0, 0.0, 3.0, 100.0)
+    dummy(mut s, 0, -3.6, 0.0, 100.0)
+    gn_mine(mut s, 0.0, 0.0, 10.0, 1.0)
+    update_bullets(mut s, 0.02)
+    assert close(s[gn_slot(0) + 16], 3.0)
+    assert close(s[gn_slot(1) + 16], 3.0)
+    assert s[gn_slot(2) + 16] == 0.0
+    assert close(s[XC], 2.5)
+    assert close(find_blast_element(s), 1.0)
+    // cryo
+    let t = new_state()
+    init(mut t, 49); lab(mut t)
+    dummy(mut t, 0, 2.0, 0.0, 100.0)
+    dummy(mut t, 0, -3.6, 0.0, 100.0)
+    gn_mine(mut t, 0.0, 0.0, 10.0, 2.0)
+    update_bullets(mut t, 0.02)
+    assert close(t[gn_slot(0) + 17], 2.5)
+    assert t[gn_slot(1) + 17] == 0.0
+    assert close(find_blast_element(t), 2.0)
+    // arc: everything in reach is stunned, and a chain of lightning leaves the nearest one for the dead further out
+    let u = new_state()
+    init(mut u, 50); lab(mut u)
+    dummy(mut u, 0, 1.0, 0.0, 100.0)
+    dummy(mut u, 0, -2.0, 0.0, 100.0)
+    dummy(mut u, 0, 0.0, 6.0, 100.0)
+    gn_mine(mut u, 0.0, 0.0, 10.0, 3.0)
+    update_bullets(mut u, 0.02)
+    assert u[gn_slot(0) + 19] > 0.0
+    assert u[gn_slot(1) + 19] > 0.0
+    assert u[gn_slot(2) + 19] == 0.0
+    assert count_events(u, E_ARC) >= 1
+    assert close(find_blast_element(u), 3.0)
+    // blast: 4.5 m and 13 damage
+    let v = new_state()
+    init(mut v, 51); lab(mut v)
+    dummy(mut v, 0, 4.2, 0.0, 100.0)
+    dummy(mut v, 0, -5.2, 0.0, 100.0)
+    gn_mine(mut v, 0.0, 0.0, 10.0, 4.0)
+    update_bullets(mut v, 0.02)
+    assert close(100.0 - v[gn_slot(0) + 6], 13.0 * gn_fall(4.2, 4.5, 0.45))
+    assert close(v[gn_slot(1) + 6], 100.0)
+    let e: u64 = find_event(v, E_BLAST)
+    assert close(v[e + 3], 4.5)
+    assert close(v[e + 4], 13.0)
+    assert close(v[e + 5], 4.0)
+}
+fn find_blast_element(s: [f32]) -> f32 {
+    let e: u64 = find_event(s, E_BLAST)
+    s[e + 5]
+}
+test "special rounds ride on the TYPESETTER and LONGSHOT: every zombie the round goes through gets the element, one special round a shot" {
+    // fire on a TYPESETTER staple: the 3 it passes are alight, the 4th is not
+    let s = new_state()
+    init(mut s, 52); lab(mut s); gn_arm(mut s, 8)
+    s[H_SPEC] = 1.0
+    s[H_SPEC_N] = 40.0
+    for i in 0..4 { dummy(mut s, 0, -15.0, 5.0 - i.to_f32() * 3.0, 100.0) }
+    gn_shot(mut s, 0.016667)
+    gn_ticks(mut s, 40, 0.016667)
+    assert s[gn_slot(0) + 16] > 0.0
+    assert s[gn_slot(1) + 16] > 0.0
+    assert s[gn_slot(2) + 16] > 0.0
+    assert s[gn_slot(3) + 16] == 0.0
+    assert s[H_SPEC_N] == 39.0
+    // cryo on a LONGSHOT round: six chilled
+    let t = new_state()
+    init(mut t, 53); lab(mut t); gn_arm(mut t, 9)
+    t[H_SPEC] = 2.0
+    t[H_SPEC_N + 1] = 12.0
+    for i in 0..8 { dummy(mut t, 0, -15.0, 5.0 - i.to_f32() * 1.1, 1000.0) }
+    gn_shot(mut t, 0.016667)
+    gn_ticks(mut t, 40, 0.016667)
+    let chilled: u64 = 0
+    for i in 0..8 { if t[gn_slot(i) + 17] > 0.0 { chilled += 1 } }
+    assert chilled == 6
+    assert t[H_SPEC_N + 1] == 11.0
+    // a THUMPER grenade spends one special round too
+    let u = new_state()
+    init(mut u, 54); lab(mut u); gn_arm(mut u, 10)
+    u[H_SPEC] = 3.0
+    u[H_SPEC_N + 2] = 5.0
+    gn_shot(mut u, 0.016667)
+    assert u[H_SPEC_N + 2] == 4.0
+    assert u[gn_first(u) + 8] == 3.0
+}
+test "Pack-a-Punch scales the three guns: damage 2.2, 3.6 and 5.5 times, magazine and reserve by half a magazine a level" {
+    for g in 8..11 {
+        let base: f32 = g_dmg(g)
+        for p in 0..4 {
+            let s = new_state()
+            init(mut s, 55); lab(mut s); gn_arm(mut s, g)
+            s[H_LEVEL] = p.to_f32()
+            s[H_SLOTP] = p.to_f32()
+            s[H_IN_AZ] = 0.0
+            gn_shot(mut s, 0.016667)
+            let m: f32 = if p == 0 { 1.0 } else if p == 1 { 2.2 } else if p == 2 { 3.6 } else { 5.5 }
+            assert close(s[gn_first(s) + 6], base * m)
+        }
+    }
+    // buying level 1 at the machine: Typesetter 60 and 288, Longshot 7 and 48, Thumper 9 and 43 (the reserve is 80 percent of the grown cap)
+    for g in 8..11 {
+        let s = new_state()
+        init(mut s, 56); lab(mut s)
+        stn_power_all(mut s)
+        gn_arm(mut s, g)
+        s[H_COINS] = 20000.0
+        kiosk_at(mut s, 3.0, 0.0)
+        s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+        assert s[H_LEVEL] == 1.0
+        assert s[H_SLOTP] == 1.0
+        let ma: f32 = if g == 8 { 60.0 } else if g == 9 { 7.0 } else { 9.0 }
+        let rs: f32 = if g == 8 { 288.0 } else if g == 9 { 48.0 } else { 43.0 }
+        assert close(s[H_AMMO], ma)
+        assert close(s[H_RES], rs)
+        // level 3: the magazine is 2.5 times the base
+        s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+        s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+        assert s[H_LEVEL] == 3.0
+        assert close(s[H_AMMO], (g_mag(g) * 2.5).floor())
+    }
+}
+test "the upgrade kiosks, perks and rage work on the three guns: caliber +10 percent, fire rate 7 percent, Fire Rate perk 12 percent, rage double damage" {
+    for g in 8..11 {
+        let s = new_state()
+        init(mut s, 57); lab(mut s); gn_arm(mut s, g)
+        s[H_UPG_DMG] = 3.0
+        s[H_UPG_RATE] = 2.0
+        s[H_PERK] = 1.0
+        s[H_IN_AZ] = 0.0
+        gn_shot(mut s, 0.016667)
+        assert close(s[gn_first(s) + 6], g_dmg(g) * 1.3)
+        assert close(s[H_CD], g_cd(g) * 0.93 * 0.93 * 0.88)
+        let t = new_state()
+        init(mut t, 58); lab(mut t); gn_arm(mut t, g)
+        t[H_RAGE] = 10.0
+        t[H_IN_AZ] = 0.0
+        gn_shot(mut t, 0.016667)
+        assert close(t[gn_first(t) + 6], g_dmg(g) * 2.0)
+        assert close(t[H_CD], g_cd(g) / 1.7)
+    }
+}
+test "ammo pickups fill the three guns: 1.5 magazines, no more than the reserve cap, and whole rounds only" {
+    for g in 8..11 {
+        let s = new_state()
+        init(mut s, 59); lab(mut s); gn_arm(mut s, g)
+        s[H_RES] = 5.0
+        s[H_SLOTR] = 5.0
+        let hx: f32 = s[H_PX]
+        let hz: f32 = s[H_PZ]
+        pickup_add(mut s, 1.0, hx, hz, 0.0)
+        tick(mut s, 0.016667)
+        let want: f32 = (5.0 + g_mag(g) * 1.5).min(g_cap(g))
+        assert close(s[H_RES], want)
+        // near the cap it stops at the cap
+        s[H_RES] = g_cap(g) - 2.0
+        pickup_add(mut s, 1.0, hx, hz, 0.0)
+        tick(mut s, 0.016667)
+        assert close(s[H_RES], g_cap(g))
+    }
+    // the Longshot's 7.5 rounds become 7 on the first shot after the pickup: the counters never show half a round
+    let t = new_state()
+    init(mut t, 60); lab(mut t); gn_arm(mut t, 9)
+    t[H_RES] = 7.5
+    t[H_AMMO] = 2.5
+    t[H_IN_AZ] = 0.0
+    gn_shot(mut t, 0.016667)
+    assert t[H_AMMO] == 1.0
+    assert t[H_RES] == 7.0
+}
+test "wall guns: the TYPESETTER, LONGSHOT and THUMPER boards sell the gun with 60 percent of a full reserve, and half price tops it up" {
+    for g in 8..11 {
+        let price: f32 = if g == 8 { 1800.0 } else if g == 9 { 3400.0 } else { 2800.0 }
+        let s = new_state()
+        init(mut s, 61); lab(mut s)
+        s[H_SLOTG] = 0.0
+        s[H_SLOTG + 1] = 1.0
+        s[H_SLOTG + 2] = 2.0
+        s[H_SLOT] = 0.0
+        s[H_GUN] = 0.0
+        s[H_COINS] = 10000.0
+        s[IB] = 2.0
+        s[IB + 1] = 5.0
+        s[IB + 2] = 5.0
+        s[IB + 3] = g.to_f32()
+        s[IB + 4] = price
+        s[H_PX] = 5.0
+        s[H_PZ] = 5.0
+        s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+        assert s[H_GUN] == g.to_f32()
+        assert s[H_SLOTG] == g.to_f32()
+        assert close(s[H_COINS], 10000.0 - price)
+        assert close(s[H_AMMO], g_mag(g))
+        assert close(s[H_RES], (g_cap(g) * 0.6).floor())
+        assert count_events(s, E_WALL) == 1
+        // a second time it is ammo for half the price
+        s[H_AMMO] = 0.0
+        s[H_RES] = 0.0
+        s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
+        assert close(s[H_COINS], 10000.0 - price - (price * 0.5).floor())
+        assert close(s[H_AMMO], g_mag(g))
+        assert close(s[H_RES], g_cap(g))
+    }
+}
+test "the old bullets are unchanged: a revolver round and a rifle round carry no tag and hit without a hit memory" {
+    let s = new_state()
+    init(mut s, 62); lab(mut s); gn_arm(mut s, 6)
+    s[H_IN_AZ] = 0.0
+    gn_shot(mut s, 0.016667)
+    let b: u64 = gn_first(s)
+    assert s[b + 9] == 0.0
+    assert gn_tag_of(s, b) == 0
+    assert gn_fast(s, b) == false
+    assert s[b + 7] == 2.0
+    let t = new_state()
+    init(mut t, 63); lab(mut t); gn_arm(mut t, 10)
+    t[H_IN_AZ] = 0.0
+    gn_shot(mut t, 0.016667)
+    // a turret's bullet keeps owner 1 and a ray gun round is still a ray gun round
+    base_bullet(mut t, 0.0, 0.0, 1.0, 0.0, 1.0, 1.5)
+    let found: u64 = 0
+    for i in 0..BN { if t[BB + i * BS] != 0.0 && t[BB + i * BS + 9] == 1.0 { found += 1 } }
+    assert found == 1
+}
+test "the hit memory remembers the last three zombies and drops the oldest" {
+    let s = new_state()
+    gn_bullet(mut s, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 5.0, 0.0, 2)
+    let o: u64 = BB
+    assert gn_tag_of(s, o) == 2
+    assert gn_fast(s, o)
+    for j in 0..100 { assert gn_seen(s, o, j) == false }
+    gn_mark(mut s, o, 0)
+    gn_mark(mut s, o, 57)
+    gn_mark(mut s, o, 99)
+    assert gn_seen(s, o, 0)
+    assert gn_seen(s, o, 57)
+    assert gn_seen(s, o, 99)
+    assert gn_seen(s, o, 1) == false
+    assert gn_tag_of(s, o) == 2
+    gn_mark(mut s, o, 12)
+    assert gn_seen(s, o, 0) == false
+    assert gn_seen(s, o, 12)
+    assert gn_seen(s, o, 57)
+    assert gn_seen(s, o, 99)
+    assert gn_tag_of(s, o) == 2
+    // an untagged bullet never remembers anything
+    s[o + 9] = 0.0
+    gn_mark(mut s, o, 5)
+    assert s[o + 9] == 0.0
+    assert gn_seen(s, o, 5) == false
+}
