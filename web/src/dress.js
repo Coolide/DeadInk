@@ -64,7 +64,7 @@ const PAINT = {
   grass: (g, R) => { rect(g, 0, 0, 32, 32, '#3a5a2a'); for (let k = 0; k < 24; k++) rect(g, R() * 30, R() * 30, 1, 4 + R() * 6, R() < .5 ? '#6a9a3a' : '#25401c'); },
 };
 let SHEET = null;
-const sheet = () => SHEET ||= tex(256, 256, (g) => { g.clearRect(0, 0, 256, 256); NAMES.forEach((n, i) => { const R = lcg(900 + i * 37); g.save(); g.beginPath(); g.rect((i % 8) * 32, ((i / 8) | 0) * 32, 32, 32); g.clip(); g.translate((i % 8) * 32, ((i / 8) | 0) * 32); PAINT[n](g, R); g.restore(); }); }, { cap: 256 });
+export const sheetTex = () => SHEET ||= tex(256, 256, (g) => { g.clearRect(0, 0, 256, 256); NAMES.forEach((n, i) => { const R = lcg(900 + i * 37); g.save(); g.beginPath(); g.rect((i % 8) * 32, ((i / 8) | 0) * 32, 32, 32); g.clip(); g.translate((i % 8) * 32, ((i / 8) | 0) * 32); PAINT[n](g, R); g.restore(); }); }, { cap: 256 });
 /** uv rectangle of a swatch, inset so nearest sampling stays inside the cell */
 export const swatch = (n) => { const i = IDX[n]; if (i === undefined) throw new Error('dress: no swatch ' + n); const x = (i % 8) * 32, y = ((i / 8) | 0) * 32; return [(x + 1.5) / 256, 1 - (y + 30.5) / 256, (x + 30.5) / 256, 1 - (y + 1.5) / 256]; };
 
@@ -125,5 +125,5 @@ export function makeDress(parent, g) {
     sw('inkK').at(...[...loc(x, z, ry, 0, .19)].reduce((a, v, i) => i ? [a[0], .1, v] : [v], []), 0, ry, 0).ball(.015, .015, .012, 4, 3); done(); shadow(x, z, .4, .4, .2, ry); };
   P.checkerPlate = (x, z, ry, w = 1.4, d = .8) => { at(x, .025, z, ry); sw('checker'); bevel(D, w, .05, d, 0, 0, 0, .012); done(); shadow(x, z, w, d, .05, ry); };
   P.pot = (x, z, c = 'inkK', ry = 0, lying = false) => { if (lying) { at(x, .12, z, ry, 0, Math.PI / 2 * .98); sw(c).tube(.1, .11, .12, 10, -.06); done(); shadow(x, z, .24, .24, .14, ry); } else { at(x, 0, z, ry); sw(c).tube(.1, .11, .12, 10, 0); sw('galv').tube(.115, .115, .015, 10, .12); done(); shadow(x, z, .24, .24, .14, 0); } };
-  return { P, sw, at, done, loc, finish() { const m = mat({ map: sheet() }); D.mesh(m, parent, { crease: 50 }); return m; } };
+  return { P, sw, at, done, loc, finish() { const m = mat({ map: sheetTex() }); D.mesh(m, parent, { crease: 50 }); return m; } };
 }

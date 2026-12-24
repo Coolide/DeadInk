@@ -9,6 +9,7 @@ import { buildZones } from './zones.js';
 import { groundKit, dressGround } from './ground.js';
 import { makeDress } from './dress.js';
 import { dressZones } from './zonedress.js';
+import { makeScraps } from './scraps.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -160,7 +161,7 @@ export function buildWorld(stage) {
   for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
 
   // ---- low 3D dressing of zones 1 to 4 (dress.js, zonedress.js): no colliders, nothing above the shin inside the playfield; and the ground decals it shares a mesh with
-  const dress = makeDress(props, gk); dressZones(dress, gk, { WIN_X, HOLE_X }); dress.finish(); gk.finish();
+  const dress = makeDress(props, gk); dressZones(dress, gk, { WIN_X, HOLE_X }); dress.finish(); gk.finish(); const scraps = makeScraps(scene);   // loose newsprint that lifts when the hero runs by (scraps.js)
 
   // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.
   // Everything stands on the north wall facing the camera, in front of a shop door or shutter (between the window panes the dead break out of).
@@ -209,7 +210,7 @@ export function buildWorld(stage) {
   // ---- zones 5 and 6 (web/src/zones.js): their props are solid too, the same list the sim tests walk
   colliders.push(...zoneColliders());
   const zones = buildZones(stage, { scene, LAMPS, city, SH, decal });
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, windows, holes, zones, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, windows, holes, zones, scraps, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced

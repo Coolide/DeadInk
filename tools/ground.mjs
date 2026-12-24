@@ -41,6 +41,16 @@ const ZONES = {
 };
 const results = {};
 const looks = arg('look', null);
+if (arg('scraps', false)) {   // the delighter: run the hero through loose newsprint and watch it lift, flutter and settle
+  const api = (f) => page.evaluate(f);
+  const spot = await api(() => { const a = window.DEADINK.scene.children.find((o) => o.userData.scraps).userData.scraps; return a.rest().find((p) => p[0] > -15 && p[0] < -4 && Math.abs(p[1]) < 7) || a.rest()[0]; });
+  await set({ 1: spot[0] - 3, 2: spot[1], 3: 0, 4: 0, 5: 100000 }); await page.waitForTimeout(900); await kill();
+  const before = await api(() => window.DEADINK.scene.children.find((o) => o.userData.scraps).userData.scraps.airborne());
+  await page.keyboard.down('KeyD'); let peak = 0; for (let i = 0; i < 7; i++) { await page.waitForTimeout(130); peak = Math.max(peak, await api(() => window.DEADINK.scene.children.find((o) => o.userData.scraps).userData.scraps.airborne())); if (i === 3) await shot(`g-${tag}-scraps.png`); }
+  await page.keyboard.up('KeyD'); await page.waitForTimeout(5000); const after = await api(() => window.DEADINK.scene.children.find((o) => o.userData.scraps).userData.scraps.airborne());
+  console.log(before === 0 ? 'PASS' : 'FAIL', `scraps: ${before} airborne before the run`); console.log(peak > 0 ? 'PASS' : 'FAIL', `scraps: ${peak} lifted while the hero ran past ${spot.map((v) => v.toFixed(1))}`); console.log(after === 0 ? 'PASS' : 'FAIL', `scraps: ${after} still in the air 5 s later`);
+  console.log(log.length ? 'FAIL\n  ' + log.join('\n  ') : 'PASS no console errors'); await browser.close(); server.close(); process.exit(log.length ? 1 : 0);
+}
 if (looks && looks !== true) {
   let n = 0;
   for (const spec of String(looks).split(';')) {
