@@ -1,6 +1,7 @@
 // Hero, zombies and guns for Dead Ink, built from the ps2 kit's person() and Build.
 import { THREE, V3, Build, mat, tex, rect, speckle, shade, blot, css, rnd, rr, group, person, CLOTH, POSE, lerp, clamp } from '../kit/ps2.js';
 import { buildPreset, inkOutline } from './heroes.js';
+import { BOSS_ART } from './bossart.js';
 
 // ---------------------------------------------------------------- cloth with blood on it
 function stainedCloth(base, stains = 7) {
@@ -149,10 +150,14 @@ export const ZOMBIES = {
   runner:   { name: 'RUNNER', hp: 1, speed: 'FAST', pts: 150, o: { skin: '#a2b48c', hair: '#1a1410', style: 'short', top: '#a82a30', pants: '#2a2c3a', head: 1.25, build: .82 } },
   brute:    { name: 'BRUTE', hp: 14, speed: 'SLOW', pts: 600, o: { skin: '#7a8a6a', hair: '#2a2a1a', style: 'bald', top: '#4a3a52', pants: '#2a2630', head: 1.0, build: 1.5, size: 1.5 } },
   pressman: { name: 'THE PRESSMAN', hp: 120, speed: 'BOSS', pts: 5000, o: { skin: '#8a9a78', hair: '#2a2a1a', style: 'bald', top: '#2a2a32', pants: '#1c1c24', head: 1.05, build: 1.7, size: 2.1, shades: false } },
+  // round 6 bosses (parts are added by bossart.js; `wardenbare` is the Warden once his helmet has broken)
+  warden: { name: 'THE WARDEN', hp: 160, speed: 'BOSS', pts: 5000, o: { skin: '#a4958a', hair: '#14141a', style: 'bald', top: '#222c44', pants: '#171a24', head: 1.0, build: 1.95, size: 2.1, shades: false, stubble: true } },
+  wardenbare: { name: 'THE WARDEN', hp: 160, speed: 'BOSS', pts: 5000, o: { skin: '#a4958a', hair: '#14141a', style: 'bald', top: '#222c44', pants: '#171a24', head: 1.0, build: 1.95, size: 2.1, shades: false, stubble: true } },
+  houndmaster: { name: 'THE HOUNDMASTER', hp: 140, speed: 'BOSS', pts: 5000, o: { skin: '#aab29c', old: true, hair: '#c9c8c0', style: 'short', top: '#4a3626', pants: '#1c1816', head: 1.0, build: .86, size: 2.3, shades: false, stubble: true } },
 };
 function buildZombie(kind, parent, v = 0) {
   const Z = ZOMBIES[kind], z = person({ ...Z.o, topTex: ZT[v % 3], moods: ['grit', 'shock'], lift: .06 }, parent);
-  z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = kind; z.variant = v; return z;
+  z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = kind; z.variant = v; if (BOSS_ART[kind]) BOSS_ART[kind](z); return z;
 }
 // A zombie is a clone of one template per kind and look (v % 6: three shirts, two faces). Geometry is shared. Each clone gets its own joint groups and its own materials, so a hook can tint one zombie
 // (change `uTint` or `uGlow` of the materials under `z.g`) without touching the others. Making one costs a fraction of a millisecond; building a person from scratch costs about ten.
@@ -165,6 +170,7 @@ function ownMaterial(src) {   // the kit's lights, fog and chrome map are shared
   return new THREE.ShaderMaterial({ uniforms: u, vertexShader: src.vertexShader, fragmentShader: src.fragmentShader, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, blending: src.blending, defines: { ...src.defines } });
 }
 export function makeZombie(kind, parent, v = 0) {
+  if (BOSS_ART[kind]) v = 0;   // the round 6 bosses have one look each
   const key = kind + ':' + (v % 6); let T = TEMPLATES.get(key); if (!T) { const t = buildZombie(kind, null, v % 6); TEMPLATES.set(key, T = { t, paths: JOINTS.map((n) => pathTo(t.g, joint(t, n))) }); }
   const g = T.t.g.clone(true), J = Object.fromEntries(JOINTS.map((n, i) => [n, T.paths[i].reduce((o, k) => o.children[k], g)])), own = new Map();
   g.traverse((o) => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) own.set(o.material, m = ownMaterial(o.material)); o.material = m; o.visible = false; });

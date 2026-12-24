@@ -12,6 +12,7 @@ import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
 import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
 import { createR6Fx } from './r6fx.js';
+import { B2, BOSS_TAGS } from './layout.js';
 import { makeSaboteur } from './base_art.js';
 import { createCorpseLayer } from './corpses.js';
 import { createCrowd } from './crowd.js';
@@ -89,6 +90,10 @@ const KINDS = ['shambler', 'runner', 'brute', 'pressman', 'saboteur'], pool = { 
 const takeZ = (kind) => { const z = pool[kind].pop() || (kind === 'saboteur' ? makeSaboteur(scene, variant++) : makeZombie(kind, scene, variant++)); z.g.visible = true; return z; };
 const freeZ = (z) => { if (z.hullOn) setOutline(z, false); z.g.visible = false; z.g.rotation.set(0, 0, 0); z.g.scale.set(1, 1, 1); z.g.position.y = 0; pool[z.kind].push(z); };
 for (const [k, n] of [['shambler', 22], ['runner', 10], ['brute', 5], ['pressman', 1]]) for (let i = 0; i < n; i++) freeZ(makeZombie(k, scene, variant++));
+// round 6 bosses: zombie kind 3 is drawn with the rig of its H_BKIND (the Pressman rig serves the Foreman and the Binder at other sizes); the Warden swaps to a bare-headed rig when his helmet breaks (bossfx.js)
+const BOSS_RIG = ['pressman', 'pressman', 'pressman', 'warden', 'houndmaster'], BOSS_SCALE = [1.6, 1.5, 1.75, 1.85, 1.72], isBossRig = (k) => k === 'pressman' || k === 'warden' || k === 'wardenbare' || k === 'houndmaster', kindIdx = (k) => isBossRig(k) ? 3 : KINDS.indexOf(k);
+for (const k of ['warden', 'wardenbare', 'houndmaster']) { pool[k] = []; freeZ(makeZombie(k, scene, variant++)); }
+const rigOf = (f, o) => { const k = KINDS[f[o + 1] | 0]; if (k !== 'pressman') return k; const b = f[H.BKIND] | 0; return b === 3 && f[B2.HSTATE] > 1.5 ? 'wardenbare' : BOSS_RIG[b] || 'pressman'; };
 freeZ(makeSaboteur(scene, variant++));
 const slotZ = new Array(ZN).fill(null), bornZ = new Float32Array(ZN), yawZ = new Float32Array(ZN), siteZ = new Uint8Array(ZN), corpses = [];
 const siteOf = (x, z) => z < -9 ? 1 : x < -18 ? 2 : z > 6.8 ? 3 : 0;   // where it came in: 1 north window, 2 west window, 3 manhole, 0 anywhere else
@@ -348,7 +353,7 @@ function handleEvents(f) {
     const o = EB + i * ES, t = f[o], x = f[o + 1], z = f[o + 2], a = f[o + 3], b = f[o + 4], c = f[o + 5];
     lego.event(t, x, z, a, b, c);
     if (t >= 70 && voice.event(t, x, z, a, b, c)) continue;
-    if (t >= 24 && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c) || r6.event(t, x, z, a, b, c))) continue;
+    if ((t >= 24 || t === EV.HIT) && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c) || r6.event(t, x, z, a, b, c))) continue;   // E_HIT too: bossfx.js turns hits on the Warden's helmet into sparks
     if (t === EV.SHOT) {
       const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12][g];
       sound.play(GUN_NAMES[g] === 'flamer' ? 'flame' : GUN_NAMES[g], { pan: 0 });
@@ -379,8 +384,8 @@ function handleEvents(f) {
       else { sound.play('pickup'); pop(['', 'AMMO', 'HEALTH +' + b, 'RAGE!', 'SHOTGUN!', 'FLAMETHROWER!', 'MINIGUN!'][kind], px, 3, pz, kind === 2 ? '#7aff9a' : '#ffffff', 32); boomT = .14; boomX = px; boomZ = pz; boomCol = kind === 2 ? [.4, 1.4, .6] : [1.2, 1.2, 1.4]; }
     } else if (t === EV.HURT && mode !== 'title') { hurtFx = .5; shake += .4; sound.play('hurt'); spray(px, pz, b === 0 ? 0 : (px - b) * .3, (pz - c) * .3, 8, 5, 1.2); bloodDecals.add(px + rr(-.5, .5), pz + rr(-.5, .5), rr(.8, 1.4), rr(0, TAU), .9); }
     else if (t === EV.GATE) { banner('Zone ' + (a | 0) + ' open', ZONE_SUB[(a | 0) - 1] || ''); sound.play('gate'); shake += 1; boomT = .5; boomX = x; boomZ = 0; boomCol = [1.6, 1.2, .5]; for (let k = 0; k < 40; k++) emit(0, x + rr(-1, 1), rr(.2, 2.5), rr(-9, 9), rr(-2, 2), rr(.5, 3), rr(-2, 2), rr(.8, 1.6), rr(.9, 1.7), .55, .5, .5, 0, -.5); pop('-' + fmt(b), px, 3, pz, '#ff7a6a', 28); }
-    else if (t === EV.WAVE) { const w = a | 0; banner(w % 10 === 0 ? 'Boss wave ' + w : 'Wave ' + w, fmt(b) + ' of the dead', w % 10 === 0 ? 'red' : 'gold'); sound.play('wave'); }
-    else if (t === EV.BOSS) { sound.play('boss'); shake += .8; bossOn = true; }
+    else if (t === EV.WAVE) { const w = a | 0; banner(w % 5 === 0 ? 'Boss wave ' + w : 'Wave ' + w, fmt(b) + ' of the dead', w % 5 === 0 ? 'red' : 'gold'); sound.play('wave'); }
+    else if (t === EV.BOSS) { sound.play('boss'); shake += .8; bossOn = true; banner(BOSSES[a | 0], 'boss wave ' + (f[H.WAVE] | 0) + ' · ' + BOSS_TAGS[a | 0], 'red'); }
     else if (t === EV.OVER) { sound.play('over'); gameOverPending = a; }
     else if (t === EV.PERK) { const id = a | 0, lv = b | 0; banner(PERKS[id].name + ' ' + ['', 'I', 'II', 'III', 'IV'][lv], 'bought for ' + fmt(c) + ' coins'); sound.play('upgrade'); boomT = .5; boomX = px; boomZ = pz; boomCol = hexRGB(PERKS[id].color, 1.6); burst(px, pz, hexRGB(PERKS[id].color, 1)); perkFlash = 1; }
     else if (t === EV.WALL) { const g = a | 0; banner(GUN_LABEL[g], c ? 'ammo refilled' : 'bought for ' + fmt(b) + ' coins'); sound.play(c ? 'reload' : 'pickup'); boomT = .3; boomX = px; boomZ = pz; boomCol = [1.4, 1.3, .6]; }
@@ -414,6 +419,7 @@ function spawnFx(x, z, pn) {
 function burst(x, z, c) { for (let k = 0; k < 34; k++) emit(1, x + rr(-.4, .4), rr(.3, 1.8), z + rr(-.4, .4), rr(-3.4, 3.4), rr(2, 7), rr(-3.4, 3.4), rr(.6, 1.1), rr(.16, .34), c[0], c[1], c[2], 1, 8); }
 // boss attacks: a ring that warns, a shock wave, a line before a charge, a purple glow before it calls for help
 const bossFx = [];
+Object.assign(ctx, { shake: (v) => { shake += v; }, boom: (x, z, col, d = .4) => { boomT = Math.max(boomT, d); boomX = x; boomZ = z; boomCol = col; }, freeze: (d) => { freeze = Math.max(freeze, d); }, yaw: (i) => yawZ[i], cross: () => crossFx('hit') });   // for bossfx.js (it keeps ctx and reads these when it needs them)
 function bossAttack(code, x, z, b, c) {
   if (code === 1) { bossFx.push({ k: 'warn', x, z, t: 0, d: b || .9, r: 7 }); sound.play('rage', { gain: .55, rate: .7 }); }
   else if (code === 2) { bossFx.push({ k: 'shock', x, z, t: 0, d: .55, r: b || 7 }); shake += 1.3; boomT = .45; boomX = x; boomZ = z; boomCol = [1.7, 1, .5]; sound.play('gate', { gain: .8, rate: 1.3 }); sound.play('boss', { gain: .6, rate: 1.5 }); for (let k = 0; k < 40; k++) { const a = rr(0, TAU), v = rr(3, 9); emit(0, x + Math.sin(a), rr(.1, .8), z + Math.cos(a), Math.sin(a) * v, rr(.5, 2), Math.cos(a) * v, rr(.5, 1), rr(.8, 1.5), .55, .5, .5, 0, -1); } }
@@ -432,6 +438,7 @@ function drawBossFx(f, dt) {
     else if (q.k === 'dash') { if (Math.random() < .8) emit(0, cx, rr(.3, 1.2), cz, -q.dx * rr(1, 4) + rr(-1, 1), rr(.3, 1.5), -q.dz * rr(1, 4) + rr(-1, 1), rr(.4, .8), rr(.8, 1.6), .55, .5, .5, 0, -1); air.put(1, cx, 1.5, cz, 3, 1, .5, .2, .35, { add: 1 }); }
     else if (q.k === 'summon') { for (let k = 0; k < 10; k++) air.put(1, cx + Math.sin(k + q.t * 6) * 2 * (1 - u), .4 + k * .5 * u, cz + Math.cos(k + q.t * 6) * 2 * (1 - u), .6, .65, .3, 1, .6, { add: 1 }); air.put(1, cx, 2.5, cz, 3 + 2 * u, .6, .25, 1, .4, { add: 1 }); }
   }
+  const bm = r6.mods[4]; if (bm && bm.sprites) bm.sprites(air, f, dt);   // the two round 6 bosses draw their warnings, rings and bars here (bossfx.js)
 }
 
 // ---------------------------------------------------------------- per-frame visuals
@@ -442,6 +449,7 @@ const crowd = createCrowd({ scene, stage });
 const corpseLayer = createCorpseLayer({ scene, stage, crowd, shadows, state: () => blood.view(), decals: (x, z, s, r, d, k) => bloodDecals.add(x, z, s, r, d, k), freeRig: (z) => freeZ(z), rr,
   land: (x, z, sp, kind) => { const k = Math.min(1.5, sp / 5); for (let i = 0, n = 2 + (k * 3 | 0); i < n; i++) emit(0, x + rr(-.3, .3), .1, z + rr(-.3, .3), rr(-1.2, 1.2), rr(.2, .7), rr(-1.2, 1.2), rr(.25, .45), rr(.18, .34) * (1 + k * .4), .48, .45, .47, 0, -.8); if (sp > 3) bloodDecals.add(x + rr(-.3, .3), z + rr(-.3, .3), rr(.5, 1) * (.7 + k * .4), rr(0, TAU), .8); if (kind >= 2) shake += .22 * k; } });   // a body thrown by a hit lands: dust, a stain, and for the heavy ones a thud
 { const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); for (const z of rigs) z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) hullOf(o.geometry); }); }   // and the red outline shells of every look: they were built the first time each look was aimed at, ~185 of them in the first minute of a run   // every look is built and drawn once while the title is up
+{ const rigs = ['warden', 'wardenbare', 'houndmaster'].map((k) => makeZombie(k, null, 0)); crowd.prewarm(rigs); corpseLayer.prewarm(rigs); for (const z of rigs) z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) hullOf(o.geometry); }); }   // round 6: the Warden (with and without his helmet) and the Houndmaster
 // how hard each gun throws the dead (0 to 1: a minigun bullet drops them, a shotgun blast or the ray gun throws them across the street); a kill by a blast is 1.25 and flies away from the centre
 const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8];
 function hitOf(f, x, z, dx, dz, kind) {
@@ -469,16 +477,16 @@ function updateZombies(f, dt) {
   for (let i = 0; i < ZN; i++) {
     const o = ZB + i * ZS; let z = slotZ[i];
     if (f[o]) {
-      const kind = KINDS[f[o + 1] | 0];
-      if (!z || z.kind !== kind) { if (z) freeZ(z); z = slotZ[i] = takeZ(kind); bornZ[i] = clockT; yawZ[i] = f[o + 11]; siteZ[i] = siteOf(f[o + 2], f[o + 3]); }
+      const kind = rigOf(f, o);
+      if (!z || z.kind !== kind) { const keep = z && isBossRig(z.kind) && isBossRig(kind), b0 = bornZ[i], y0 = yawZ[i], s0 = siteZ[i]; if (z) freeZ(z); z = slotZ[i] = takeZ(kind); bornZ[i] = keep ? b0 : clockT; yawZ[i] = keep ? y0 : f[o + 11]; siteZ[i] = keep ? s0 : siteOf(f[o + 2], f[o + 3]); }
       yawZ[i] += angDiff(yawZ[i], f[o + 11]) * Math.min(1, dt * 10);
-      const su = clamp((clockT - bornZ[i]) / (siteZ[i] === 3 ? .9 : .62), 0, 1), e = su * su * (3 - 2 * su), site = su < 1 ? siteZ[i] : 0, born = site ? 1 : smooth01((clockT - bornZ[i]) / .4), fl = f[o + 7], isBoss = kind === 'pressman', bs = isBoss ? [1.6, 1.5, 1.75][f[H.BKIND] | 0] * (1 + .04 * Math.min(5, f[H.BTIER] | 0)) : 1, bst = isBoss ? f[H.BSTATE] : 0, wind = bst === 1 || bst === 2 || bst === 5 ? 1 + .07 * Math.sin(clockT * 34) : 1, sc = (.4 + .6 * born) * (1 + fl * 1.1) * bs * wind;
+      const su = clamp((clockT - bornZ[i]) / (siteZ[i] === 3 ? .9 : .62), 0, 1), e = su * su * (3 - 2 * su), site = su < 1 ? siteZ[i] : 0, born = site ? 1 : smooth01((clockT - bornZ[i]) / .4), fl = f[o + 7], isBoss = isBossRig(kind), bs = isBoss ? BOSS_SCALE[f[H.BKIND] | 0] * (1 + .04 * Math.min(5, f[H.BTIER] | 0)) : 1, bst = isBoss ? f[H.BSTATE] : 0, wind = bst === 1 || bst === 2 || bst === 5 ? 1 + .07 * Math.sin(clockT * 34) : 1, sc = (.4 + .6 * born) * (1 + fl * 1.1) * bs * wind;
       let X = f[o + 2], Y = -(1 - born) * .6, Zp = f[o + 3], pitch = 0;
       if (site === 1) { Zp -= (1 - e) * 1.35; Y = (1 - e) * .85 + Math.sin(su * Math.PI) * .75; pitch = (1 - e) * .95; } else if (site === 2) { X -= (1 - e) * 1.35; Y = (1 - e) * .85 + Math.sin(su * Math.PI) * .75; pitch = (1 - e) * .95; } else if (site === 3) { Y = -(1 - e) * 1.8; pitch = (1 - e) * .35; }
       z.g.position.set(X, Y, Zp); z.g.rotation.set(pitch, yawZ[i], 0, 'YXZ'); setOutline(z, i === aimTarget); z.g.scale.set(sc * (1 - fl * .8), sc, sc * (1 - fl * .8)); poseZombie(z, f[o + 8] / (kind === 'runner' ? 7.4 : 3.6), i); cfx.zombie(i, z, f); bfx.zombie(i, z, f); r6.zombie(i, z, f);
-      shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : kind === 'pressman' ? 1.7 * bs * 1.3 : .72);
+      shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : isBossRig(kind) ? 1.7 * bs * 1.3 : .72);
     } else if (z) {
-      const x = z.g.position.x, zz = z.g.position.z, kind = KINDS.indexOf(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
+      const x = z.g.position.x, zz = z.g.position.z, kind = kindIdx(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
       // knock direction: the kill event for this body, found by position
       for (let e = 0; e < killLog.length; e++) { const k = killLog[e]; if ((k.x - x) ** 2 + (k.z - zz) ** 2 < .6) { dx = k.dx; dz = k.dz; break; } }
       setOutline(z, false); z.g.scale.set(1, 1, 1); slotZ[i] = null; makeCorpse(z, x, zz, kind, dx, dz, yawZ[i], hitOf(f, x, zz, dx, dz, kind));
