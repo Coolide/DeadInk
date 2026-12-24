@@ -43,7 +43,8 @@ function corrT(base, rib) {
 // ---------------------------------------------------------------- a chain-link fence: posts, a top rail, barbed wire and a diamond mesh that is see-through
 let fenceMat = null;
 function fence(S, x0, x1, z, h = 2.4, at = null) {
-  fenceMat ||= bmat(tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(176,184,204,.95)'; g.lineWidth = 3; for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k + 64, 0); g.lineTo(k, 64); g.stroke(); } }, { cap: 64 }), { alpha: 'cut' });
+  fenceMat ||= bmat(tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(176,184,204,.95)'; g.lineWidth = 5;   // (5 of 64 texels: with 3 the wires were thinner than a pixel and the cut-out mesh popped in and out)
+    for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k + 64, 0); g.lineTo(k, 64); g.stroke(); } }, { cap: 64 }), { alpha: 'cut' });
   if (at) S.at(at.x, 0, at.z, at.rot); else S.at(0, 0, z, 0); const b = S.b(fenceMat); b.ink('#ffffff'); const L = x1 - x0;
   b.quad([x0, .15, 0], [x1, .15, 0], [x1, h, 0], [x0, h, 0], Math.ceil(L / 2), 1, [0, 0, L / 1.2, (h - .15) / 1.2]);
   const pl = S.b(bmat(null)), st = S.b(bmat(null), 50); pl.ink('#5a5e6c');

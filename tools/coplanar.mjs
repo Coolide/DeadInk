@@ -5,7 +5,7 @@
 //  near   : both write depth and are less than --near apart (default 4 cm): safe only while the snap keeps the planes true; listed with --near.
 //  layer  : a blended layer (no depth write) less than 0.6 cm above an opaque surface and without a polygon offset: it can lose the depth test.
 // A downward face lying on the floor (a box bottom, y = 0 under a floor at y = 0) is reported as `floor` (the floor's top and the box's bottom tie at the base line of every prop).
-// Usage: node tools/coplanar.mjs [--sep 0.015] [--near 0.04] [--area 0.002] [--top 40] [--zone x0,x1] [--json]
+// Usage: node tools/coplanar.mjs [--sep 0.015] [--near 0.04] [--area 0.002] [--top 40] [--zone x0,x1] [--same] [--near] [--json]
 import { boot } from './render-lib.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] ?? true); };
 const SEP = +arg('sep', .015), NEAR = +arg('near', .04), AREA = +arg('area', .002), TOP = +arg('top', 40), ZR = String(arg('zone', '')).split(',').filter(Boolean).map(Number);
@@ -59,7 +59,7 @@ const res = await B.page.evaluate(({ SEP, NEAR, AREA }) => {
   return { tris: T.length, meshes: meshes.size, pairs, desc: Object.fromEntries([...meshes]), groups: list };
 }, { SEP, NEAR, AREA });
 const inZone = (g) => !ZR.length || (g.x[1] >= ZR[0] && g.x[0] <= ZR[1]);
-const show = res.groups.filter(inZone).filter((g) => g.kind !== 'near' || process.argv.includes('--near'));
+const show = res.groups.filter(inZone).filter((g) => g.kind !== 'near' || process.argv.includes('--near')).filter((g) => !process.argv.includes('--same') || g.same);   // --same: only surfaces that face the same way (two visible faces on one plane); opposite ones are a box bottom on a box top, hidden between the two
 if (process.argv.includes('--json')) console.log(JSON.stringify(show.slice(0, TOP)));
 else {
   console.log(`${res.tris} triangles in ${res.meshes} static meshes; ${res.pairs} overlapping pairs under ${NEAR * 100} cm in ${res.groups.length} groups`);

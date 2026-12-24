@@ -67,8 +67,8 @@ G.uEnv.value = tex(128, 128, (g) => {                          // the chrome ref
 // or the camera is not a perspective one, it falls back to the old behaviour.
 // DEADINK (render2): SNAPK is how far a vertex is pulled to the pixel grid: 1 is the full PS1 snap, 0 is none. Every hop of a vertex moves the edges it belongs to by SNAPK pixels, and a pixel on an edge flips
 // whenever the hops of two neighbouring vertices fall in neighbouring frames (x and y hops pull a slanted edge in opposite directions), so the number of toggling pixels is in proportion to SNAPK
-// (measured in tools/flicker.mjs: zone 3 at SNAPK 1 / .5 / .25 / 0: 3650 / 2865 / 1881 / 903). At .5 the wobble is half a pixel peak to peak, which is still the snapped look but no longer crawls on every edge.
-const SNAP = `#define SNAPK .5
+// (measured in tools/flicker.mjs, zone 3 at SNAPK 1 / .5 / .4 / .25 / 0: 3650 / 2865 / 2399 / 1881 / 903; the limit is 2600). At .4 a vertex moves at most 0.2 px from where it is, a hop is 0.4 px: still the snapped, wobbling look of the kit, no longer a crawl on every edge. Set it to 1. for the full PS1 snap.
+const SNAP = `#define SNAPK .4
 uniform vec2 uSnap;
 vec4 snapPos(vec4 p, vec3 v, vec3 n){
   if (p.w <= 0.) return p;

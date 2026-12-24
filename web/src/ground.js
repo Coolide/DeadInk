@@ -23,6 +23,7 @@ export function groundKit(ctx) {
   const map = A.build({ mip: true }), make = () => ({ P: [], U: [], C: [], B: [], N: [], I: [], n: 0 }), D = { blend: make(), add: make(), flick: make() };
   const addTo = (T, name, x, z, rot = 0, sx = 1, sz = sx, tint = [1, 1, 1], y = LAYER_Y) => {
     const c = CELLS[name]; if (!c) throw new Error('ground: no decal ' + name);
+    (T.log || (T.log = [])).push([name, +x.toFixed(2), +z.toFixed(2), +(c[0] * sx).toFixed(2), +(c[1] * sz).toFixed(2)]);   // what lies where, for tools/flicker.mjs --decals
     const uv = A.uv(name), w = c[0] * sx, h = c[1] * sz, cs = Math.cos(rot), sn = Math.sin(rot), nx = Math.max(1, Math.ceil(w / 1.4)), nz = Math.max(1, Math.ceil(h / 1.4));
     const at = (u, v) => { const lx = (u - .5) * w, lz = (.5 - v) * h; return [x + lx * cs + lz * sn, y, z - lx * sn + lz * cs]; };   // u runs west to east, v south to north (picture up = north = -z), then turned by rot
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const p = at(i / nx, j / nz); T.P.push(...p); T.U.push(uv[0] + (uv[2] - uv[0]) * i / nx, uv[1] + (uv[3] - uv[1]) * j / nz); T.C.push(...tint); T.N.push(0, 1, 0); T.B.push(...bakeLight(p, [0, 1, 0], LAMPS, .95)); }
@@ -39,7 +40,7 @@ export function groundKit(ctx) {
       for (const [kind, T] of Object.entries(D)) {
         if (!T.n) continue;
         const m = mat({ map, alpha: kind === 'blend' ? 'blend' : 'add', baked: true, glow: kind === 'blend' ? .06 : 0 }); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4;
-        const mesh = new THREE.Mesh(geo(T), m); mesh.renderOrder = kind === 'blend' ? 1 : 1.5; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.groundKit = kind; ctx.scene.add(mesh); ctx.stage.dry.push(mesh); out.push(mesh);
+        const mesh = new THREE.Mesh(geo(T), m); mesh.renderOrder = kind === 'blend' ? 1 : 1.5; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.groundKit = kind; mesh.userData.decals = T.log || []; ctx.scene.add(mesh); ctx.stage.dry.push(mesh); out.push(mesh);
         if (kind === 'flick') mesh.onBeforeRender = () => { const t = gameClock.t; m.uniforms.uOp.value = .74 + .12 * Math.sin(t * 2.1) + .06 * Math.sin(t * 5.3 + 1.7); };   // a tired lamp: the pool breathes between about .56 and .92, never snapping off (hard on/off dips read as the flicker bug)
       }
       ctx.scene.userData.groundAtlas = A.tex.image; return out;

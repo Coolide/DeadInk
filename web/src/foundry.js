@@ -111,7 +111,7 @@ function furnace(S, p, fx) {
     for (let k = 0; k < 3; k++) pl.box(.05, .12, .05, lx + .6, Y0 + 1.6 - k * .14, hz0 + sg * .3); }
   // the other face: slit windows aglow, gauges and valve wheels, two ladders
   const g = S.b(bmat(null, { glow: 1.6 })); g.ink('#ff6a2a'); for (const lx of long ? [-4.4, -1.6, 1.6, 4.4] : [-1.0, 1.0]) g.box(.9, .12, .06, lx, Y0 + 1.5, -hz0 - sg * .03);
-  for (const lx of long ? [-3.4, 0, 3.4] : [-1.1, .3]) { pipe(st.ink('#cfc6b0'), [lx, Y0 + 1.1, -hz0 - sg * .05], [lx, Y0 + 1.1, -hz0 - sg * .12], .16, 12); pipe(st.ink('#c4302a'), [lx + 1.0, Y0 + .6, -hz0 - sg * .1], [lx + 1.0, Y0 + .6, -hz0 - sg * .2], .2, 10); }
+  for (const lx of long ? [-3.4, 0, 3.4] : [-1.1, .3]) { pipe(st.ink('#cfc6b0'), [lx, Y0 + 1.1, -hz0 - sg * .05], [lx, Y0 + 1.1, -hz0 - sg * .12], .16, 12); pipe(st.ink('#c4302a'), [lx + 1.0, Y0 + .6, -hz0 - sg * .1], [lx + 1.0, Y0 + .6, -hz0 - sg * .27], .2, 10); }   // (front at .27, the buckstays' faces are at .2: the wheel used to sit exactly on one and fought with it)
   for (const lx of [-(hx - .4), hx - .4]) { pl.ink('#7a7e8c'); for (const s of [-1, 1]) pl.box(.05, Hb, .05, lx + s * .2, Y0 + Hb / 2, -hz0 - sg * (.12)); for (let k = 0; k < 5; k++) pl.box(.4, .04, .04, lx, Y0 + .25 + k * .36, -hz0 - sg * .12); }
   // the roof: a gantry with rails, hoppers, pipe runs, chimneys
   pl.ink('#8a8696'); for (const lx of [-(hx - .3), -(hx - .3) / 2, 0, (hx - .3) / 2, hx - .3]) for (const s of [-1, 1]) pl.box(.06, .8, .06, lx, roof + .4, s * (hz - .1)); for (const s of [-1, 1]) { pl.box(hx * 2 - .2, .06, .06, 0, roof + .8, s * (hz - .1)); pl.box(hx * 2 - .2, .06, .06, 0, roof + .45, s * (hz - .1)); }
