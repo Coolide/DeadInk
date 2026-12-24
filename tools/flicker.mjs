@@ -129,6 +129,7 @@ if (ABL.length) await page.evaluate((ABL) => {
   if (ABL.includes('ghost')) st.look.ghost = 0;
   if (ABL.includes('mip')) for (const t of texs) { if (t.minFilter === 1004) { t.minFilter = 1003; t.needsUpdate = true; } }   // NearestMipmapNearest (1004) -> Nearest (1003)
   if (ABL.includes('linear')) for (const t of texs) if (t.magFilter === 1003) { t.magFilter = 1006; t.needsUpdate = true; }
+  if (ABL.includes('near')) { st.cam.near = 4; st.cam.updateProjectionMatrix(); const f = st.cam.updateProjectionMatrix.bind(st.cam); }
   if (ABL.includes('wet')) for (const m of mats) if (m.uniforms && m.uniforms.uWet) m.uniforms.uWet.value = 0;
   if (ABL.includes('onlyground')) S.traverse((o) => { if (o.isMesh && !(o.material && o.material.uniforms && o.material.uniforms.uWet)) o.visible = false; });
   if (ABL.includes('nodecal')) S.traverse((o) => { if (o.isMesh && o.material && o.material.transparent) o.visible = false; });
@@ -173,7 +174,7 @@ for (const [k, name, x] of ZONES.flatMap((z) => Array(+arg('repeat', 1)).fill(z)
       await page.screenshot({ path: join(B.root, 'shots', `fl-${k}-${name}.png`) });
     }
   }
-  const N = per.length, top = [...pairMap.values()].sort((p, q) => q.vis - p.vis).slice(0, 6), pairs = [];
+  const N = per.length, top = [...pairMap.values()].filter((q) => !arg('kind', '') || q.cls === arg('kind', '')).sort((p, q) => q.vis - p.vis).slice(0, +arg('top', 6)), pairs = [];
   for (const q of top) pairs.push({ ...q, A: await page.evaluate((i) => window.__fl.describe(i), q.a), B: q.a === q.b ? 'same mesh' : await page.evaluate((i) => window.__fl.describe(i), q.b), ground: await page.evaluate(([x, y]) => window.__fl.groundAt(x, y), [q.px % per[0].W, (q.px / per[0].W) | 0]), tA: await page.evaluate(([i, v]) => window.__fl.tri(i, v), [q.a, q.va]), tB: await page.evaluate(([i, v]) => window.__fl.tri(i, v), [q.b, q.vb]) });
   for (const q of pairs) { delete q.tA?.c; delete q.tB?.c; }
   const cls = Object.fromEntries(Object.entries(classes).map(([a, v]) => [a, Math.round(v / N)]));
