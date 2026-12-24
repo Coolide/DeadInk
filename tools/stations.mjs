@@ -29,6 +29,8 @@ const tap = async (code, ms = 150) => { await page.keyboard.down(code); await pa
 const cam = (x, z, o = {}) => page.evaluate(([x, z, o]) => window.DEADINK.camera(x === null ? null : { pos: [x + (o.dx || 0), o.h || 7.2, z + (o.d || 8.2)], look: [x, o.ly ?? 1.9, z - .6], fov: o.fov || 38 }), [x, z, o]);
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(800, 300);
+// every event 60 to 64 the game dispatches is recorded here (the sfx package's lego.js reads them: 60 b = progress, 61 c = step 1 to 7, 63 c = how many are powered), checked at the end
+await page.evaluate(() => { window.__ev = []; const b = window.DEADINK.bfx, o = b.event.bind(b); b.event = (t, x, z, a, bb, c) => { if (t >= 60 && t <= 64) window.__ev.push([t, +x.toFixed(2), +z.toFixed(2), a, +bb.toFixed(4), c]); return o(t, x, z, a, bb, c); }; });
 await set({ 12: 6, 24: 99999, 7: 90000 }); await killAll();
 const STN = ['fire rate', 'juggernog', 'stamina up', 'quick reload', 'pack-a-punch', 'workbench'];
 // ---------------------------------------------------------------- 1. everything starts dead
@@ -82,6 +84,11 @@ await goto(-12, 7.85, {}, 600); g = await get(); check('the old workbench spot i
 const it = await page.evaluate(() => { const f = window.DEADINK.state(), o = []; for (let i = 0; i < 40; i++) { const b = 6608 + i * 6; if (f[b]) o.push([f[b], +f[b + 1].toFixed(2), +f[b + 2].toFixed(2), f[b + 3]]); } return o; });
 const bench = it.find((x) => x[0] === 8), disp = it.find((x) => x[0] === 6);
 check('the workbench is a use point in zone 2 (x -2 to 20.6), the turret dispenser one in zone 3 (x 20.6 to 36)', bench && bench[1] > -2 && bench[1] < 20.6 && disp && disp[1] > 20.6 && disp[1] < 36, JSON.stringify({ bench, disp }));
+// solid: walking north with W into the bench (collider 2.4 x 1.04 m at 17.5, -1.6) and the dispenser (1.76 x 1.04 m at 26, 1.0) stops at their faces, and both are walkable round
+await goto(17.5, 4, {}, 300); await page.keyboard.down('KeyW'); await page.waitForTimeout(1800); await page.keyboard.up('KeyW'); g = await get();
+check('the hero walks into the workbench and stops at its face (z about -0.7)', g.pz > -1.2 && g.pz < -0.4 && Math.abs(g.px - 17.5) < 0.3, JSON.stringify({ px: g.px, pz: g.pz }));
+await goto(26, 5, {}, 300); await page.keyboard.down('KeyW'); await page.waitForTimeout(1600); await page.keyboard.up('KeyW'); g = await get();
+check('the hero walks into the turret dispenser and stops at its face (z about 1.8)', g.pz > 1.4 && g.pz < 2.3 && Math.abs(g.px - 26) < 0.3, JSON.stringify({ px: g.px, pz: g.pz }));
 await goto(17.5, -0.1, { 102: 15 }, 800); g = await get(); p = await prompt(); await page.waitForTimeout(900); await shot('n15a-bench-gameplay-cam.png'); await cam(17.5, -1.6, { h: 7.4, d: 8, ly: 1.4 }); await page.waitForTimeout(500); await shot('n15-bench-dead.png'); await cam(null);
 check('at the workbench with all four parts it still asks for power', g.near[0] === 11 && g.near[1] === 5 && /HOLD E TO POWER/.test(p), JSON.stringify({ near: g.near, p }));
 await tap('KeyE', 200); g = await get(); check('a tap builds nothing without power', g.gen === 0 && g.parts === 15, JSON.stringify({ gen: g.gen, parts: g.parts }));
@@ -130,6 +137,14 @@ for (let id = 0; id < 6; id++) {
   else if (id === 4) { await tap('KeyE'); g = await get(); check('Pack-a-Punch upgrades the gun', g.pap === 1, 'pap ' + g.pap); }
   else { await tap('KeyE'); g = await get(); check('the workbench builds the generator', g.gen === 1 && g.parts === 0, JSON.stringify({ gen: g.gen, parts: g.parts })); }
 }
+const EV = await page.evaluate(() => window.__ev), STAND = SPOTS.map((q) => [q[0], q[1]]), near2 = (e, id) => Math.abs(e[1] - STAND[id][0]) < 0.02 && Math.abs(e[2] - STAND[id][1]) < 0.02;
+const e60 = EV.filter((e) => e[0] === 60), e61 = EV.filter((e) => e[0] === 61), e62 = EV.filter((e) => e[0] === 62), e63 = EV.filter((e) => e[0] === 63), e64 = EV.filter((e) => e[0] === 64);
+check('events: every one carries the station id in a (0 to 5) and the spot the hero stands at in x, z', EV.length > 0 && EV.every((e) => Number.isInteger(e[3]) && e[3] >= 0 && e[3] <= 5 && near2(e, e[3])), EV.length + ' events');
+check('event 60 (hold start): b = progress so far, 0 to 1 (a hold resumed at 46% says 0.46)', e60.length >= 10 && e60.every((e) => e[4] >= 0 && e[4] < 1) && e60.some((e) => e[4] > 0.3), e60.length + ' starts, resumed ' + e60.filter((e) => e[4] > 0.3).map((e) => e[4]).join(','));
+check('event 61 (tick): c = step 1 to 7 and b is inside that eighth', e61.length >= 40 && e61.every((e) => e[5] >= 1 && e[5] <= 7 && e[4] >= e[5] / 8 - 1e-4 && e[4] < (e[5] + 1) / 8 + 1e-4), e61.length + ' ticks, steps ' + [...new Set(e61.map((e) => e[5]))].sort().join(''));
+check('event 62 (let go) carries progress below 1, event 64 (zombie hit) once with the progress kept', e62.length >= 3 && e62.every((e) => e[4] < 1) && e64.length === 1 && e64[0][4] > 0.3 && e64[0][4] < 1, JSON.stringify({ e62: e62.length, e64 }));
+let prevC = 0, okC = true; for (const e of e63) { if (!(e[5] === 1 ? true : e[5] === prevC + 1) || e[4] !== 1) okC = false; prevC = e[5]; }
+check('event 63 (powered): b = 1 and c = how many stations are powered now (counts up 1 to 6 within a run)', e63.length === 10 && okC && e63[e63.length - 1][5] === 6, e63.map((e) => e[3] + ':' + e[5]).join(' '));
 g = await get(); check('all six are powered at the end', g.pow.every((v) => v === 1), JSON.stringify(g.pow));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
 console.log(fails ? fails + ' CHECK(S) FAILED' : 'all checks passed');
