@@ -15,7 +15,7 @@ const GROUPS = {
   9: ['drums and timpani', '808 and sub', 'low brass', 'low strings', 'high strings', 'choir', 'effects'],
   10: ['piano', 'cello', 'string bed', 'high strings', 'choir', 'low pulse and timpani'],
   11: ['drums and timpani', 'ostinato strings', 'brass', 'low brass and bass', 'choir', 'melody strings', 'effects'],
-  12: ['drums and drums', 'ostinato', 'low brass', 'strings', 'choir and shouts', 'metal', 'effects'],
+  12: ['drums', 'ostinato', 'low brass', 'strings', 'choir and shouts', 'metal', 'effects'],
 };
 const arg = process.argv[2] ?? 'new', list = arg === 'new' ? [8, 9, 10, 11, 12] : [+arg];
 const bands = [[20, 150], [150, 2500], [2500, 24000]];
