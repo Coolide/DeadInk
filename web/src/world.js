@@ -20,66 +20,63 @@ export function decal(stage, map, x, z, w, h, rot = 0, o = {}) {
   m.position.set(x, o.y ?? .03, z); m.rotation.y = rot; m.renderOrder = 2; stage.scene.add(m); stage.dry.push(m); return m;
 }
 
-// ---------------------------------------------------------------- blood: four splat textures, many instances
-function splatTex(seed0) {
-  return tex(256, 256, (g) => {
-    let s = seed0; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    g.clearRect(0, 0, 256, 256);
-    const cx = 128, cy = 128;
-    const body = (r, a, c) => { const q = g.createRadialGradient(cx, cy, 0, cx, cy, r); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(.7, `rgba(${c},${a * .95})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 6.3); g.fill(); };
-    body(46, .96, '92,6,10');
-    for (let i = 0; i < 16; i++) {                                   // streaks thrown outwards, thick at the root
-      const a = R() * 6.283, L = 40 + R() * 78, w = 3 + R() * 9; g.strokeStyle = `rgba(${R() < .3 ? '58,2,6' : '104,8,12'},${.75 + R() * .25})`; g.lineCap = 'round'; g.lineWidth = w;
-      g.beginPath(); g.moveTo(cx + Math.cos(a) * 20, cy + Math.sin(a) * 20); g.quadraticCurveTo(cx + Math.cos(a + .2) * L * .6, cy + Math.sin(a + .2) * L * .6, cx + Math.cos(a) * L, cy + Math.sin(a) * L); g.stroke();
-      g.fillStyle = `rgba(110,8,14,.9)`; g.beginPath(); g.arc(cx + Math.cos(a) * (L + 6 + R() * 10), cy + Math.sin(a) * (L + 6 + R() * 10), 2 + R() * 4, 0, 6.3); g.fill();
-    }
-    for (let i = 0; i < 26; i++) { const a = R() * 6.283, d = 30 + R() * 96; g.fillStyle = `rgba(${R() < .5 ? '120,10,16' : '70,4,8'},${.55 + R() * .45})`; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1 + R() * 3.4, 0, 6.3); g.fill(); }
-    body(22, .5, '40,0,4');                                          // dark clotted middle
-    const gl = g.createRadialGradient(cx - 14, cy - 14, 2, cx - 14, cy - 14, 26); gl.addColorStop(0, 'rgba(255,170,170,.35)'); gl.addColorStop(1, 'rgba(255,170,170,0)'); g.fillStyle = gl; g.beginPath(); g.arc(cx - 14, cy - 14, 26, 0, 6.3); g.fill();  // wet shine
-  });
-}
-const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new V3(), _s = new V3(), _c = new THREE.Color();
-// The blood is painted into one texture that covers the ground (PAINT), not drawn as hundreds of loose quads. A splat is stamped once, in a batch with the others of the frame, and stays: nothing is recycled,
-// so no splat ever pops out, two splats can never z-fight (there is one layer), and the cost does not grow with the amount of blood. Old blood dries: every half second the texture is dimmed a little
-// (HALF seconds to lose half). Change PAINT if the map grows: x0 to x1 and z0 to z1 are the metres covered, ppm the texels per metre (the texture stays under 4096 across).
-export const PAINT = { x0: -24, x1: 120, z0: -14, z1: 14, ppm: 22, half: 90 };
-export function bloodField(stage, perFrame = 256) {
-  const R = stage.r, wm = PAINT.x1 - PAINT.x0, hm = PAINT.z1 - PAINT.z0, ppm = Math.min(PAINT.ppm, (Math.min(4096, R.capabilities.maxTextureSize) - 8) / wm), W = Math.round(wm * ppm), H = Math.round(hm * ppm), cx = (PAINT.x0 + PAINT.x1) / 2, cz = (PAINT.z0 + PAINT.z1) / 2;
-  const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
-  const cam = new THREE.OrthographicCamera(-wm / 2, wm / 2, hm / 2, -hm / 2, .1, 60); cam.position.set(cx, 20, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(true);   // from above, screen-up is world -z
-  // the stamps: four splat textures, instanced; each frame's new splats are drawn into the paint texture in four calls
-  const stampScene = new THREE.Scene(), stamps = [];
-  for (let k = 0; k < 4; k++) {
-    const m = new THREE.MeshBasicMaterial({ map: splatTex(77 + k * 31), transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
-    const im = new THREE.InstancedMesh(decalGeo(1, 1), m, perFrame); im.frustumCulled = false; im.count = 0; im.setColorAt(0, _c.setRGB(1, 1, 1)); stampScene.add(im); stamps.push(im);
+// ---------------------------------------------------------------- blood: four splats on one atlas, an instanced ring of decals that age
+// Round 4 painted the blood into one 3168 x 616 half-float texture that never lost any of it (it only dimmed every half second, half after 90 s), so a long session ended with a ground
+// covered in red, a full-map quad drawn over everything and a big render target stamped up to 40 times a second. Now a splat is one instance of a ring of BLOOD.cap decals, each with a birth time:
+// the vertex shader turns its age into colour and alpha. Fresh blood is vivid and a little self-lit; it dries to dark brown over BLOOD.dry seconds; from BLOOD.fadeFrom of its life
+// it fades out with a smooth alpha ramp (the whole life is about BLOOD.life seconds). A splat far from the hero goes within two seconds. Over BLOOD.cap - BLOOD.soft live decals
+// the oldest are told to fade now (never cut), so a long fight keeps the newest and costs the same: one draw call, 6 floats of upload per new splat. Nothing is drawn into a texture.
+export const BLOOD = { cap: 640, soft: 560, life: 13, fadeFrom: .62, dry: 5, far: 20, farFade: 1.6, x0: -24, x1: 120, z0: -14, z1: 14 };
+function paintSplat(g, seed0, ox, oy, k) {   // one of the old 256 x 256 splats, into a square of the atlas
+  g.save(); g.translate(ox, oy); g.scale(k, k);
+  let s = seed0; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const cx = 128, cy = 128;
+  const body = (r, a, c) => { const q = g.createRadialGradient(cx, cy, 0, cx, cy, r); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(.7, `rgba(${c},${a * .95})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 6.3); g.fill(); };
+  body(46, .96, '92,6,10');
+  for (let i = 0; i < 16; i++) {                                   // streaks thrown outwards, thick at the root
+    const a = R() * 6.283, L = 40 + R() * 78, w = 3 + R() * 9; g.strokeStyle = `rgba(${R() < .3 ? '58,2,6' : '104,8,12'},${.75 + R() * .25})`; g.lineCap = 'round'; g.lineWidth = w;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * 20, cy + Math.sin(a) * 20); g.quadraticCurveTo(cx + Math.cos(a + .2) * L * .6, cy + Math.sin(a + .2) * L * .6, cx + Math.cos(a) * L, cy + Math.sin(a) * L); g.stroke();
+    g.fillStyle = `rgba(110,8,14,.9)`; g.beginPath(); g.arc(cx + Math.cos(a) * (L + 6 + R() * 10), cy + Math.sin(a) * (L + 6 + R() * 10), 2 + R() * 4, 0, 6.3); g.fill();
   }
-  // drying: a quad over the whole texture that keeps (1 - k) of what is there
-  const dry = new THREE.Mesh(new THREE.PlaneGeometry(wm, hm).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
-  dry.position.set(cx, 0, cz); dry.frustumCulled = false; const dryScene = new THREE.Scene(); dryScene.add(dry);
-  // what you see: one big quad on the ground, lit per vertex like the rest of the street, premultiplied alpha (the texture holds colour already multiplied by coverage)
-  const nx = Math.round(wm / 2), nz = Math.round(hm / 2), P = [], U = [], C = [], I = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = PAINT.x0 + wm * i / nx, z = PAINT.z0 + hm * j / nz; P.push(x, 0, z); U.push(i / nx, 1 - j / nz); C.push(1, 1, 1); }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; I.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I);
-  const dm = mat({ map: rt.texture, alpha: 'blend', glow: .30 }); dm.blending = THREE.CustomBlending; dm.blendEquation = THREE.AddEquation; dm.blendSrc = THREE.OneFactor; dm.blendDst = THREE.OneMinusSrcAlphaFactor;
-  const show = new THREE.Mesh(g, dm); show.position.y = .026; show.renderOrder = 2; show.frustumCulled = false; stage.scene.add(show); stage.dry.push(show);
-  const stats = { adds: 0, recycled: 0, dropped: 0 }; let n = 0, dryT = 0, dirty = 0;
-  const run = (scene) => { const keep = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; R.setRenderTarget(rt); R.render(scene, cam); R.setRenderTarget(keep); R.autoClear = ac; };
-  // compile the shaders now, not at the first kill
-  for (const im of stamps) { im.setMatrixAt(0, _m4.makeScale(0, 0, 0)); im.count = 1; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } run(stampScene); for (const im of stamps) im.count = 0; run(dryScene);
+  for (let i = 0; i < 26; i++) { const a = R() * 6.283, d = 30 + R() * 96; g.fillStyle = `rgba(${R() < .5 ? '120,10,16' : '70,4,8'},${.55 + R() * .45})`; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1 + R() * 3.4, 0, 6.3); g.fill(); }
+  body(22, .5, '40,0,4');                                          // dark clotted middle
+  const gl = g.createRadialGradient(cx - 14, cy - 14, 2, cx - 14, cy - 14, 26); gl.addColorStop(0, 'rgba(255,170,170,.35)'); gl.addColorStop(1, 'rgba(255,170,170,0)'); g.fillStyle = gl; g.beginPath(); g.arc(cx - 14, cy - 14, 26, 0, 6.3); g.fill();  // wet shine
+  g.restore();
+}
+const atlasTex = () => tex(256, 256, (g) => { g.clearRect(0, 0, 256, 256); for (let k = 0; k < 4; k++) paintSplat(g, 77 + k * 31, (k % 2) * 128 + 4, Math.floor(k / 2) * 128 + 4, .46); }, { cap: 192, mip: false });
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new V3(), _s = new V3();
+export function bloodField(stage, cap = BLOOD.cap) {
+  const uNow = { value: 0 }, uDry = { value: BLOOD.dry }, dead = new Uint8Array(cap), B = new Float32Array(cap * 4), PX = new Float32Array(cap), PZ = new Float32Array(cap), end = new Float32Array(cap);   // B: birth, fade start, fade length, dark + 2 * atlas cell; end: when it is gone
+  const iB = new THREE.InstancedBufferAttribute(B, 4); iB.setUsage(THREE.DynamicDrawUsage); const geo = decalGeo(1, 1); geo.setAttribute('iB', iB);
+  const m = mat({ map: atlasTex(), alpha: 'blend', glow: .30 }); m.uniforms.uNow = uNow; m.uniforms.uDry = uDry;
+  // the kit's material, with the age of the splat turned into colour and alpha (a splat is never lit by anything but the street, so this is the only change)
+  let v = m.vertexShader, f = m.fragmentShader;
+  v = v.replace('varying float vD;', 'varying float vD; varying float vA; varying float vDry; attribute vec4 iB; uniform float uNow, uDry;').replace('vD = -v.z;', `vD = -v.z; { float cell = floor(iB.w * .5), dk = iB.w - cell * 2., age = uNow - iB.x; vA = 1. - smoothstep(iB.y, iB.y + iB.z, age); vDry = smoothstep(0., uDry, age); vC *= vec3(dk, dk * .85, dk * .85); vUv = (uv + vec2(mod(cell, 2.), floor(cell * .5))) * .5; }`);
+  f = f.replace('varying float vD;', 'varying float vD; varying float vA; varying float vDry;').replace('vec3 c = t.rgb * vC * (vL + uGlow);', 'vec3 tc = mix(t.rgb, vec3(.5, .26, .15) * t.r * 1.2 + vec3(.03, .015, .01), vDry); vec3 c = tc * vC * (vL + uGlow + (1. - vDry) * .12);').split('t.a * uOp').join('t.a * uOp * vA');
+  if (v.indexOf('vDry = smoothstep') < 0 || f.indexOf('vec3 tc = mix') < 0 || f.indexOf('uOp * vA') < 0) throw new Error('the kit shader changed: world.js cannot patch the blood');
+  m.vertexShader = v; m.fragmentShader = f; m.needsUpdate = true;
+  const mesh = new THREE.InstancedMesh(geo, m, cap); mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 2; mesh.position.y = .026; stage.scene.add(mesh); stage.dry.push(mesh);
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < cap; i++) { end[i] = -1e9; B[i * 4] = -1e9; dead[i] = 1; mesh.setMatrixAt(i, ZERO); }   // a dead decal has no area, so it costs no pixels
+  const stats = { adds: 0, recycled: 0, dropped: 0, uploads: 0, far: 0, soft: 0, live: 0 }; let head = 0, now = 0, dirty = true, hi = 0;
   return {
-    stats, meshes: [show], texture: rt.texture, count: () => stats.adds,
+    stats, meshes: [mesh], count: () => stats.live, capacity: cap,
     // wipe everything (a new run)
-    clear() { dry.material.opacity = 1; run(dryScene); dry.material.opacity = 0; for (const im of stamps) im.count = 0; dirty = 0; },
-    // put a splat on the ground: size in metres, rot in radians, dark 0.5 to 1 darkens it
-    add(x, z, size, rot, dark = 1) {
-      if (x < PAINT.x0 || x > PAINT.x1 || z < PAINT.z0 || z > PAINT.z1) return; const im = stamps[n++ & 3], i = im.count; stats.adds++; if (i >= perFrame) { stats.dropped++; return; }
-      im.setMatrixAt(i, _m4.compose(_v.set(x, 0, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(size, 1, size))); im.setColorAt(i, _c.setRGB(dark, dark * .85, dark * .85)); im.count = i + 1; dirty++;
+    clear() { for (let i = 0; i < cap; i++) { end[i] = -1e9; B[i * 4] = -1e9; dead[i] = 1; mesh.setMatrixAt(i, ZERO); } head = 0; hi = 0; mesh.count = 0; stats.live = 0; dirty = true; },
+    // put a splat on the ground: size in metres, rot in radians, dark 0.5 to 1 darkens it, lifeK scales how long it lasts (a stain left by a body that fades lasts less)
+    add(x, z, size, rot, dark = 1, lifeK = 1) {
+      if (x < BLOOD.x0 || x > BLOOD.x1 || z < BLOOD.z0 || z > BLOOD.z1) return; stats.adds++;
+      const i = head; head = (head + 1) % cap; if (end[i] > now + .5) stats.recycled++;   // the ring is full of live blood: the oldest goes (the soft cap keeps this rare)
+      const L = BLOOD.life * lifeK * (.9 + Math.random() * .2), fs = L * BLOOD.fadeFrom;
+      mesh.setMatrixAt(i, _m4.compose(_v.set(x, 0, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(size, 1, size))); B[i * 4] = now; B[i * 4 + 1] = fs; B[i * 4 + 2] = L - fs; B[i * 4 + 3] = ((Math.random() * 4) | 0) * 2 + dark; PX[i] = x; PZ[i] = z; end[i] = now + L; dead[i] = 0;
+      if (i + 1 > hi) hi = i + 1; mesh.count = Math.max(mesh.count, hi); dirty = true;
     },
-    // once a frame, after everything that can add: stamp this frame's splats, dry the old ones now and then
-    flush(dt) {
-      if (dirty) { for (const im of stamps) { im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } run(stampScene); for (const im of stamps) im.count = 0; dirty = 0; }
-      dryT += dt; if (dryT > .5) { dry.material.opacity = 1 - Math.pow(.5, dryT / PAINT.half); dryT = 0; run(dryScene); }
+    // once a frame: time passes (the age is read by the shader), the blood far from the hero is sent away, a crowded ring fades its oldest, and what changed goes to the GPU
+    flush(dt, hx = 0, hz = 0) {
+      now += dt; uNow.value = now; let live = 0;
+      for (let i = 0; i < hi; i++) { if (end[i] < now) { if (!dead[i]) { dead[i] = 1; mesh.setMatrixAt(i, ZERO); dirty = true; } continue; } live++; const age = now - B[i * 4]; if (age < B[i * 4 + 1]) { const dx = PX[i] - hx, dz = PZ[i] - hz; if (dx * dx + dz * dz > BLOOD.far * BLOOD.far) { B[i * 4 + 1] = age; B[i * 4 + 2] = BLOOD.farFade; end[i] = now + BLOOD.farFade; stats.far++; dirty = true; } } }
+      for (let k = 0, n = 0; live > BLOOD.soft && k < cap && n < 24; k++) { const i = (head + k) % cap; if (end[i] < now) continue; const age = now - B[i * 4]; if (age < B[i * 4 + 1]) { B[i * 4 + 1] = age; B[i * 4 + 2] = 1; end[i] = now + 1; live--; n++; stats.soft++; dirty = true; } }
+      stats.live = live;
+      if (dirty) { dirty = false; iB.needsUpdate = true; mesh.instanceMatrix.needsUpdate = true; stats.uploads++; }
     },
   };
 }
@@ -218,5 +215,5 @@ export function buildWorld(stage) {
 export function blobShadows(stage, max = 80) {
   const t = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 2, 32, 32, 30); q.addColorStop(0, 'rgba(4,2,12,.85)'); q.addColorStop(.6, 'rgba(4,2,12,.45)'); q.addColorStop(1, 'rgba(4,2,12,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }, { mip: false });
   const im = new THREE.InstancedMesh(decalGeo(1, 1), mat({ map: t, alpha: 'blend', opacity: 1 }), max); im.frustumCulled = false; im.count = 0; im.renderOrder = 3; stage.scene.add(im); stage.dry.push(im);
-  let n = 0; const stats = { wanted: 0, dropped: 0 }; return { stats, used: () => n, reset() { n = 0; im.count = 0; }, body(x, z, rot, len, wid) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(wid, 1, len))); im.count = n; im.instanceMatrix.needsUpdate = true; }, add(x, z, r = .8) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.identity(), _s.set(r * 2, 1, r * 2))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
+  let n = 0; const stats = { wanted: 0, dropped: 0 }; return { stats, meshes: [im], used: () => n, reset() { n = 0; im.count = 0; }, body(x, z, rot, len, wid) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(wid, 1, len))); im.count = n; im.instanceMatrix.needsUpdate = true; }, add(x, z, r = .8) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.identity(), _s.set(r * 2, 1, r * 2))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
 }

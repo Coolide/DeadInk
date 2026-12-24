@@ -32,6 +32,35 @@ function sizeStage() {
   if (!stage) return; const dpr = Math.min(devicePixelRatio || 1, 3), dev = 1600 * k * dpr, s = PX || Math.max(2, Math.floor(dev / 680)) + coarse, w = Math.round(dev / s / 2) * 2, h = Math.round(w * 9 / 16);
   stage.resize(w, h, w, h); window.__res = [w, h, s];
 }
+// Adaptive size. Round 4 stepped when the average frame took over 25 ms for 150 frames, up to twice, and never came back. That fires when the machine is held up by something a bigger pixel cannot fix:
+// the CPU (draw calls, posing the crowd; measured with tools/soak.mjs: 3 steps' worth of lag with the pixels already at their coarsest), a 30 Hz display or a power saver (a slow frame that is mostly waiting),
+// or a hitch. So now: (1) the window is a trimmed mean over 120 frames (the slowest 5 % dropped); when it is slow the next window also times the GPU (a timer query, where the browser has one): if the GPU takes
+// less than half of the frame, the CPU is the limit and the size is left alone; (2) a step is a TRIAL (also where there is no timer):
+// the next window must be at least 10 % faster, or the step is undone and the size is left alone for a minute (then two, four, up to ten); (3) with sustained headroom it steps back to the finer size, also as a trial
+// (undone if the frames get slow again, and then left alone for a while); (4) the render target is not blanked: the first frames after a resize draw without the ghost of the previous frame, which is empty.
+// `?px=` pins the size.
+const AD = { n: 0, raw: new Float32Array(120), work: 0, gpuOn: false, gms: 0, gn: 0, lastGpu: -1, state: 0, dir: 0, base: 0, skip: 0, calm: 0, lockDown: 0, lockUp: 0, backDown: 60, backUp: 60, t0: 0, ghost: 0, steps: 0, reverts: 0, ups: 0, lastMean: 0, lastBusy: 0, why: '' };
+function adStep(d, now) { coarse += d; AD.dir = d; AD.state = 1; AD.skip = 36; AD.n = 0; AD.work = 0; AD.ghost = 2; sizeStage(); AD.why = (d > 0 ? 'coarser' : 'finer') + ' at ' + now.toFixed(0) + ' s'; }
+function adaptive(raw, work, now) {
+  if (PX) return; if (mode !== 'play' || raw > 120 || document.hidden) { if (mode !== 'play') { AD.n = 0; AD.work = 0; AD.t0 = now; } return; }
+  if (AD.skip > 0) { AD.skip--; return; } AD.raw[AD.n++] = raw; AD.work += work; if (AD.n < 120) return;
+  AD.raw.sort(); let sum = 0, all = 0; for (let i = 0; i < 120; i++) { all += AD.raw[i]; if (i < 114) sum += AD.raw[i]; } const mean = sum / 114, wmean = AD.work / AD.n; AD.n = 0; AD.work = 0; AD.lastMean = mean; AD.lastBusy = wmean / (all / 120);
+  if (now - AD.t0 < 6) return;   // the first seconds of a run: shaders, rigs and the first corpses are made
+  if (AD.state === 1) {   // a trial: did the step help?
+    AD.state = 0;
+    if (AD.dir > 0) { if ((AD.base - mean) / AD.base < .10) { coarse--; AD.reverts++; AD.lockDown = now + AD.backDown; AD.why = 'undone: ' + AD.base.toFixed(1) + ' -> ' + mean.toFixed(1) + ' ms, bigger pixels do not help, left alone for ' + AD.backDown + ' s'; AD.backDown = Math.min(600, AD.backDown * 2); AD.ghost = 2; sizeStage(); } else { AD.steps++; AD.calm = 0; AD.lockUp = now + 20; AD.why = 'kept: ' + AD.base.toFixed(1) + ' -> ' + mean.toFixed(1) + ' ms'; } }
+    else { if (mean > 22) { coarse++; AD.reverts++; AD.lockUp = now + AD.backUp; AD.backUp = Math.min(600, AD.backUp * 2); AD.ghost = 2; sizeStage(); AD.why = 'undone: ' + mean.toFixed(1) + ' ms at the finer size, kept the coarser'; } else { AD.ups++; AD.calm = 0; AD.lockDown = now + 20; AD.why = 'finer kept: ' + mean.toFixed(1) + ' ms'; } }
+    return;
+  }
+  if (mean > 25 && coarse < 2 && now > AD.lockDown) {
+    if (PF.hasTimer && !AD.gpuOn) { AD.gpuOn = true; AD.gms = AD.gn = 0; return; }   // slow: time the GPU for one window before deciding
+    const g = AD.gn ? AD.gms / AD.gn : -1; AD.gpuOn = false; AD.lastGpu = g;
+    if (g >= 0 && g < .5 * mean) { AD.lockDown = now + 60; AD.why = 'cpu-bound, left alone: the GPU needs ' + g.toFixed(1) + ' of ' + mean.toFixed(1) + ' ms'; return; }
+    AD.base = mean; adStep(1, now); return;
+  }
+  AD.gpuOn = false;
+  if (coarse > 0 && mean < 18.5 && wmean < 9 && now > AD.lockUp) { if (++AD.calm >= 5) { AD.base = mean; adStep(-1, now); } } else AD.calm = 0;
+}
 root.style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`;
 await Promise.all([document.fonts.load('400 40px "Archivo Black"'), document.fonts.load('500 40px Newsreader'), document.fonts.load('700 26px Inter')]);
 // ---------------------------------------------------------------- Blood + stage + world
@@ -63,11 +92,12 @@ const slotZ = new Array(ZN).fill(null), bornZ = new Float32Array(ZN), yawZ = new
 const siteOf = (x, z) => z < -9 ? 1 : x < -18 ? 2 : z > 6.8 ? 3 : 0;   // where it came in: 1 north window, 2 west window, 3 manhole, 0 anywhere else
 // the red outline on the zombie under your aim: each part gets a slightly fattened, back-faced copy that is only shown on the one you are aiming at
 const hulls = new WeakMap(), OUTM = (() => { const m = mat({ unlit: true, tint: '#ff1a2a', glow: 1.5 }); m.side = THREE.BackSide; return m; })();
+const HULL = { made: 0, ms: 0 };   // outline shells built so far and the time they took (tools/soak.mjs logs it: the shells are built behind the title screen now, not when you first aim at a look)
 function hullOf(geo) {
-  let h = hulls.get(geo); if (h) return h; const g0 = geo.index ? geo.toNonIndexed() : geo, P = g0.attributes.position, N = g0.attributes.normal, n = P.count, acc = new Map(), key = (i) => Math.round(P.getX(i) * 300) + ',' + Math.round(P.getY(i) * 300) + ',' + Math.round(P.getZ(i) * 300);
+  let h = hulls.get(geo); if (h) return h; const t0 = performance.now(), g0 = geo.index ? geo.toNonIndexed() : geo, P = g0.attributes.position, N = g0.attributes.normal, n = P.count, acc = new Map(), key = (i) => Math.round(P.getX(i) * 300) + ',' + Math.round(P.getY(i) * 300) + ',' + Math.round(P.getZ(i) * 300);
   for (let i = 0; i < n; i++) { const k = key(i); let a = acc.get(k); if (!a) acc.set(k, a = [0, 0, 0]); a[0] += N.getX(i); a[1] += N.getY(i); a[2] += N.getZ(i); }
   const pos = new Float32Array(n * 3), K = .04; for (let i = 0; i < n; i++) { const a = acc.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; pos[i * 3] = P.getX(i) + a[0] / l * K; pos[i * 3 + 1] = P.getY(i) + a[1] / l * K; pos[i * 3 + 2] = P.getZ(i) + a[2] / l * K; }
-  h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(pos, 3)); h.setAttribute('normal', N.clone()); h.setAttribute('uv', g0.attributes.uv.clone()); h.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); hulls.set(geo, h); return h;
+  h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(pos, 3)); h.setAttribute('normal', N.clone()); h.setAttribute('uv', g0.attributes.uv.clone()); h.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); hulls.set(geo, h); HULL.made++; HULL.ms += performance.now() - t0; return h;
 }
 function setOutline(z, on) {
   if (!z.hulls) { if (!on) return; z.hulls = []; const ms = []; z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) ms.push(o); }); for (const m of ms) { const h = new THREE.Mesh(hullOf(m.geometry), OUTM); h.userData.hull = true; h.visible = false; h.renderOrder = 1; m.add(h); z.hulls.push(h); } }
@@ -103,7 +133,7 @@ function updateParticles(dt) {
     if (P.grav[i] > 0 && P.y[i] < .06) { if (P.land[i] > 0) bloodDecals.add(P.x[i], P.z[i], P.land[i], rr(0, TAU), rr(.55, 1)); P.life[i] = 0; }
     if (P.kind[i] === 0) { P.vx[i] *= 1 - dt * 2.4; P.vz[i] *= 1 - dt * 2.4; }
   }
-  bloodDecals.flush(dt);   // this frame's blood goes onto the ground texture
+  bloodDecals.flush(dt, blood.view()[H.PX], blood.view()[H.PZ]);   // blood ages, the far blood goes, what is new goes to the GPU
 }
 // Sprites.put without its options object (the kit's put makes one per call; the loops below call it hundreds of times a frame). Same slots, same result.
 function fput(S, kind, x, y, z, size, r, g, b, a, add, sy, vx, vy, vz) { const i = S.k; if (i >= S.n || a <= .003) return; S.p.setXYZ(i, x, y, z); S.s.setXYZW(i, size, sy || size, 0, kind + (add ? 10 : 0)); S.c.setXYZW(i, r, g, b, a); S.vel.setXYZ(i, vx || 0, vy || 0, vz || 0); S.k++; }
@@ -413,10 +443,20 @@ const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, ang
 const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p = new V3(), _sc = new V3(1, 1, 1), _X = new V3(1, 0, 0), _Y = new V3(0, 1, 0);
 // the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
 const crowd = createCrowd({ scene, stage });
-const corpseLayer = createCorpseLayer({ scene, shadows, state: () => blood.view(), decals: (x, z, s, r, d) => bloodDecals.add(x, z, s, r, d), freeRig: (z) => freeZ(z), rr });
-{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); }   // every look is built and drawn once while the title is up
-function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
-  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp)) return;
+const corpseLayer = createCorpseLayer({ scene, stage, crowd, shadows, state: () => blood.view(), decals: (x, z, s, r, d, k) => bloodDecals.add(x, z, s, r, d, k), freeRig: (z) => freeZ(z), rr,
+  land: (x, z, sp, kind) => { const k = Math.min(1.5, sp / 5); for (let i = 0, n = 2 + (k * 3 | 0); i < n; i++) emit(0, x + rr(-.3, .3), .1, z + rr(-.3, .3), rr(-1.2, 1.2), rr(.2, .7), rr(-1.2, 1.2), rr(.25, .45), rr(.18, .34) * (1 + k * .4), .48, .45, .47, 0, -.8); if (sp > 3) bloodDecals.add(x + rr(-.3, .3), z + rr(-.3, .3), rr(.5, 1) * (.7 + k * .4), rr(0, TAU), .8); if (kind >= 2) shake += .22 * k; } });   // a body thrown by a hit lands: dust, a stain, and for the heavy ones a thud
+{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); for (const z of rigs) z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) hullOf(o.geometry); }); }   // and the red outline shells of every look: they were built the first time each look was aimed at, ~185 of them in the first minute of a run   // every look is built and drawn once while the title is up
+// how hard each gun throws the dead (0 to 1: a minigun bullet drops them, a shotgun blast or the ray gun throws them across the street); a kill by a blast is 1.25 and flies away from the centre
+const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8];
+function hitOf(f, x, z, dx, dz, kind) {
+  const bullet = dx * dx + dz * dz > .01;   // a kill with no direction (fire, ice) was not a hit: the body only slumps
+  let F = bullet ? THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3 : .12, ux = dx, uz = dz;
+  for (let e = 0; e < blastLog.length; e++) { const b = blastLog[e], d = Math.hypot(x - b.x, z - b.z); if (d < b.r + 1.2) { F = 1.25; if (d > .05) { ux = (x - b.x) / d; uz = (z - b.z) / d; } break; } }
+  const last = mode === 'play' && f[H.LEFT] < .5 && f[H.WAVE] > 0;   // the last of a wave: it flies further, in slow motion
+  return { f: last ? Math.max(F, .95) : F, slow: last ? .4 : 1, ux, uz, last };
+}
+function makeCorpse(zomb, x, z, kind, dx, dz, yaw, hit) {
+  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (hit) { dx = hit.ux; dz = hit.uz; if (dx * dx + dz * dz < .01) { dx = -Math.sin(yaw); dz = -Math.cos(yaw); } if (hit.last) freeze = Math.max(freeze, .1); } if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp, hit)) return;
   poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
   if (corpses.length > 20) { const old = corpses.shift(); freeZ(old.z); }
 }
@@ -445,11 +485,11 @@ function updateZombies(f, dt) {
       const x = z.g.position.x, zz = z.g.position.z, kind = KINDS.indexOf(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
       // knock direction: the kill event for this body, found by position
       for (let e = 0; e < killLog.length; e++) { const k = killLog[e]; if ((k.x - x) ** 2 + (k.z - zz) ** 2 < .6) { dx = k.dx; dz = k.dz; break; } }
-      setOutline(z, false); z.g.scale.set(1, 1, 1); slotZ[i] = null; makeCorpse(z, x, zz, kind, dx, dz, yawZ[i]);
+      setOutline(z, false); z.g.scale.set(1, 1, 1); slotZ[i] = null; makeCorpse(z, x, zz, kind, dx, dz, yawZ[i], hitOf(f, x, zz, dx, dz, kind));
     }
   }
 }
-let killLog = [];
+let killLog = [], blastLog = [];
 const PCOL = [null, [1, .85, .3], [.4, 1, .55], [1, .25, .25], [1, .7, .3], [1, .5, .2], [.6, .8, 1]];
 function updatePickups(f, dt) {
   let nc = 0, ns = 0, nk = 0; const t = clockT, M = drops;
@@ -551,9 +591,9 @@ function pose(t) {
   const C = stage.cam; C.position.copy(CAM.pos); C.up.set(0, 1, 0); C.lookAt(CAM.look); C.fov = CAM.fov; C.updateProjectionMatrix();
 }
 let sprites = () => { };
-let fpsN = 0, fpsT = 0, fps = 0, perfN = 0, perfT = 0, lastQ = 0;
+let fpsN = 0, fpsT = 0, fps = 0;
 function frame(ts) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); const w0 = performance.now();
   const raw = ts - lastTs; let dt = Math.min(.05, raw / 1000); lastTs = ts; if (mode === 'pause') return; clockT += dt; fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; window.__fps = fps; }
   const f = blood.view(); sound.quiet = mode === 'title'; const attract = mode === 'title' && !learnOpen;   // the demo game behind the menu is silent, and it stands still while the About pages are open
   // input
@@ -568,7 +608,7 @@ function frame(ts) {
   if (mode === 'play' || attract) {
     if (freeze > 0) freeze -= dt; else { acc += dt; let n = 0; while (acc >= 1 / 60 && n++ < 4) { blood.step(1 / 60); acc -= 1 / 60; } if (n >= 4) acc = 0; }
   }
-  killLog = []; const nEv = f[H.EVN] | 0; for (let i = 0; i < nEv; i++) { const o = EB + i * ES; if (f[o] === EV.KILL) killLog.push({ x: f[o + 1], z: f[o + 2], dx: f[o + 4], dz: f[o + 5] }); }
+  killLog = []; blastLog = []; const nEv = f[H.EVN] | 0; for (let i = 0; i < nEv; i++) { const o = EB + i * ES; if (f[o] === EV.KILL) killLog.push({ x: f[o + 1], z: f[o + 2], dx: f[o + 4], dz: f[o + 5] }); else if (f[o] === EV.SPLASH || f[o] === 32) blastLog.push({ x: f[o + 1], z: f[o + 2], r: f[o + 3] || 2.6 }); }   // 32: a blast bullet (combat.blood)
   handleEvents(f);
   if (gameOverPending >= 0) { const s = gameOverPending; gameOverPending = -1; gameOver(s); }
   if (mode === 'over' && !overReady && clockT - overAt > 1.6) { overReady = true; const r = $('retry'); if (r) r.style.visibility = 'visible'; }
@@ -615,7 +655,7 @@ function frame(ts) {
   };
   crowd.end();   // the crowd's matrices and tints go to the GPU (crowd.js)
   // render
-  const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); if (flk) flk.frame(); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
+  const t0 = performance.now(); stage.live(clockT, pose, { ghost: AD.ghost > 0 ? (AD.ghost--, 0) : .1 }); if (flk) flk.frame(); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
   if (mode === 'title') card.frame(clockT, dt);   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
@@ -623,8 +663,7 @@ function frame(ts) {
   if (crossT > 0 && (crossT -= dt) <= 0) el.cross.className = '';
   updatePops(dt);
   if (attract) { const th = $('titlehi'); if (th._h !== hi) { th._h = hi; th.textContent = hi ? 'best ' + fmt(hi) : ''; } }
-  // adaptive: if the machine cannot hold about 40 fps, the game pixels get one step bigger (twice at most). `?px=` pins them.
-  if (!PX && mode === 'play' && raw < 120) { perfN++; perfT += raw; if (perfN >= 150) { const avg = perfT / perfN; perfN = 0; perfT = 0; if (avg > 25 && coarse < 2 && clockT - lastQ > 3) { coarse++; lastQ = clockT; sizeStage(); } } }
+  adaptive(raw, performance.now() - w0, clockT);   // see AD above
 }
 // ---------------------------------------------------------------- perf counters: `DEADINK.perf()` reports frame times and where the milliseconds go (tools/stress.mjs reads it)
 // Every section is wrapped from outside, so the frame code itself stays as it is. `perfReset()` starts a new window. `perfSync(true)` waits for the GPU after every frame, to split CPU from GPU.
@@ -640,9 +679,9 @@ updateHud = pfWrap(8, updateHud); pose = pfWrap(9, pose);
 crowd.end = pfWrap(13, crowd.end);
 { const live = stage.live.bind(stage), gl = stage.r.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), pending = []; PF.gpuMs = 0; PF.gpuN = 0; PF.hasTimer = !!ext;
   stage.live = (t, p, o) => {
-    const t0 = performance.now(), p0 = PF.sec[9], q = PF.sync && ext && pending.length < 8 ? gl.createQuery() : null; if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    const t0 = performance.now(), p0 = PF.sec[9], q = (PF.sync || AD.gpuOn) && ext && pending.length < 8 ? gl.createQuery() : null; if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
     live(t, p, o); if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push(q); } PF.sec[10] += performance.now() - t0 - (PF.sec[9] - p0);
-    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) { const r = pending.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { PF.gpuMs += gl.getQueryParameter(r, gl.QUERY_RESULT) / 1e6; PF.gpuN++; } gl.deleteQuery(r); }
+    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) { const r = pending.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(r, gl.QUERY_RESULT) / 1e6; if (PF.sync) { PF.gpuMs += ms; PF.gpuN++; } if (AD.gpuOn) { AD.gms += ms; AD.gn++; } } gl.deleteQuery(r); }
   }; }
 stage.r.info.autoReset = false;
 { const fr = frame; frame = (ts) => {
@@ -681,5 +720,13 @@ window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.lengt
 Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
 Object.assign(window.DEADINK, { chars, card, heroes }); Object.defineProperty(window.DEADINK, 'hero', { get: () => hero });   // tools/chars.mjs
+// tools/adaptive.mjs: a stand-in for a machine that is limited by pixels. `fillHog(iterations, layers)` draws full-screen quads with a loop of `iterations` sine evaluations per pixel (0 removes them): the cost grows with the render size, so it is what the stepper exists for.
+{ let hog = null; window.DEADINK.fillHog = (n, layers = 6) => {
+  if (!hog) { const m = new THREE.ShaderMaterial({ uniforms: { n: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform float n; void main(){ float a = 0.; for (int i = 0; i < 800; i++) { if (float(i) >= n) break; a += sin(a + float(i) + gl_FragCoord.x * .013) * .5; } gl_FragColor = vec4(0., 0., 0., .0002 + abs(a) * 1e-12); }', transparent: true, depthTest: false, depthWrite: false });
+    hog = []; for (let i = 0; i < 12; i++) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; q.renderOrder = 99; q.visible = false; scene.add(q); stage.dry.push(q); hog.push(q); } hog.m = m; }
+  hog.m.uniforms.n.value = n; hog.forEach((q, i) => { q.visible = n > 0 && i < layers; }); }; }
+// what tools/soak.mjs logs on top of perf(): the adaptive-resolution step, the pools and the blood field
+Object.assign(window.DEADINK, { bloodDecals, shadows, air, soak: () => { let meshes = 0, hidden = 0; scene.traverse((o) => { if (o.isMesh) { meshes++; if (!o.visible) hidden++; } });
+  return { hulls: { ...HULL }, adaptive: { ...AD, raw: undefined }, ragdolls: corpseLayer.ragdolls(), culled: corpseLayer.stats.culled, bloodLive: bloodDecals.stats.live, coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.uploads, bloodLive: bloodDecals.stats.live, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
