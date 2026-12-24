@@ -80,6 +80,11 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   check(di.mpos >= VICTORY.at && di.dur - di.mpos < 13, `it plays on from there: ${(di.dur - di.mpos).toFixed(1)} s are left before the rotation goes on`);
   await S(() => { const f = window.DEADINK.state(); f[9] = 6; f[10] = 99999; }); await page.waitForTimeout(500);
   const hv = await hop(6); console.log('after victory', JSON.stringify(hv.after)); check(ROTATION.includes(hv.after.cur) || hv.after.cur === ANGRY.track, 'then the rotation goes on');
+  // a track that runs out while the game is paused (the clock for mpos stands still) with nothing planned: the next one is rendered and starts by itself
+  await S(() => { const f = window.DEADINK.state(); f[9] = 2; f[10] = 99999; }); await page.waitForFunction(() => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track !== 6 && window.DEADINK.sound.mpos > 0.5, null, { timeout: 60000, polling: 100 });
+  const ended0 = await S(() => { const s = window.DEADINK.sound; s.planned = true; s.next = null; const c = s.cur.track; s.cur.src.stop(); return c; }); await page.waitForTimeout(300); const e1 = await info();
+  await page.waitForFunction((c) => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track !== c && !window.DEADINK.sound.cur.ended, ended0, { timeout: 30000, polling: 100 }).catch(() => { });
+  const e2 = await info(); console.log('ran out   ', ended0, '>', e2.cur); check(e2.cur !== null && e2.cur !== ended0, `a track that ends with nothing planned is followed by another one once it is rendered (${ended0} > ${e2.cur})`);
   // game over (the real one: the hero dies) and a new game: the track that was planned is already here, so the new game starts at once
   await S(() => { const f = window.DEADINK.state(); f[9] = 6; f[10] = 99999; }); await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.cur && s.cur.track !== 6 && s.mpos > 3.2 && s.next != null && s.musicBufs[s.next]; }, null, { timeout: 60000, polling: 100 });
   await S(() => { const s = window.DEADINK.sound; window.__planned = s.next; clearInterval(window.__keep); window.DEADINK.state()[5] = 0; }); await page.waitForFunction(() => window.DEADINK.mode === 'over', null, { timeout: 20000 }); await page.waitForTimeout(5000); const go = await info(); console.log('game over', JSON.stringify(go));

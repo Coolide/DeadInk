@@ -11,11 +11,19 @@ import { fft, lufs } from './music-lib.mjs';
 const SR = 48000, b = await loadBlood('x'), sc = b.scratch(4400000);
 // what each track should be: BPM, bars, the root of the bass in each bar (midi, null = no check), loudness window for the rms
 const META = {
-  8: { bpm: 120, bars: 22, roots: [41, 41, 41, 41, 41, 36, 37, 39, 41, 36, 41, 37, 44, 36, 41, 41, 37, 39, 41, 37, 44, 36], rms: [0.17, 0.29] },
-  9: { bpm: 80, bars: 14, roots: null, rms: [0.17, 0.32] },
-  10: { bpm: 60, bars: 11, roots: null, rms: [0.07, 0.2] },
-  11: { bpm: 125, bars: 22, roots: null, rms: [0.13, 0.27] },
-  12: { bpm: 160, bars: 28, roots: null, rms: [0.19, 0.32] },
+  8: { pitched: 62, bpm: 120, bars: 22, roots: [41, 41, 41, 41, 41, 36, 37, 39, 41, 36, 41, 37, 44, 36, 41, 41, 37, 39, 41, 37, 44, 36], rms: [0.17, 0.29] },
+  9: { pitched: 60, bpm: 80, bars: 14, roots: null, rms: [0.17, 0.32] },
+  10: { pitched: 0, bpm: 60, bars: 11, roots: null, rms: [0.07, 0.2] },
+  11: { pitched: 62, bpm: 125, bars: 22, roots: null, rms: [0.13, 0.27] },
+  12: { pitched: 30, bpm: 160, bars: 28, roots: null, rms: [0.19, 0.32] },
+};
+// the key of each track: the pitch classes that belong to it (the scale and the notes its chords and its written passing notes use); C=0
+const KEYS = {
+  8: { min: 85, name: 'F minor (+ E and B from the C major chord and the flat-five of the riff; a fuzz bass has harmonics on other notes, so the bar is lower)', pcs: [5, 7, 8, 10, 0, 1, 3, 4, 11] },
+  9: { min: 90, name: 'C# minor', pcs: [1, 3, 4, 6, 8, 9, 11] },
+  10: { min: 93, name: 'D minor (+ C# and G# from the A major chord)', pcs: [2, 4, 5, 7, 9, 10, 0, 1, 8] },
+  11: { min: 93, name: 'D major', pcs: [2, 4, 6, 7, 9, 11, 1] },
+  12: { min: 85, name: 'B phrygian (distorted growl: its harmonics fall on other notes, so the bar is lower)', pcs: [11, 0, 2, 4, 6, 7, 9, 1] },
 };
 const OLD = { 0: [150, 24], 1: [96, 16], 2: [112.5, 16], 3: [144, 24], 4: [171.4, 24], 5: [100, 16], 6: [180, 24], 7: [64, 12] };
 const args = process.argv.slice(2), want = args.find((a) => !a.startsWith('--')) ?? 'new', showBars = args.includes('--bars');
@@ -60,6 +68,12 @@ function barRoots(mono, six, bars) {
   }
   return out;
 }
+/** how much of the pitched energy (55 Hz to 2 kHz, bins within 35 cents of a note) sits on the pitch classes of the key */
+function keyFit(mono, pcs) {
+  const NN = 16384, pc = new Float64Array(12); let tot = 0;
+  for (let s = 0; s + NN < mono.length; s += NN * 3) { const p = spec(mono, s, NN); for (let k = Math.floor(55 * NN / SR); k < Math.floor(2000 * NN / SR); k++) { const f = k * SR / NN, midi = 69 + 12 * Math.log2(f / 440), r = Math.round(midi); if (Math.abs(midi - r) > 0.35) continue; pc[((r % 12) + 12) % 12] += p[k]; tot += p[k]; } }
+  let inKey = 0; for (const c of pcs) inKey += pc[c]; return { share: inKey / tot * 100, pc: Array.from(pc, (v) => v / tot * 100) };
+}
 const NOTE = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const table = [];
 for (const t of list) {
@@ -84,6 +98,8 @@ for (const t of list) {
   console.log(`  seam loudness: last 100 ms ${rl.toFixed(3)}, first 100 ms ${rf.toFixed(3)}`);
   const tp = tempo(r.mono, meta.bpm);
   check(Math.abs(tp.bestBpm - meta.bpm) / meta.bpm < 0.01 && Math.abs(tp.offsetMs) <= 70 / 2, `tempo: strongest beat period ${tp.bestBpm.toFixed(1)} BPM (want ${meta.bpm}), beat lands ${tp.offsetMs.toFixed(0)} ms from the bar line, beat peak ${tp.peakiness.toFixed(2)}x the flat average`);
+  const pm = (() => { const st = b.music(sc, 1000 + 100 * (t - 8) + meta.pitched), mm = new Float32Array(st.length / 2); for (let i = 0; i < mm.length; i++) mm[i] = (st[i * 2] + st[i * 2 + 1]) * 0.5; return mm; })(), kf = keyFit(pm, KEYS[t].pcs), top = kf.pc.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([v, i]) => `${NOTE[i]} ${v.toFixed(0)}%`).join(', ');
+  check(kf.share > KEYS[t].min, `key fit (the pitched groups alone, no drums or risers): ${kf.share.toFixed(1)} % of the pitched energy is on the notes of ${KEYS[t].name}, bar ${KEYS[t].min} % (strongest: ${top})`);
   if (meta.roots) { const bs = b.music(sc, 1000 + 100 * (t - 8) + (meta.bassStem ?? 2)), bm = new Float32Array(bs.length / 2); for (let i = 0; i < bm.length; i++) bm[i] = (bs[i * 2] + bs[i * 2 + 1]) * 0.5; const got = barRoots(bm, six, meta.bars), want = meta.roots.map((m) => m % 12), bad = got.map((g, i) => (g === want[i] ? null : i)).filter((i) => i !== null); check(bad.length <= 2, `bass pitch class per bar (bass stem alone): ${got.length - bad.length} of ${got.length} bars have the intended root (${bad.length ? 'off: bars ' + bad.map((i) => `${i} wanted ${NOTE[want[i]]} got ${NOTE[got[i]]}`).join(', ') : 'all'})`); }
   if (showBars) { const nb = meta.bars, bar = Math.floor(r.N / nb), per = []; for (let k = 0; k < nb; k++) { let q = 0; for (let i = k * bar; i < (k + 1) * bar; i++) q += r.mono[i] * r.mono[i]; per.push(Math.sqrt(q / bar).toFixed(2)); } console.log('  rms per bar: ' + per.join(' ')); }
 }

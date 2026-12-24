@@ -109,7 +109,7 @@ export class Sound {
     const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(track === BOSS_TRACK ? 1.08 : 1, t + fade); src.connect(g); g.connect(this.musicBus); src.start(t, offset);
     const old = this.cur; if (old) this._fadeOut(old, fade);
     this.cur = { src, g, track, dur: buf.duration, from: offset }; this.mpos = offset; this.planned = false; if (this.next === track || track === BOSS_TRACK) this.next = null; this._trim();
-    src.onended = () => { if (this.cur && this.cur.src === src && !src.loop && this.playing) this._next(); }; return true;
+    src.onended = () => { if (this.cur && this.cur.src === src && !src.loop && this.playing) { this.cur.ended = true; this._next(); } }; return true;
   }
   // playback speed: the wave makes everything a little faster (rate); the angry track follows the wave ANGRY.tempo times as far; the calm track never changes
   _eff(track, rate) { return track === CALM_TRACK ? 1 : track === ANGRY.track ? 1 + (rate - 1) * ANGRY.tempo : rate; }
@@ -127,7 +127,9 @@ export class Sound {
   _next() {
     if (this.next == null) this.next = this._pickNext();
     if (this._play(this.next)) return;
-    this._want(this.next); if (this.cur) this.cur.src.loop = true;   // not here yet: keep playing what is playing (it is asked for again every frame)
+    this._want(this.next);
+    if (this.cur && this.cur.ended) { this.first = this.next; this.next = null; this.cur = null; this._trim(); }   // it ran out while the game was paused and the next one is not rendered yet: music() starts it as soon as it is
+    else if (this.cur) this.cur.src.loop = true;   // not here yet: keep playing what is playing (it is asked for again every frame)
   }
   // the boss is dead: jump straight into the tutti of the inspirational track, if it is rendered (the boss fight is the time it was asked for)
   _afterBoss() {
