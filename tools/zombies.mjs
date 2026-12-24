@@ -38,6 +38,12 @@ if (want('sim')) {
     for (let i = 0; i < PN; i++) { const o = PB + i * PS; if (f[o] && f[o + 1] === 1 && f[o + 4] === 2) drops++; }
     ok(S.alive(f) === 0 && dropped === 1 && drops + taken === 1, `  the pack is down and exactly one MAX AMMO was dropped (dropped ${dropped}; lying there ${drops}, already taken ${taken}; alive ${S.alive(f)})`);
   }
+  // 1b. hit points follow the waves (hp_mult: +7% a wave to x3.5): the hounds of the dog rounds on wave 6, 12, 18 and 24 are born with (2 + wave/10) times it, not the boss's
+  {
+    const hm = (w) => Math.min(3.5, 1 + .07 * (Math.max(1, w) - 1)), want = (w) => (2 + Math.floor(w / 10)) * hm(w), bad = [];
+    for (const w of [6, 12, 18, 24]) { let f = S.mk(); f[H.WAVE] = w - 1; f[H.BREAK] = .02; f[H.ZONES] = 6; f = S.step(5 + 60 * 8); for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o] && f[o + 1] === 6 && Math.abs(f[o + 12] - want(w)) > .01) bad.push(`w${w}: ${f[o + 12]} vs ${want(w)}`); } }
+    ok(bad.length === 0, `hound hit points on wave 6, 12, 18, 24 are ${[6, 12, 18, 24].map((w) => want(w).toFixed(2))} ${bad.slice(0, 2)}`);
+  }
   // 2. the boss wave 30 is not a dog round
   { let f = S.mk(); f[H.WAVE] = 29; f[H.BREAK] = .02; f = S.step(5); ok(f[H.WAVE] === 30 && f[Z2] === 0 && f[H.BOSSMAX] > 0, 'wave 30 is a boss wave, not a dog round'); }
   // 3. speeds: 28 m of open street
@@ -117,6 +123,15 @@ if (want('looks') || want('fx')) {
       }
       const d = await sheet(bufs, 4, `zombies-looks-${name}.png`, 1); console.log(`looks ${name}: ${d.join('x')} -> shots/zombies-looks-${name}.png`);
     }
+    // 1b. the dead on the ground: each kind killed where it stands, then its resting body from the game's angle and from above
+    for (const name of ['crawler', 'hound', 'burner']) {
+      await clear(); await B.goto(8, 0, 200); await put(0, KIND[name], 12, 0, { hp: 1, yaw: 3.14 }); await page.waitForTimeout(600);
+      await page.evaluate(() => { const f = window.DEADINK.state(); f[128] = 0; f[11] = 0; }); await page.waitForTimeout(2200);
+      await cam({ pos: [12.2 + 1.4, 3.6, 0 + 2.6], look: [11.4, 0, 0], fov: 32 }); await page.waitForTimeout(300);
+      const a = await page.screenshot({ clip: { x: 500, y: 250, width: 600, height: 400 } }); await cam({ pos: [12.2, 7.5, .4], look: [11.4, 0, 0], fov: 32 }); await page.waitForTimeout(300); const b = await page.screenshot({ clip: { x: 500, y: 250, width: 600, height: 400 } });
+      await sheet([a, b], 2, `zombies-corpse-${name}.png`, 1); console.log(`corpse ${name}: shots/zombies-corpse-${name}.png`);
+    }
+    await cam(null);
     // 2. the game camera: a crowd of the new kinds and the old ones round the hero (the real view, 1600x900)
     await clear(); await B.goto(8, 0, 300); await cam(null);
     let slot = 0; const ring = [['hound', 7, 3.1, 0], ['hound', 7, 3.9, 1.3], ['hound', 7, -3.5, 1.6], ['crawler', 4.6, -.4, 3.2], ['crawler', 3.8, 2.0, 2.4], ['crawler', 8.5, 1.8, 3.8], ['burner', 5.6, 3.2, 2.0], ['burner', 3.2, 1.6, 4], ['shambler', 5.8, 1.2, 1], ['shambler', 6.2, -1.8, 3], ['runner', 4, 4.2, 5]];

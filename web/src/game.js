@@ -314,7 +314,7 @@ syncVols();
 
 // ---------------------------------------------------------------- game flow
 let overReady = false, overAt = 0, shake = 0, freeze = 0, muzzleT = 0, hurtFx = 0, killFlash = 0, killX = 0, killZ = 0, boomT = 0, boomX = 0, boomZ = 0, boomCol = [1, .9, .4], clockT = 0, lastTs = performance.now(), acc = 0;
-Object.assign(ctx, { shake: (v) => { shake += v; }, boom: (x, z, col, t) => { boomT = t; boomX = x; boomZ = z; boomCol = col; } });   // for zfx.js: a jolt of the camera, a flash of light
+Object.assign(ctx, { shake: (v) => { shake = Math.min(1.4, shake + v); }, boom: (x, z, col, t) => { boomT = t; boomX = x; boomZ = z; boomCol = col; } });   // for zfx.js: a jolt of the camera, a flash of light
 let coinChain = 0, coinChainT = 0, coinAcc = 0, coinPopT = 0, camX = -12, camZ = 0, rageOn = false, bossOn = false, fovK = 0, lastGroan = 0, lastHeart = 0, hint = 0;
 function resetWorld() {
   cfx.reset(); bfx.reset(); r6.reset(); lego.reset(); voice.reset();
