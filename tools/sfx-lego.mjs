@@ -39,9 +39,9 @@ export function analyse(d) {
 const variantOf = {}; for (const [base, list] of Object.entries(VARIANTS2)) for (const v of list) variantOf[v] = base;
 const stat = {}, pcm = {}; let ms = 0;
 for (const [name, id] of Object.entries(SFX2)) {
-  const t0 = performance.now(), d = b.sfx(id, sc).slice(); ms += performance.now() - t0; pcm[name] = d;
-  const s = analyse(d); s.id = id; s.vol = VOL2[variantOf[name] ?? name] ?? .5; s.outRms = s.rms * s.vol; s.outPeak = s.peak * s.vol; stat[name] = s;
-  if (!only6 || id >= 142) console.log(name.padEnd(20), String(id).padStart(3), s.len.toFixed(0).padStart(5), 'ms peak', s.peak.toFixed(2), 'rms', s.rms.toFixed(3), 'crest', (s.peak / s.rms).toFixed(1).padStart(4), 'att', s.att.toFixed(2).padStart(5), 'tail', s.tail.toFixed(0).padStart(5), 'dB  clk', s.clk.toFixed(2), 'peak', s.hz.toFixed(0).padStart(5), 'Hz cen', s.cen.toFixed(0).padStart(5), ' >4k', (s.hi4 * 100).toFixed(1).padStart(4) + '%', '>8k', (s.hi8 * 100).toFixed(1).padStart(4) + '%', '<200', (s.lo * 100).toFixed(0).padStart(3) + '%', 'dc', s.dc.toExponential(0), 'vol', s.vol.toFixed(2), 'out rms', s.outRms.toFixed(3));
+  let rt = 1e9, d; for (let rep = 0; rep < 3; rep++) { const t0 = performance.now(); d = b.sfx(id, sc).slice(); rt = Math.min(rt, performance.now() - t0); } ms += rt; pcm[name] = d;   // the fastest of three runs: the machine is shared
+  const s = analyse(d); s.id = id; s.rt = rt; s.vol = VOL2[variantOf[name] ?? name] ?? .5; s.outRms = s.rms * s.vol; s.outPeak = s.peak * s.vol; stat[name] = s;
+  if (!only6 || id >= 142) console.log(name.padEnd(20), String(id).padStart(3), s.len.toFixed(0).padStart(5), 'ms peak', s.peak.toFixed(2), 'rms', s.rms.toFixed(3), 'crest', (s.peak / s.rms).toFixed(1).padStart(4), 'att', s.att.toFixed(2).padStart(5), 'tail', s.tail.toFixed(0).padStart(5), 'dB  clk', s.clk.toFixed(2), 'peak', s.hz.toFixed(0).padStart(5), 'Hz cen', s.cen.toFixed(0).padStart(5), ' >4k', (s.hi4 * 100).toFixed(1).padStart(4) + '%', '>8k', (s.hi8 * 100).toFixed(1).padStart(4) + '%', '<200', (s.lo * 100).toFixed(0).padStart(3) + '%', 'dc', s.dc.toExponential(0), 'vol', s.vol.toFixed(2), 'out rms', s.outRms.toFixed(3), 'render', s.rt.toFixed(1) + ' ms');
 }
 console.log(`${Object.keys(SFX2).length} effects rendered in ${ms.toFixed(0)} ms (${(ms / Math.max(1, Object.keys(SFX2).length)).toFixed(1)} ms each); ${(Object.values(pcm).reduce((t, d) => t + d.length, 0) / SR).toFixed(1)} s of audio`);
 // ---- checks
@@ -51,7 +51,7 @@ for (const n of names) if (VOL2[variantOf[n] ?? n] === undefined) fails.push(`${
 for (const [base, list] of Object.entries(VARIANTS2)) for (const v of list) if (!(v in SFX2)) fails.push(`VARIANTS2 ${base}: ${v} is not in SFX2`);
 for (const [tbl, nm] of [[VOL2, 'VOL2'], [GAP2, 'GAP2'], [VARIANTS2, 'VARIANTS2']]) for (const k of Object.keys(tbl)) if (!(k in SFX2)) fails.push(`${nm} has "${k}", which is not an effect`);
 const SLOW = new Set(['lg_pap1', 'lg_pap2', 'lg_pap3', 'lg_rageup', 'lg_reload_in', 'lg_reload_in2', 'lg_tload', 'lg_tload2', 'lg_special', 'lg_powered_ta',
-  'punch_miss0', 'punch_miss1', 'punch_miss2', 'gun_get']);   // round 6: a whoosh swells in and the gun slides before it lands   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
+  'punch_miss0', 'punch_miss1', 'punch_miss2', 'gun_get', 'hammer1', 'hammer2', 'hammer3', 'hammer4', 'craft_kit', 'window_climb']);   // round 6: a whoosh swells in, the gun slides before it lands, a hammer phrase builds to its fourth tap, the saw comes before the knocks, the climb drags before it drops   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
 for (const n of names) {
   const s = stat[n];
   if (!(s.peak > .3 && s.peak <= .81)) fails.push(`${n}: peak ${s.peak.toFixed(2)} is outside 0.3 to 0.81`);

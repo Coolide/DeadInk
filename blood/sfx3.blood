@@ -331,6 +331,142 @@ priv fn s3_powered(mut out: [f32], k: u64) {
     }
 }
 
+// ---------------------------------------------------------------- group 3: the barricade (boards, hammering, crafting)
+
+/// `n` knocks of wood spread over dur_ms, thinning out and getting quieter, at pitches between lo and hi: planks falling and settling.
+priv fn s3_wood_tumble(mut out: [f32], ms: f32, dur_ms: f32, n: u64, vel: f32, seed: u64, lo: f32, hi: f32) {
+    let st: u64 = seed
+    for j in 0..n {
+        st = noise_next(st)
+        let u: f32 = (j.to_f32() + rnd01(st)) / n.to_f32()
+        st = noise_next(st)
+        let hz: f32 = lo + (hi - lo) * rnd01(st)
+        st = noise_next(st)
+        let am: f32 = vel * (1.0 - 0.75 * u) * (0.45 + 0.55 * rnd01(st))
+        s3_wood(mut out, ms + dur_ms * (0.3 * u + 0.7 * u * u), hz, am, seed + 19 * j)
+    }
+}
+
+/// ids 173-176. One board is fitted (board 1 to 4): a plank is set against the frame (a soft slide and a knock), three quick taps lean on the dominant (a hammer on a nail,
+/// two, four and seven semitones above the tonic) and, after a breath, the fourth drives the nail home ON THE TONIC with a ring. The tonic is a rung higher for every board
+/// (C5 E5 G5 C6), so four boards climb a major chord and the last tap of each phrase always resolves.
+priv fn s3_hammer(mut out: [f32], board: u64) {
+    let tonic: [f32; 4] = [72.0, 76.0, 79.0, 84.0]
+    let t0: f32 = tonic[board - 1]
+    sband(mut out, 0.0, 34.0, 20.0, 380.0, 820.0, 14.0, 2.0, 0.5, 4.0, 18000 + board)
+    s3_wood(mut out, 30.0, 240.0, 0.45, 18010 + board)
+    s3_wood(mut out, 70.0, hz_of(t0 + 2.0), 0.55, 18020 + board)
+    s3_wood(mut out, 132.0, hz_of(t0 + 4.0), 0.62, 18030 + board)
+    s3_wood(mut out, 192.0, hz_of(t0 + 7.0), 0.7, 18040 + board)
+    s3_wood(mut out, 290.0, hz_of(t0), 1.2, 18050 + board)
+    sbody(mut out, 290.0, 150.0, 70.0, 40.0, 30.0, 0.55, 0.0)
+    s3_nail(mut out, 290.0, 2700.0, 0.7, 18060 + board)
+    s2_ding(mut out, 292.0, hz_of(t0 + 12.0), 11.0, 0.5)
+    s2_ding(mut out, 292.0, hz_of(t0 + 19.0), 14.0, 0.16)
+}
+
+/// ids 177-179. A dead hand pulls at a board: the whole frame knocks, the fibres complain (a squeak that climbs and wobbles), a nail squeals as it comes out of the wood and
+/// splinters tick away. Three renders at different pitches.
+priv fn s3_board_creak(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s3_wood(mut out, 0.0, 190.0 + 16.0 * vf, 0.7, 18100 + v)
+    sbody(mut out, 0.0, 130.0, 66.0, 40.0, 40.0, 0.25, 0.0)
+    sband(mut out, 18.0, 230.0, 9.0, 330.0 + 50.0 * vf, 640.0 + 70.0 * vf, 6.0, 7.0, 3.0, 40.0, 18110 + v)
+    sband(mut out, 40.0, 120.0, 14.0, 1900.0 + 120.0 * vf, 2500.0 + 90.0 * vf, 10.0, 9.0, 0.9, 20.0, 18120 + v)
+    scrackle(mut out, 60.0, 200.0, 5 + v, 0.7, 0.1, 0.45, 18130 + v)
+}
+
+/// ids 180-181. Claws drag over bare planks: three strokes of raspy noise, each a little quieter, with a low rub under them.
+priv fn s3_board_scratch(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    for j in 0..3 {
+        let jf: f32 = j.to_f32()
+        let at: f32 = 90.0 * jf + 14.0 * vf * (jf * 1.3).sin().abs()
+        sband(mut out, at, 78.0, 38.0, 2600.0 - 120.0 * vf, 1700.0, 26.0, 2.2, 1.0 - 0.16 * jf, 2.0, 18200 + v * 9 + j)
+        sband(mut out, at, 90.0, 28.0, 1000.0, 650.0, 18.0, 1.5, 0.6 - 0.1 * jf, 4.0, 18210 + v * 9 + j)
+        scrackle(mut out, at, 80.0, 6, 0.4, 0.1, 0.5, 18220 + v * 9 + j)
+    }
+}
+
+/// ids 182-183. A board snaps: a hard crack, the dull knock of the wood, a spray of splinters, then the plank falls and clatters three times, smaller each time, with a breath of dust.
+priv fn s3_board_break(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    nburst(mut out, 0.0, 18.0, 220.0, 0.15, 0.6, 6.0, 0.0, 1.3, 18300 + v * 7)
+    s3_wood(mut out, 0.0, 190.0 + 25.0 * vf, 1.2, 18310 + v)
+    sbody(mut out, 0.0, 140.0, 60.0, 40.0, 28.0, 0.9, 1.4)
+    scrackle(mut out, 4.0, 160.0, 14 + v * 2, 1.6, 0.06, 0.45, 18320 + v)
+    s3_wood(mut out, 115.0 + 8.0 * vf, 260.0 + 20.0 * vf, 0.8, 18330 + v)
+    s3_wood(mut out, 178.0 + 6.0 * vf, 330.0, 0.55, 18340 + v)
+    s3_wood(mut out, 228.0, 420.0 - 30.0 * vf, 0.35, 18350 + v)
+    s3_wood(mut out, 262.0, 520.0, 0.2, 18360 + v)
+    nburst(mut out, 20.0, 240.0, 12.0, 0.03, 0.2, 0.5, 30.0, 0.0, 18370 + v)
+}
+
+/// id 184. A shockwave takes every board of a window at once (the Warden's baton): three cracks a moment apart, one heavy thud and a long clatter of planks.
+priv fn s3_board_smash(mut out: [f32]) {
+    for j in 0..3 {
+        let jf: f32 = j.to_f32()
+        nburst(mut out, jf * 38.0, 18.0, 220.0, 0.15, 0.6, 5.5 - 0.6 * jf, 0.0, 1.3, 18400 + j)
+        s3_wood(mut out, jf * 38.0, 170.0 + 40.0 * jf, 1.1 - 0.12 * jf, 18410 + j)
+    }
+    sbody(mut out, 0.0, 120.0, 44.0, 30.0, 16.0, 1.4, 1.5)
+    scrackle(mut out, 4.0, 260.0, 26, 1.7, 0.06, 0.45, 18420)
+    s3_wood_tumble(mut out, 120.0, 620.0, 12, 0.9, 18430, 200.0, 640.0)
+    nburst(mut out, 20.0, 520.0, 7.0, 0.03, 0.18, 0.7, 60.0, 0.0, 18440)
+}
+
+/// id 185. A window is boarded up again (and pays): four small knocks climb, a hollow brick seats, and the bonus rings out as a C major arpeggio (C6 E6 G6 C7) with sparkle.
+priv fn s3_board_full(mut out: [f32]) {
+    for j in 0..4 { s3_wood(mut out, j.to_f32() * 44.0, hz_of(72.0 + 4.0 * j.to_f32()), 0.5 + 0.1 * j.to_f32(), 18500 + j) }
+    s2_tock(mut out, 190.0, 230.0, 1.0, 18510)
+    s2_snap(mut out, 196.0, 1150.0, 0.8, 18511)
+    let m: [f32; 4] = [84.0, 88.0, 91.0, 96.0]
+    for i in 0..4 { s2_ding(mut out, 200.0 + i.to_f32() * 66.0, hz_of(m[i]), 8.0, 0.55 + 0.04 * i.to_f32()) }
+    s2_ding(mut out, 200.0, hz_of(72.0), 7.0, 0.3)
+    sping(mut out, 470.0, 3300.0, 90.0, 0.06, 0.0, 1.0)
+    sping(mut out, 520.0, 2600.0, 110.0, 0.05, 0.0, 1.0)
+}
+
+/// id 186. A barricade kit is crafted at the bench: three strokes of a saw, the planks are knocked together (three knocks), a strap is pulled tight (a squeak and a buckle snap)
+/// and two bricks click home with a pair of bells (E6 B6).
+priv fn s3_craft_kit(mut out: [f32]) {
+    for j in 0..3 {
+        let jf: f32 = j.to_f32()
+        let up: bool = (j % 2) == 0
+        sband(mut out, jf * 128.0, 120.0, 10.0, if up { 1500.0 } else { 2600.0 }, if up { 2600.0 } else { 1500.0 }, 8.0, 2.5, 1.3, 25.0, 18600 + j)
+        scrackle(mut out, jf * 128.0, 120.0, 12, 0.35, 0.12, 0.5, 18610 + j)
+        sbody(mut out, jf * 128.0, 110.0, 105.0, 5.0, 14.0, 0.18, 0.0)
+    }
+    s3_wood(mut out, 420.0, 300.0, 0.75, 18620)
+    s3_wood(mut out, 470.0, 380.0, 0.7, 18621)
+    s3_wood(mut out, 515.0, 470.0, 0.65, 18622)
+    sband(mut out, 560.0, 90.0, 12.0, 520.0, 840.0, 8.0, 6.0, 0.6, 12.0, 18630)
+    s3_nail(mut out, 650.0, 1900.0, 0.8, 18631)
+    s2_snap(mut out, 660.0, 1150.0, 0.8, 18632)
+    s2_snap(mut out, 700.0, 1300.0, 0.7, 18633)
+    s2_ding(mut out, 668.0, hz_of(88.0), 10.0, 0.6)
+    s2_ding(mut out, 736.0, hz_of(95.0), 9.0, 0.58)
+}
+
+/// id 187. A dead one climbs out of the empty frame: cloth and flesh drag over the sill (a low band of noise), the frame creaks, he drops with a thud and a last splinter ticks.
+priv fn s3_window_climb(mut out: [f32]) {
+    sband(mut out, 0.0, 190.0, 8.0, 650.0, 300.0, 6.0, 1.2, 1.3, 40.0, 18700)
+    sband(mut out, 10.0, 170.0, 9.0, 320.0, 480.0, 6.0, 6.0, 0.5, 40.0, 18701)
+    s3_wood(mut out, 80.0, 170.0, 0.6, 18702)
+    sbody(mut out, 195.0, 140.0, 58.0, 40.0, 28.0, 1.0, 1.2)
+    nburst(mut out, 195.0, 24.0, 160.0, 0.04, 0.26, 3.0, 0.5, 1.0, 18703)
+    scrackle(mut out, 200.0, 140.0, 4, 0.7, 0.1, 0.45, 18704)
+}
+
+/// id 188. A hand comes through the planks: the boards shove (a dull knock and a short creak) and an arm sweeps through the gap (a quick whoosh).
+priv fn s3_board_reach(mut out: [f32]) {
+    s3_wood(mut out, 0.0, 170.0, 0.9, 18800)
+    sbody(mut out, 0.0, 130.0, 62.0, 40.0, 40.0, 0.5, 0.0)
+    sband(mut out, 8.0, 120.0, 14.0, 340.0, 520.0, 8.0, 7.0, 0.55, 18.0, 18801)
+    s3_whoosh(mut out, 20.0, 150.0, 900.0, 2100.0, 1.6, 1.7, 18802)
+    s3_wood(mut out, 150.0, 290.0, 0.35, 18803)
+}
+
 // ---------------------------------------------------------------- the effect table
 
 /// Length in ms of effect `id` (142 and up). Every effect has died away well before its end.
@@ -341,6 +477,8 @@ priv fn s3_ms(id: u32) -> f32 {
         152 => 260.0, 153 => 260.0, 154 => 280.0, 155 => 280.0, 156 => 420.0,
         157 => 230.0, 158 => 230.0, 159 => 300.0, 160 => 300.0, 161 => 300.0, 162 => 360.0, 163 => 1000.0, 164 => 640.0,
         165 => 560.0, 166 => 760.0, 167 => 220.0, 168 => 220.0, 169 => 900.0, 170 => 940.0, 171 => 860.0, 172 => 860.0,
+        173 => 700.0, 174 => 700.0, 175 => 700.0, 176 => 720.0, 177 => 340.0, 178 => 340.0, 179 => 340.0, 180 => 360.0, 181 => 360.0,
+        182 => 480.0, 183 => 480.0, 184 => 900.0, 185 => 820.0, 186 => 920.0, 187 => 400.0, 188 => 320.0,
         _ => 300.0,
     }
 }
@@ -433,6 +571,54 @@ pub fn sfx3(id: u32, mut out: [f32]) -> u32 {
         cut = 7000.0
         drv = 1.2
         fade = 120.0
+    } else if id >= 173 && id <= 176 {
+        s3_hammer(mut out, (id - 172).to_u64())
+        cut = 6000.0
+        drv = 1.2
+        fade = 120.0
+    } else if id >= 177 && id <= 179 {
+        s3_board_creak(mut out, (id - 177).to_u64())
+        cut = 4800.0
+        drv = 1.1
+        fade = 70.0
+    } else if id == 180 || id == 181 {
+        s3_board_scratch(mut out, (id - 180).to_u64())
+        cut = 4200.0
+        drv = 1.0
+        fade = 60.0
+    } else if id == 182 || id == 183 {
+        s3_board_break(mut out, (id - 182).to_u64())
+        cut = 5200.0
+        drv = 1.5
+        hp = 50.0
+        fade = 120.0
+    } else if id == 184 {
+        s3_board_smash(mut out)
+        cut = 5200.0
+        drv = 1.6
+        hp = 40.0
+        fade = 200.0
+    } else if id == 185 {
+        s3_board_full(mut out)
+        cut = 6500.0
+        drv = 1.2
+        fade = 150.0
+    } else if id == 186 {
+        s3_craft_kit(mut out)
+        cut = 5500.0
+        drv = 1.2
+        fade = 160.0
+    } else if id == 187 {
+        s3_window_climb(mut out)
+        cut = 3800.0
+        drv = 1.2
+        hp = 50.0
+        fade = 60.0
+    } else if id == 188 {
+        s3_board_reach(mut out)
+        cut = 4500.0
+        drv = 1.1
+        fade = 60.0
     } else {
         // an id nobody asked for: a single snap, so a wrong id is never silent
         s2_snap(mut out, 0.0, 1100.0, 1.0, 7)
@@ -451,9 +637,9 @@ priv fn s3_diff(a: [f32], b: [f32]) -> f32 {
     d
 }
 
-test "round 6 effects 142 to 172 have the right length, level, a soft start and a clean end" {
+test "round 6 effects 142 to 188 have the right length, level, a soft start and a clean end" {
     let buf: Vec<f32> = blank(144000)
-    for id in 142..173 {
+    for id in 142..189 {
         let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
         assert n == (s3_ms(id.to_u32()) * 48.0).to_u64()
         assert n >= 4000
@@ -471,4 +657,45 @@ test "round 6 effects 142 to 172 have the right length, level, a soft start and 
         for i in 0..n { mean += buf[i] }
         assert (mean / n.to_f32()).abs() < 0.003
     }
+}
+
+test "a board fitted is a rhythm of four taps that lands hardest on the fourth, and the ring climbs with each board" {
+    let buf: Vec<f32> = blank(144000)
+    let last: u64 = 0
+    for b in 0..4 {
+        let n: u64 = sfx(173 + b.to_u32(), mut buf).to_u64()
+        // the plank is set at 30 ms, the taps fall at 70, 132, 192 and 290 ms (samples 3360, 6336, 9216 and 13920)
+        assert s2_clicks(buf, 0, 14600) >= 4
+        assert peak_in(buf, 13800, 16200) > 0.75
+        assert peak_in(buf, 13800, 16200) > 1.3 * peak_in(buf, 3000, 12000)
+        // the three taps before it get louder, and the ring of the last one is still there half a second later
+        assert peak_in(buf, 9100, 10400) > peak_in(buf, 3300, 4400)
+        assert rms_in(buf, 15000, 22000) > 0.04
+        assert peak_in(buf, n - 240, n) < 0.03
+        // the ring is a rung higher for each board (C6 E6 G6 C7)
+        let zc: u64 = s2_zc(buf, 16500, 24500)
+        assert zc > last
+        last = zc
+    }
+}
+
+test "round 6 barricade sounds: a shockwave outlasts one breaking board and both clatter; the renders of one sound differ" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    let n1: u64 = sfx(182, mut a).to_u64()
+    let n2: u64 = sfx(184, mut b).to_u64()
+    assert n2 > n1
+    // a board breaking falls and clatters at least four times after the crack; the shockwave clatters on
+    assert s2_clicks(a, 3000, n1) >= 2
+    assert s2_clicks(b, 2000, n2) >= 5
+    // two renders of the same sound differ
+    sfx(177, mut a)
+    sfx(178, mut b)
+    assert s3_diff(a, b) > 3.0
+    sfx(182, mut a)
+    sfx(183, mut b)
+    assert s3_diff(a, b) > 3.0
+    sfx(180, mut a)
+    sfx(181, mut b)
+    assert s3_diff(a, b) > 3.0
 }
