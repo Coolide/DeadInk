@@ -1,7 +1,8 @@
 // Stress test for the render loop: 100 zombies alive in view, an invulnerable hero sweeping a minigun across them, so corpses, blood decals, particles and
 // shadows pile up. After a warm-up it records frame times for a few windows and prints a table: p50 / p95 / max / fps, milliseconds per section of the frame,
 // draw calls, triangles, and counts of zombies, corpses, decals, particles. The numbers come from `window.DEADINK.perf()` (see the end of web/src/game.js).
-// Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile]
+// Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile] [--hide corpses,blood,shadows]
+//   --hide      draws without the named layers (the code still runs): the cost of a layer is the difference to a run without it
 //   --uncapped  adds Chromium's --disable-gpu-vsync and --disable-frame-rate-limit, so frames are not held to 60 Hz and the p95 shows the real cost of a frame
 //   --throttle N  slows the page's CPU by N times (Chromium's CDP CPU throttle, like DevTools): a stand-in for a weaker machine
 //   --alloc     adds a heap allocation profile of one window (CDP HeapProfiler sampling) and prints who allocates the most per second
@@ -12,7 +13,7 @@ import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]); };
-const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), uncapped = !!arg('uncapped', false), throttle = +arg('throttle', 1), prof = !!arg('profile', false), alloc = !!arg('alloc', false);
+const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), hide = String(arg('hide', '')).split(',').filter(Boolean), uncapped = !!arg('uncapped', false), throttle = +arg('throttle', 1), prof = !!arg('profile', false), alloc = !!arg('alloc', false);
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
@@ -47,6 +48,7 @@ await page.evaluate(([N, gun]) => {
 const snap = async (name, clip) => page.screenshot({ path: join(root, 'shots', `stress-${tag}-${name}.png`), ...(clip ? { clip } : {}) });
 const counts = () => page.evaluate(() => { const f = window.DEADINK.state(); return { kills: f[28], alive: f[11], wave: f[9], hp: f[5] }; });
 await page.evaluate(() => { window.DEADINK.perfMem && window.DEADINK.perfMem(true); window.DEADINK.perfReset(); });
+if (hide.length) await page.evaluate((hide) => { const D = window.DEADINK, g = { corpses: () => D.corpseLayer.meshes(), blood: () => D.bloodDecals.meshes, shadows: () => D.shadows.meshes }; const hold = () => { requestAnimationFrame(hold); for (const h of hide) for (const m of g[h]()) m.visible = false; }; requestAnimationFrame(hold); }, hide);
 console.log(`stress "${tag}": ${N} zombies, gun ${gun}, px ${px || 'auto'}${uncapped ? ', uncapped' : ''}${throttle > 1 ? ', cpu x' + throttle : ''}, warm-up ${warm}s, ${windows} x ${secs}s windows`);
 const COLD = 6;   // the first seconds, while 100 zombies are created and the first wave of corpses lands: the hitches
 await page.waitForTimeout(COLD * 1000);

@@ -59,8 +59,8 @@ export function bloodField(stage, perFrame = 256) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I);
   const dm = mat({ map: rt.texture, alpha: 'blend', glow: .30 }); dm.blending = THREE.CustomBlending; dm.blendEquation = THREE.AddEquation; dm.blendSrc = THREE.OneFactor; dm.blendDst = THREE.OneMinusSrcAlphaFactor;
   const show = new THREE.Mesh(g, dm); show.position.y = .026; show.renderOrder = 2; show.frustumCulled = false; stage.scene.add(show); stage.dry.push(show);
-  const stats = { adds: 0, recycled: 0, dropped: 0 }; let n = 0, dryT = 0, dirty = 0;
-  const run = (scene) => { const keep = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; R.setRenderTarget(rt); R.render(scene, cam); R.setRenderTarget(keep); R.autoClear = ac; };
+  const stats = { adds: 0, recycled: 0, dropped: 0, runs: 0 }; let n = 0, dryT = 0, dirty = 0;
+  const run = (scene) => { stats.runs++; const keep = R.getRenderTarget(), ac = R.autoClear; R.autoClear = false; R.setRenderTarget(rt); R.render(scene, cam); R.setRenderTarget(keep); R.autoClear = ac; };
   // compile the shaders now, not at the first kill
   for (const im of stamps) { im.setMatrixAt(0, _m4.makeScale(0, 0, 0)); im.count = 1; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } run(stampScene); for (const im of stamps) im.count = 0; run(dryScene);
   return {
@@ -210,5 +210,5 @@ export function buildWorld(stage) {
 export function blobShadows(stage, max = 80) {
   const t = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 2, 32, 32, 30); q.addColorStop(0, 'rgba(4,2,12,.85)'); q.addColorStop(.6, 'rgba(4,2,12,.45)'); q.addColorStop(1, 'rgba(4,2,12,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }, { mip: false });
   const im = new THREE.InstancedMesh(decalGeo(1, 1), mat({ map: t, alpha: 'blend', opacity: 1 }), max); im.frustumCulled = false; im.count = 0; im.renderOrder = 3; stage.scene.add(im); stage.dry.push(im);
-  let n = 0; const stats = { wanted: 0, dropped: 0 }; return { stats, used: () => n, reset() { n = 0; im.count = 0; }, body(x, z, rot, len, wid) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(wid, 1, len))); im.count = n; im.instanceMatrix.needsUpdate = true; }, add(x, z, r = .8) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.identity(), _s.set(r * 2, 1, r * 2))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
+  let n = 0; const stats = { wanted: 0, dropped: 0 }; return { stats, meshes: [im], used: () => n, reset() { n = 0; im.count = 0; }, body(x, z, rot, len, wid) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.setFromEuler(_e.set(0, rot, 0)), _s.set(wid, 1, len))); im.count = n; im.instanceMatrix.needsUpdate = true; }, add(x, z, r = .8) { stats.wanted++; if (n >= max) { stats.dropped++; return; } im.setMatrixAt(n++, _m4.compose(_v.set(x, .04, z), _q.identity(), _s.set(r * 2, 1, r * 2))); im.count = n; im.instanceMatrix.needsUpdate = true; } };
 }

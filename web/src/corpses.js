@@ -55,7 +55,7 @@ export function createCorpseLayer({ scene, shadows, state, decals, freeRig, rr }
   function attach(c) { const s = c.set; c.idx = s.owners.length; s.owners.push(c); for (const m of s.meshes) m.count = s.owners.length; }
   function detach(c) { const s = c.set, last = s.owners.pop(); if (last !== c) { s.owners[c.idx] = last; last.idx = c.idx; put(last); } for (const m of s.meshes) m.count = s.owners.length; s.attr.needsUpdate = true; }
   return {
-    list, stats, count: () => list.length,
+    list, stats, count: () => list.length, meshes: () => { const o = []; for (const s of sets.values()) if (s) o.push(...s.meshes); return o; },
     // build every set now and draw each once (empty rows), so the shader compiles and the buffers upload before the first kill
     prewarm(rigs) { for (const z of rigs) setOf(z); warm = 2; },
     // the rig `rig` died at (x, z), knocked along (dx, dz) at speed sp; the rig goes back to its pool at once
