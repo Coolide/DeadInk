@@ -144,7 +144,7 @@ export const ZOMBIES = {
 };
 export function makeZombie(kind, parent, v = 0) {
   const Z = ZOMBIES[kind], z = person({ ...Z.o, topTex: ZT[v % 3], moods: ['grit', 'shock'], lift: .06 }, parent);
-  z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = kind; return z;
+  z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = kind; z.variant = v; return z;
 }
 // arms out in front, a lurching walk
 export function poseZombie(z, t, k = 0, amp = 1) {

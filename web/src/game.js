@@ -9,6 +9,7 @@ import { Sound, TRACK_NAMES } from './audio.js';
 import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
 import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
+import { createCorpseLayer } from './corpses.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
@@ -35,7 +36,7 @@ const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() 
 const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); };
 reinit(1);
-const bloodDecals = bloodField(stage, 130), shadows = blobShadows(stage, 170), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
+const bloodDecals = bloodField(stage, 130), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 const hero = makeHero(scene); let heroGun = '';
 const aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
 
@@ -267,7 +268,7 @@ let overReady = false, overAt = 0, shake = 0, freeze = 0, muzzleT = 0, hurtFx = 
 let coinChain = 0, coinChainT = 0, coinAcc = 0, coinPopT = 0, camX = -12, camZ = 0, rageOn = false, bossOn = false, fovK = 0, lastGroan = 0, lastHeart = 0, hint = 0;
 function resetWorld() {
   cfx.reset(); bfx.reset();
-  for (const z of corpses) freeZ(z.z); corpses.length = 0; for (let i = 0; i < ZN; i++) if (slotZ[i]) { freeZ(slotZ[i]); slotZ[i] = null; }
+  for (const z of corpses) freeZ(z.z); corpses.length = 0; corpseLayer.clear(); for (let i = 0; i < ZN; i++) if (slotZ[i]) { freeZ(slotZ[i]); slotZ[i] = null; }
   for (let i = 0; i < PN; i++) if (slotP[i]) { freeP(slotP[i]); slotP[i] = null; }
   P.life.fill(0); bloodDecals.clear(); blockOpen.fill(0); shutOpen = 0; for (const b of blocks) if (b) { b.visible = true; b.position.y = 0; } world.shut.position.y = 0;
   for (const w of world.windows) { w.pane.visible = false; w.shards.visible = false; } for (const h of world.holes) { h.cover.visible = true; h.hole.visible = false; } air_ring.length = 0;
@@ -386,12 +387,15 @@ function drawBossFx(f, dt) {
 // ---------------------------------------------------------------- per-frame visuals
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p = new V3(), _sc = new V3(1, 1, 1), _X = new V3(1, 0, 0), _Y = new V3(0, 1, 0);
-const corpseStats = { made: 0, recycled: 0 };
+// the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
+const corpseLayer = createCorpseLayer({ scene, shadows, state: () => blood.view(), decals: (x, z, s, r, d) => bloodDecals.add(x, z, s, r, d), freeRig: (z) => freeZ(z), rr });
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
-  poseZombie(zomb, 1.3, 2, .35); const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
-  corpseStats.made++; if (corpses.length > 44) { const old = corpses.shift(); freeZ(old.z); corpseStats.recycled++; }
+  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp)) return;
+  poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
+  if (corpses.length > 20) { const old = corpses.shift(); freeZ(old.z); }
 }
 function updateCorpses(dt) {
+  corpseLayer.update(dt);
   for (const c of corpses) { c.t += dt; const k = smooth01(c.t / .28); c.vx *= 1 - dt * 5; c.vz *= 1 - dt * 5; c.x += c.vx * dt; c.zz += c.vz * dt; c.drag += dt;
     if (c.t < .6 && c.drag > .07) { c.drag = 0; bloodDecals.add(c.x, c.zz, rr(.5, 1), rr(0, TAU), .8); }
     c.z.g.position.set(c.x, lerp(0, c.kind >= 2 ? .3 : .16, k), c.zz); c.z.g.rotation.set(-Math.PI / 2 * k, c.yaw, 0, 'YXZ'); shadows.add(c.x, c.zz, c.kind >= 2 ? 1.3 : .8); }
@@ -606,28 +610,27 @@ stage.r.info.autoReset = false;
 function perfCounts() {
   const f = blood.view(); let live = 0, parts = 0, vis = 0, mats = new Set(); for (let i = 0; i < ZN; i++) if (f[ZB + i * ZS]) live++; for (let i = 0; i < NP; i++) if (P.life[i] > 0) parts++;
   const walk = (o, v) => { if (!o.visible) return; if (o.isMesh) { vis++; mats.add(o.material); } for (const c of o.children) walk(c, v); }; walk(scene);
-  return { zombies: live, corpses: corpses.length, decals: bloodDecals.count ? bloodDecals.count() : -1, particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
+  return { zombies: live, corpses: corpseLayer.count() + corpses.length, decals: bloodDecals.count ? bloodDecals.count() : -1, particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
 }
 function perf() {
   const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {}, secs = Math.max(.001, a.reduce((t, v) => t + v, 0) / 1000);
   PF_SEC.forEach((k, i) => { sec[k] = +(PF.sec[i] / fr).toFixed(3); }); const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
   return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), over33: a.filter((v) => v > 25).length, over50: a.filter((v) => v > 50).length, mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
     sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, counts: perfCounts(),
-    perSecond: { decalAdds: +((bloodDecals.stats.adds - (PF.d0 ? PF.d0.adds : 0)) / secs).toFixed(1), decalsRecycled: +((bloodDecals.stats.recycled - (PF.d0 ? PF.d0.recycled : 0)) / secs).toFixed(1), shadowsWanted: +((shadows.stats.wanted - (PF.s0 ? PF.s0.wanted : 0)) / fr).toFixed(1), corpsesMade: +((corpseStats.made - (PF.c0 ? PF.c0.made : 0)) / secs).toFixed(1), corpsesRecycled: +((corpseStats.recycled - (PF.c0 ? PF.c0.recycled : 0)) / secs).toFixed(1), shadowsDroppedPerFrame: +((shadows.stats.dropped - (PF.s0 ? PF.s0.dropped : 0)) / fr).toFixed(1) } };
+    perSecond: { decalAdds: +((bloodDecals.stats.adds - (PF.d0 ? PF.d0.adds : 0)) / secs).toFixed(1), decalsRecycled: +((bloodDecals.stats.recycled - (PF.d0 ? PF.d0.recycled : 0)) / secs).toFixed(1), shadowsWanted: +((shadows.stats.wanted - (PF.s0 ? PF.s0.wanted : 0)) / fr).toFixed(1), corpsesMade: +((corpseLayer.stats.made - (PF.c0 ? PF.c0.made : 0)) / secs).toFixed(1), corpsesFaded: +((corpseLayer.stats.faded - (PF.c0 ? PF.c0.faded : 0)) / secs).toFixed(1), shadowsDroppedPerFrame: +((shadows.stats.dropped - (PF.s0 ? PF.s0.dropped : 0)) / fr).toFixed(1) } };
 }
-function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseStats }; }
+function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseLayer.stats }; }
 // how many resting corpses overlap each other at the same height (they z-fight), lie inside a prop or poke through the arena wall: counted from each body's axis, feet to head (1.8 m)
 function artefacts() {
-  const segs = corpses.map((c) => ({ x: c.x, z: c.zz, dx: -Math.sin(c.yaw), dz: -Math.cos(c.yaw), y: c.z.g.position.y, kind: c.kind })), cols = world.colliders;
+  const segs = [...corpseLayer.list.filter((c) => c.fade < 0).map((c) => ({ x: c.fx, z: c.fz, dx: Math.sin(c.phi), dz: Math.cos(c.phi), y: c.y0 })), ...corpses.map((c) => ({ x: c.x, z: c.zz, dx: -Math.sin(c.yaw), dz: -Math.cos(c.yaw), y: c.z.g.position.y }))], cols = world.colliders;
   const inside = (px, pz) => { for (const [x, z, hx, hz, rot] of cols) { const dx = px - x, dz = pz - z; if (hz < 0) { if (dx * dx + dz * dz < hx * hx) return true; } else { const c = Math.cos(rot), s = Math.sin(rot), u = dx * c - dz * s, v = dx * s + dz * c; if (Math.abs(u) < hx && Math.abs(v) < hz) return true; } } return false; };
   const segDist = (a, b) => { let best = 1e9; for (let i = 0; i <= 6; i++) { const ax = a.x + a.dx * 1.8 * i / 6, az = a.z + a.dz * 1.8 * i / 6; for (let j = 0; j <= 6; j++) { const d = Math.hypot(ax - b.x - b.dx * 1.8 * j / 6, az - b.z - b.dz * 1.8 * j / 6); if (d < best) best = d; } } return best; };
   let overlap = 0, sameY = 0, inProp = 0, inWall = 0; const ys = new Set();
   for (let i = 0; i < segs.length; i++) { const a = segs[i]; let hit = false, wall = false;
-    for (let k = 0; k <= 6; k++) { const px = a.x + a.dx * 1.8 * k / 6, pz = a.z + a.dz * 1.8 * k / 6; if (inside(px, pz)) hit = true; if (Math.abs(pz) > 10.3 || px < -19.3) wall = true; }
+    for (let k = 0; k <= 6; k++) { const px = a.x + a.dx * 1.8 * k / 6, pz = a.z + a.dz * 1.8 * k / 6; if (inside(px, pz)) hit = true; if (Math.abs(pz) > 10.7 || px < -19.7) wall = true; }
     if (hit) inProp++; if (wall) inWall++; ys.add(a.y.toFixed(3));
     for (let j = i + 1; j < segs.length; j++) { const b = segs[j]; if (segDist(a, b) < .32) { overlap++; if (Math.abs(a.y - b.y) < .02) sameY++; } } }
-  const ghosts = KINDS.reduce((n, k) => n + pool[k].filter((z) => z.g.visible).length, 0), upright = corpses.filter((c) => c.t > 1 && c.z.g.rotation.x > -1.4).length;
-  return { ghosts, upright, corpses: segs.length, overlappingPairs: overlap, overlapSameHeight: sameY, distinctHeights: ys.size, inProp, pokeThroughWall: inWall };
+  return { corpses: segs.length, overlappingPairs: overlap, overlapSameHeight: sameY, distinctHeights: ys.size, inProp, pokeThroughWall: inWall, layer: { ...corpseLayer.stats } };
 }
 
 // attract mode: the title screen sits on a live game
