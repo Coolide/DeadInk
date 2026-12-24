@@ -9,6 +9,9 @@ let fail = 0; const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ')
 // what the scene holds above the lane: buckets of 1 m along x with the triangle count and the lowest and highest y
 const overhead = () => page.evaluate(() => {
   const D = window.DEADINK, S = D.scene; S.updateMatrixWorld(true); const buckets = new Map(), v = [0, 0, 0].map(() => ({ x: 0, y: 0, z: 0 }));
+  // a solid prop with a collider (the printing press, a kiosk, a container) may stand taller than 2.4 m: it is not a leftover. A roof slab or a cap left behind has no collider.
+  const f = D.state(), solids = []; for (let i = 0; i < 128; i++) { const o = 5712 + i * 7, hx = f[o + 2], hz = f[o + 3]; if (hx > 0) solids.push([f[o], f[o + 1], hx, hz < 0 ? hx : hz]); }
+  const solid = (x, z) => solids.some(([cx, cz, hx, hz]) => Math.abs(x - cx) < hx + 1.6 && Math.abs(z - cz) < hz + 1.6);
   const hidden = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return true; return false; };
   S.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || hidden(o) || !o.geometry.attributes.position) return;
@@ -16,7 +19,7 @@ const overhead = () => page.evaluate(() => {
     for (let t = 0; t < n; t++) {
       let mn = 1e9, mx = -1e9, zs = 0, xs = 0, nz = 0;
       for (let k = 0; k < 3; k++) { const i = I ? I.getX(t * 3 + k) : t * 3 + k, px = P.getX(i), py = P.getY(i), pz = P.getZ(i); const y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14], x = e[0] * px + e[4] * py + e[8] * pz + e[12]; mn = Math.min(mn, y); mx = Math.max(mx, y); zs += z; xs += x; }
-      zs /= 3; xs /= 3; if (mn < 2.4 || mx > 12 || Math.abs(zs) > 3.9 || xs < -20 || xs > 102) continue;
+      zs /= 3; xs /= 3; if (solid(xs, zs)) continue; if (mn < 2.4 || mx > 12 || Math.abs(zs) > 3.9 || xs < -20 || xs > 102) continue;
       const key = Math.floor(xs); let b = buckets.get(key); if (!b) buckets.set(key, b = { x: key, n: 0, lo: 1e9, hi: -1e9 }); b.n++; b.lo = Math.min(b.lo, mn); b.hi = Math.max(b.hi, mx);
     }
   });

@@ -12,6 +12,8 @@ function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwri
 const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })).newPage();
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
+// the timestamp the game sees is frozen on demand (window.__fts, like tools/flicker.mjs): the animated ground dressing of round 5 (lamp flicker, drifting newsprint) must not count as a difference between the two drawing paths
+await page.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.__fts = null; window.__lastTs = 0; window.requestAnimationFrame = (cb) => raf((ts) => { window.__lastTs = ts; cb(window.__fts == null ? ts : window.__fts); }); });
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 await page.evaluate(() => {
@@ -20,14 +22,15 @@ await page.evaluate(() => {
   const hold = () => { requestAnimationFrame(hold); const f = D.state(); f[5] = 99999; f[35] = 99999; f[10] = 0; f[24] = 0; f[12] = 4; f[1] = 2; f[2] = 0; f[3] = 0; f[4] = 0; f[44] = 0; D.mouse.down = false; f[11] = 12; pin(); };
   const f = D.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; requestAnimationFrame(hold);
 });
-await page.waitForTimeout(2500);
+await page.waitForTimeout(2500); await page.evaluate(() => { window.__fts = window.__lastTs; }); await page.waitForTimeout(300);
 const grab = (name) => page.evaluate(async (name) => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); const url = document.getElementById('c').toDataURL('image/png'); (window.__img ||= {})[name] = url; return url.length; }, name);
 await grab('crowd'); await page.evaluate(() => window.DEADINK.crowd.forceClassic(true)); await page.waitForTimeout(600); await grab('classic');
 const diff = (a, b) => page.evaluate(async ([a, b]) => {
   const load = (u) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = u; }), A = await load(window.__img[a]), B = await load(window.__img[b]), c = document.createElement('canvas'); c.width = A.width; c.height = A.height; const g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(A, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data; g.drawImage(B, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data; let sum = 0, big = 0, mx = 0, bx0 = 1e9, bx1 = -1, by0 = 1e9, by1 = -1;
-  for (let i = 0; i < da.length; i += 4) { const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2])); sum += d; if (d > mx) mx = d; if (d > 24) { big++; const p = i / 4, x = p % c.width, y = p / c.width | 0; bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); } }
-  return { pixels: c.width * c.height, meanDiff: +(sum / (da.length / 4)).toFixed(4), maxDiff: mx, over24: big, box: big ? [bx0, by0, bx1, by1] : null };
+  const CR = [190, 140, 620, 340];   // the two rows of zombies and a margin; the rest of the picture has time-driven scenery (lamp flicker, newsprint) that is not what this tool tests
+  for (let i = 0; i < da.length; i += 4) { const q = i / 4, qx = q % c.width, qy = (q / c.width) | 0; if (qx < CR[0] || qx >= CR[2] || qy < CR[1] || qy >= CR[3]) continue; const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2])); sum += d; if (d > mx) mx = d; if (d > 24) { big++; const p = i / 4, x = p % c.width, y = p / c.width | 0; bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); } }
+  return { pixels: (CR[2] - CR[0]) * (CR[3] - CR[1]), meanDiff: +(sum / ((CR[2] - CR[0]) * (CR[3] - CR[1]))).toFixed(4), maxDiff: mx, over24: big, box: big ? [bx0, by0, bx1, by1] : null };
 }, [a, b]);
 const plain = await diff('crowd', 'classic'); console.log('crowd vs plain rigs:', JSON.stringify(plain));
 // tint one zombie (slot 2) like a hook would, in both modes
