@@ -43,7 +43,7 @@ export class Sound {
     if (this.calmOn) this._startCalm();   // calm(true) came before the context existed
   }
   play(name, o = {}) {
-    if (!this.ready || this.ctx.state !== 'running') return;
+    if (!this.ready || this.ctx.state !== 'running' || this.quiet) return;   // quiet: the demo game behind the title menu makes no sound
     const t = this.ctx.currentTime, gap = GAP[name] ?? 0; if (t - (this.last[name] || -9) < gap) return; this.last[name] = t;
     if (this.live > 36) return;
     const vs = VARIANTS[name]; let pick = name; if (vs) { const lv = this.lv || (this.lv = {}); let i = (Math.random() * vs.length) | 0; if (i === lv[name]) i = (i + 1 + ((Math.random() * (vs.length - 1)) | 0)) % vs.length; lv[name] = i; pick = vs[i]; }

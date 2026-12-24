@@ -512,7 +512,7 @@ let fpsN = 0, fpsT = 0, fps = 0, perfN = 0, perfT = 0, lastQ = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
   const raw = ts - lastTs; let dt = Math.min(.05, raw / 1000); lastTs = ts; if (mode === 'pause') return; clockT += dt; fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; window.__fps = fps; }
-  const f = blood.view(); const attract = mode === 'title';
+  const f = blood.view(); sound.quiet = mode === 'title'; const attract = mode === 'title' && !learnOpen;   // the demo game behind the menu is silent, and it stands still while the About pages are open
   // input
   if (mode === 'play' || attract) {
     let mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), mz = (keys.s ? 1 : 0) - (keys.w ? 1 : 0); f[H.IN_MX] = attract ? 0 : mx; f[H.IN_MZ] = attract ? 0 : mz;
