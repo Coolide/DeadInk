@@ -30,8 +30,8 @@ for (let sheet = 0; sheet * 8 < data.length; sheet++) {
       g.fillStyle = '#ddd'; g.fillText(`${name}  ${(pcm.length / 48).toFixed(0)} ms`, x0, y0 + 12);
       g.fillStyle = '#222'; g.fillRect(x0, y0 + 18, W, Hw); g.fillStyle = '#7fd'; const per = pcm.length / W;
       for (let x = 0; x < W; x++) { let lo = 0, hi = 0; for (let i = (x * per) | 0; i < Math.min(pcm.length, ((x + 1) * per) | 0 + 1); i++) { lo = Math.min(lo, pcm[i]); hi = Math.max(hi, pcm[i]); } g.fillRect(x0 + x, y0 + 18 + Hw / 2 - hi * Hw / 2, 1, Math.max(1, (hi - lo) * Hw / 2)); }
-      // spectrogram: columns across time, rows 0 to 8 kHz (bins 0 to 170)
-      const hop = Math.max(16, Math.floor((pcm.length - N) / W)), bins = 171; g.fillStyle = '#000'; g.fillRect(x0, y0 + 18 + Hw + 6, W, Hs);
+      // spectrogram: columns across time, rows 0 to 8 kHz (bins 0 to 85 of 93.75 Hz; round 5 used 171 bins, which drew 0 to 16 kHz under 0 to 8 kHz labels)
+      const hop = Math.max(16, Math.floor((pcm.length - N) / W)), bins = 86; g.fillStyle = '#000'; g.fillRect(x0, y0 + 18 + Hw + 6, W, Hs);
       for (let x = 0; x < W; x++) {
         const s = x * hop; if (s + N > pcm.length) break; const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = pcm[s + i] * win[i]; fft(re, im);
         for (let y = 0; y < Hs; y++) { const bin = 1 + Math.floor(y / Hs * (bins - 1)), m = Math.sqrt(re[bin] * re[bin] + im[bin] * im[bin]) / (N / 4), db = 20 * Math.log10(m + 1e-6), v = Math.max(0, Math.min(1, (db + 70) / 70)); g.fillStyle = `rgb(${Math.min(255, v * 2.4 * 255)},${Math.max(0, Math.min(255, (v - .35) * 2.2 * 255))},${Math.max(0, Math.min(255, (v - .7) * 3.3 * 255 + 40 * v))})`; g.fillRect(x0 + x, y0 + 18 + Hw + 6 + Hs - 1 - y, 1, 1); }

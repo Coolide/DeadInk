@@ -51,7 +51,9 @@ for (const n of names) if (VOL2[variantOf[n] ?? n] === undefined) fails.push(`${
 for (const [base, list] of Object.entries(VARIANTS2)) for (const v of list) if (!(v in SFX2)) fails.push(`VARIANTS2 ${base}: ${v} is not in SFX2`);
 for (const [tbl, nm] of [[VOL2, 'VOL2'], [GAP2, 'GAP2'], [VARIANTS2, 'VARIANTS2']]) for (const k of Object.keys(tbl)) if (!(k in SFX2)) fails.push(`${nm} has "${k}", which is not an effect`);
 const SLOW = new Set(['lg_pap1', 'lg_pap2', 'lg_pap3', 'lg_rageup', 'lg_reload_in', 'lg_reload_in2', 'lg_tload', 'lg_tload2', 'lg_special', 'lg_powered_ta',
-  'punch_miss0', 'punch_miss1', 'punch_miss2', 'gun_get', 'hammer1', 'hammer2', 'hammer3', 'hammer4', 'craft_kit', 'window_climb', 'radio_part0', 'radio_part1', 'radio_build', 'radio_on', 'radio_relay_all', 'radio_tune', 'radio_tune_okoye', 'radio_tune_brannigan', 'radio_tune_solace', 'radio_open', 'radio_open_okoye', 'radio_open_brannigan', 'radio_open_solace', 'radio_cut']);   // round 6: a whoosh swells in, the gun slides before it lands, a hammer phrase builds to its fourth tap, radio bleeps climb to their last note, the radio builds and powers up over a second, the tuning sweep swells in and the carrier note rises over 5 ms, the saw comes before the knocks, the climb drags before it drops   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
+  'punch_miss0', 'punch_miss1', 'punch_miss2', 'gun_get', 'hammer1', 'hammer2', 'hammer3', 'hammer4', 'craft_kit', 'window_climb', 'radio_part0', 'radio_part1', 'radio_build', 'radio_on', 'radio_relay_all', 'radio_tune', 'radio_tune_okoye', 'radio_tune_brannigan', 'radio_tune_solace', 'radio_open', 'radio_open_okoye', 'radio_open_brannigan', 'radio_open_solace', 'radio_cut',
+  'crawler_scrape', 'crawler_scrape2', 'crawler_scrape3', 'crawler_rustle', 'hound_howl', 'dog_round', 'maxammo_take', 'burner_hiss', 'fire_pool', 'warden_windup', 'whistle', 'whistle2', 'chain_rattle', 'warden_intro', 'houndmaster_intro']);   // round 6: a whoosh swells in, the gun slides before it lands, a hammer phrase builds to its fourth tap, radio bleeps climb to their last note, the radio builds and powers up over a second, the tuning sweep swells in and the carrier note rises over 5 ms, the saw comes before the knocks, the climb drags before it drops   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
+const LONG = new Set(['fire_pool', 'warden_intro', 'houndmaster_intro']);   // an ambient crackle and two boss stings: allowed to be longer than 1.8 s
 for (const n of names) {
   const s = stat[n];
   if (!(s.peak > .3 && s.peak <= .81)) fails.push(`${n}: peak ${s.peak.toFixed(2)} is outside 0.3 to 0.81`);
@@ -63,7 +65,7 @@ for (const n of names) {
   if (s.hi4 > .12) fails.push(`${n}: ${(s.hi4 * 100).toFixed(0)}% of the energy is above 4 kHz (harsh)`);
   if (s.hi8 > .01) fails.push(`${n}: ${(s.hi8 * 100).toFixed(1)}% of the energy is above 8 kHz`);
   if (s.outRms < .008 || s.outRms > .2) fails.push(`${n}: level after VOL2 ${s.outRms.toFixed(3)} is outside 0.008 to 0.2`);
-  if (s.len > 1800) fails.push(`${n}: ${s.len.toFixed(0)} ms is long for a small sound`);
+  if (s.len > 1800 && !LONG.has(n)) fails.push(`${n}: ${s.len.toFixed(0)} ms is long for a small sound`);
 }
 // the hold ticks climb a C major scale: C5 D5 E5 F5 G5 A5 B5 C6 within 3 percent, both variants
 const C5 = 523.2511, SC = [0, 2, 4, 5, 7, 9, 11, 12];

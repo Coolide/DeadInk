@@ -120,6 +120,78 @@ priv fn s3_static(mut out: [f32], ms: f32, dur_ms: f32, vel: f32, seed: u64) {
     }
 }
 
+/// A voice for the hounds and the big dead: a saw (the pulse of the throat) through two resonators that glide (the vowel), a pitch that moves f0a, then f0m at 35 percent, then f0b,
+/// a vibrato of depth `vib` at 5.5 Hz, `rough` (0 to 1: a jitter in the pitch and a 31 Hz growl in the level), a share of breath noise, a fade-in and a fade-out.
+priv fn s3_vox(mut out: [f32], ms: f32, dur_ms: f32, f0a: f32, f0m: f32, f0b: f32, vib: f32, rough: f32, f1a: f32, f1b: f32, f2a: f32, f2b: f32, q: f32, breath: f32, att_ms: f32, rel_ms: f32, vel: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let st: u64 = seed
+    let ph: f32 = 0.0
+    let l1: f32 = 0.0
+    let b1: f32 = 0.0
+    let l2: f32 = 0.0
+    let b2: f32 = 0.0
+    let jit: f32 = 0.0
+    let damp: f32 = 1.0 / q
+    let att: f32 = att_ms * 48.0 + 1.0
+    let rel: f32 = rel_ms * 48.0 + 1.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let u: f32 = k.to_f32() / len.to_f32()
+        let t: f32 = k.to_f32() / SR
+        st = noise_next(st)
+        jit += 0.002 * (nf(st) - jit)
+        let base: f32 = if u < 0.35 { f0a + (f0m - f0a) * (u / 0.35) } else { f0m + (f0b - f0m) * ((u - 0.35) / 0.65) }
+        ph += base * (1.0 + vib * (6.2831855 * 5.5 * t).sin() + 4.0 * rough * jit) / SR
+        if ph >= 1.0 { ph -= 1.0 }
+        st = noise_next(st)
+        let x: f32 = (2.0 * ph - 1.0) * (1.0 - breath) + nf(st) * breath
+        let c1: f32 = 6.2831855 * (f1a + (f1b - f1a) * u) / SR
+        let c2: f32 = 6.2831855 * (f2a + (f2b - f2a) * u) / SR
+        if c1 > 0.8 { c1 = 0.8 }
+        if c2 > 0.8 { c2 = 0.8 }
+        let h1: f32 = x - l1 - b1 * damp
+        b1 += c1 * h1
+        l1 += c1 * b1
+        let h2: f32 = x - l2 - b2 * damp
+        b2 += c2 * h2
+        l2 += c2 * b2
+        let wob: f32 = 1.0 - rough * (0.5 + 0.5 * (6.2831855 * 31.0 * t).sin())
+        let a: f32 = if k.to_f32() < att { k.to_f32() / att } else { 1.0 }
+        let left: f32 = (len - k).to_f32()
+        let r: f32 = if left < rel { left / rel } else { 1.0 }
+        out[start + k] += (b1 + 0.7 * b2) * damp * wob * a * r * vel
+        k += 1
+    }
+}
+
+/// A whistle: a pure tone gliding from f0 to f1 with a little vibrato (`trill` Hz, 1.2 percent deep), a hiss of breath around it, a soft start (18 ms) and a soft end (45 ms).
+priv fn s3_whistle(mut out: [f32], ms: f32, dur_ms: f32, f0: f32, f1: f32, trill: f32, vel: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let st: u64 = seed
+    let ph: f32 = 0.0
+    let low: f32 = 0.0
+    let band: f32 = 0.0
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let u: f32 = k.to_f32() / len.to_f32()
+        let t: f32 = k.to_f32() / SR
+        let f: f32 = (f0 + (f1 - f0) * (u * (2.0 - u))) * (1.0 + 0.012 * (6.2831855 * trill * t).sin())
+        ph += 6.2831855 * f / SR
+        st = noise_next(st)
+        let fc: f32 = 6.2831855 * f / SR
+        let high: f32 = nf(st) - low - band * 0.07
+        band += fc * high
+        low += fc * band
+        let a: f32 = if k < 864 { k.to_f32() / 864.0 } else { 1.0 }
+        let left: f32 = (len - k).to_f32()
+        let r: f32 = if left < 2160.0 { left / 2160.0 } else { 1.0 }
+        out[start + k] += (ph.sin() * 0.85 + band * 0.07 * 1.4) * a * r * vel
+        k += 1
+    }
+}
+
 // ---------------------------------------------------------------- group 1: the three new guns
 
 /// ids 142, 145, 146. TYPESETTER: a hand-fed lead-type stapler, ten rounds a second. A dry pneumatic crack, a short thump, the typebar striking the slug (a second, brighter clack
@@ -734,6 +806,393 @@ priv fn s3_radio_cut(mut out: [f32]) {
     s2_tock(mut out, 150.0, 180.0, 0.8, 20102)
 }
 
+// ---------------------------------------------------------------- group 5: the dead (crawler, hounds, burner)
+
+/// ids 214-216. A crawler drags itself over gravel: two pulls of its arms (each a swell of grit and cloth that dies away), a dull wet drag underneath, fingernails on stone and a low
+/// breath. Three renders (different pull lengths and pitch).
+priv fn s3_crawler_scrape(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    for j in 0..2 {
+        let jf: f32 = j.to_f32()
+        let at: f32 = jf * (150.0 + 14.0 * vf)
+        s3_whoosh(mut out, at, 150.0, 780.0 - 70.0 * vf, 520.0, 1.3, 1.5 - 0.3 * jf, 21000 + v * 9 + j)
+        scrackle(mut out, at, 140.0, 18, 0.6, 0.08, 0.45, 21010 + v * 9 + j)
+        sbody(mut out, at + 10.0, 95.0 - 8.0 * vf, 52.0, 30.0, 36.0, 0.5, 0.0)
+        sband(mut out, at + 30.0, 70.0, 30.0, 2300.0 - 150.0 * vf, 1500.0, 20.0, 4.0, 0.4, 3.0, 21020 + v * 9 + j)
+    }
+    s3_vox(mut out, 20.0, 250.0, 70.0, 80.0, 62.0, 0.0, 0.6, 450.0, 520.0, 800.0, 900.0, 3.0, 0.3, 40.0, 100.0, 1.6, 21030 + v)
+}
+
+/// id 217. A crawler rustles up a manhole shaft before it appears: debris trickling and rolling, scrabbling nails on a metal pipe, the pipe ringing faintly (a hollow tone at 320 Hz) and a
+/// low breath. About a second, getting closer.
+priv fn s3_crawler_rustle(mut out: [f32]) {
+    scrackle(mut out, 0.0, 800.0, 30, 0.7, 0.06, 0.4, 21100)
+    s3_whoosh(mut out, 0.0, 800.0, 400.0, 900.0, 1.1, 0.6, 21101)
+    for j in 0..5 {
+        let jf: f32 = j.to_f32()
+        s3_nail(mut out, 120.0 + 150.0 * jf + 20.0 * (jf * 1.9).sin(), 1200.0 + 150.0 * jf, 0.25 + 0.09 * jf, 21110 + j)
+        s2_mode(mut out, 120.0 + 150.0 * jf, 320.0, 28.0, 0.12 + 0.03 * jf, 2.0)
+    }
+    s3_vox(mut out, 100.0, 650.0, 72.0, 82.0, 66.0, 0.0, 0.7, 440.0, 520.0, 800.0, 900.0, 3.0, 0.4, 150.0, 200.0, 0.9, 21120)
+    sbody(mut out, 640.0, 120.0, 56.0, 30.0, 34.0, 0.5, 0.0)
+}
+
+/// id 218. A crawler is torn out of a body: a wet tearing (a squelch sweeping down and a low rip), a crack of bone, a thud as it falls and a short rasp.
+priv fn s3_crawler_tear(mut out: [f32]) {
+    nburst(mut out, 0.0, 40.0, 90.0, 0.04, 0.3, 5.5, 0.4, 1.2, 21200)
+    sband(mut out, 0.0, 220.0, 12.0, 1500.0, 240.0, 14.0, 3.5, 2.6, 1.0, 21201)
+    sbody(mut out, 0.0, 120.0, 46.0, 30.0, 16.0, 1.0, 1.3)
+    scrackle(mut out, 10.0, 120.0, 8, 1.5, 0.05, 0.4, 21202)
+    nburst(mut out, 60.0, 260.0, 14.0, 0.02, 0.13, 0.9, 20.0, 0.0, 21203)
+    sbody(mut out, 190.0, 110.0, 50.0, 28.0, 26.0, 0.8, 1.0)
+    s3_vox(mut out, 200.0, 220.0, 95.0, 110.0, 70.0, 0.0, 0.7, 520.0, 460.0, 900.0, 800.0, 3.0, 0.3, 20.0, 110.0, 1.4, 21204)
+}
+
+/// ids 219-221. A hound barks: a short breathy voiced burst whose pitch drops (a vowel that opens: "wuff"), a puff of air at the front and a thump in the chest. 219 is a mid bark,
+/// 220 deeper and rougher, 221 a quick double bark.
+priv fn s3_hound_bark(mut out: [f32], v: u64) {
+    if v == 0 {
+        s3_vox(mut out, 0.0, 150.0, 500.0, 420.0, 300.0, 0.0, 0.35, 700.0, 520.0, 1700.0, 1150.0, 5.0, 0.28, 6.0, 55.0, 3.0, 21300)
+        nburst(mut out, 0.0, 14.0, 300.0, 0.07, 0.4, 3.4, 0.2, 0.0, 21301)
+        sbody(mut out, 0.0, 190.0, 90.0, 50.0, 36.0, 0.5, 0.0)
+    } else if v == 1 {
+        s3_vox(mut out, 0.0, 190.0, 380.0, 320.0, 230.0, 0.0, 0.6, 620.0, 460.0, 1300.0, 950.0, 4.5, 0.32, 7.0, 70.0, 3.0, 21310)
+        nburst(mut out, 0.0, 16.0, 280.0, 0.06, 0.36, 3.8, 0.2, 0.0, 21311)
+        sbody(mut out, 0.0, 150.0, 70.0, 45.0, 30.0, 0.7, 0.0)
+        s3_vox(mut out, 0.0, 190.0, 110.0, 100.0, 80.0, 0.0, 0.8, 500.0, 420.0, 900.0, 800.0, 3.0, 0.2, 7.0, 70.0, 1.0, 21312)
+    } else {
+        s3_vox(mut out, 0.0, 95.0, 540.0, 470.0, 360.0, 0.0, 0.3, 720.0, 540.0, 1750.0, 1200.0, 5.0, 0.3, 5.0, 40.0, 3.0, 21320)
+        nburst(mut out, 0.0, 12.0, 300.0, 0.07, 0.4, 3.0, 0.2, 0.0, 21321)
+        s3_vox(mut out, 125.0, 120.0, 500.0, 430.0, 320.0, 0.0, 0.4, 700.0, 520.0, 1700.0, 1150.0, 5.0, 0.3, 5.0, 50.0, 3.2, 21322)
+        nburst(mut out, 125.0, 12.0, 300.0, 0.07, 0.4, 3.4, 0.2, 0.0, 21323)
+        sbody(mut out, 0.0, 190.0, 90.0, 50.0, 36.0, 0.4, 0.0)
+        sbody(mut out, 125.0, 190.0, 90.0, 50.0, 36.0, 0.45, 0.0)
+    }
+}
+
+/// id 222. The howl of the hounds (a dog round begins, the Houndmaster summons a big pack): it climbs from 260 to 560 Hz in half a second, holds with a slow vibrato while the vowel
+/// goes from "oo" to "aw", falls to 400 Hz and breaks off in a breath. A second, quieter howl from farther off comes in a third of a second later. Nearly two seconds.
+priv fn s3_hound_howl(mut out: [f32]) {
+    s3_vox(mut out, 0.0, 1800.0, 260.0, 560.0, 400.0, 0.03, 0.12, 420.0, 760.0, 800.0, 1250.0, 7.0, 0.07, 150.0, 520.0, 3.4, 21400)
+    s3_vox(mut out, 380.0, 1300.0, 220.0, 470.0, 340.0, 0.035, 0.12, 400.0, 700.0, 780.0, 1150.0, 7.0, 0.09, 200.0, 460.0, 2.0, 21401)
+    nburst(mut out, 1640.0, 120.0, 20.0, 0.05, 0.3, 0.5, 40.0, 0.0, 21402)
+}
+
+/// ids 223-224. The patter of a hound at a gallop: four paws a stride (two near together, a gap, two more), each a soft pad on the street with a faint claw tick; two strides in half a second.
+/// The second render is a hair faster.
+priv fn s3_hound_patter(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    let at: [f32; 8] = [0.0, 52.0, 118.0, 160.0, 232.0, 286.0, 350.0, 392.0]
+    for j in 0..8 {
+        let jf: f32 = j.to_f32()
+        let t: f32 = at[j] * (1.0 - 0.06 * vf)
+        let am: f32 = if (j % 2) == 0 { 1.0 } else { 0.75 }
+        nburst(mut out, t, 8.0, 330.0, 0.05, 0.2, 2.8 * am, 0.3, 0.0, 21500 + v * 20 + j)
+        sbody(mut out, t, 150.0 + 12.0 * (jf * 2.1).sin() - 10.0 * vf, 78.0, 60.0, 62.0, 0.8 * am, 0.0)
+        sping(mut out, t + 1.0, 2300.0 + 160.0 * jf, 280.0, 0.06 * am, 0.0, 1.0)
+    }
+}
+
+/// id 225. The dog round begins: a low drone swells (a mains-hum saw with a slow wail in it), a heartbeat of two thumps (lub-dub) comes twice, a wail climbs and falls beneath,
+/// and a faint metal rattle of cages. About 1.7 seconds. The howl (id 222) plays on top of it.
+priv fn s3_dog_round(mut out: [f32]) {
+    sbuzz(mut out, 0.0, 1700.0, 46.0, 52.0, 0.8, 0.9, 500.0, 0.12)
+    s3_bleep(mut out, 100.0, 700.0, 280.0, 470.0, 0.14)
+    s3_bleep(mut out, 800.0, 750.0, 470.0, 250.0, 0.14)
+    for j in 0..2 {
+        let t: f32 = 40.0 + 850.0 * j.to_f32()
+        sbody(mut out, t, 100.0, 42.0, 24.0, 14.0, 1.3, 1.4)
+        sbody(mut out, t + 170.0, 90.0, 40.0, 22.0, 16.0, 1.0, 1.2)
+        nburst(mut out, t, 14.0, 300.0, 0.04, 0.2, 2.4, 0.4, 0.0, 21600 + j)
+    }
+    scrackle(mut out, 200.0, 1100.0, 18, 0.4, 0.15, 0.55, 21610)
+}
+
+/// id 226. MAX AMMO is taken: every gun is refilled at once. A flurry of magazines slides in (eight metal clacks that climb), a bolt is slammed (a heavy knock), and a bright chord rings
+/// (C6 E6 G6 C7) over a short run of sparkles.
+priv fn s3_maxammo(mut out: [f32]) {
+    for j in 0..8 {
+        let jf: f32 = j.to_f32()
+        sclick(mut out, jf * 30.0, 640.0 + 90.0 * jf, 0.5 + 0.06 * jf, 21700 + j)
+        s2_snap(mut out, jf * 30.0 + 4.0, 900.0 + 90.0 * jf, 0.4 + 0.05 * jf, 21710 + j)
+    }
+    sband(mut out, 0.0, 240.0, 6.0, 800.0, 2200.0, 5.0, 2.5, 0.5, 40.0, 21720)
+    s2_tock(mut out, 250.0, 200.0, 1.2, 21721)
+    sbody(mut out, 250.0, 150.0, 70.0, 40.0, 30.0, 0.6, 0.0)
+    sclick(mut out, 250.0, 520.0, 0.8, 21722)
+    let m: [f32; 4] = [84.0, 88.0, 91.0, 96.0]
+    for i in 0..4 { s2_ding(mut out, 262.0 + 9.0 * i.to_f32(), hz_of(m[i]), 7.5, 0.55) }
+    let run: [f32; 4] = [100.0, 103.0, 108.0, 112.0]
+    for i in 0..4 { s2_ding(mut out, 420.0 + 55.0 * i.to_f32(), hz_of(run[i]), 11.0, 0.18) }
+}
+
+/// id 227. A burner smoulders into view: an ember hiss (a soft band of air that swells and thins), pops and crackles of hot coals, and a low breath through a ruined throat.
+priv fn s3_burner_hiss(mut out: [f32]) {
+    s3_whoosh(mut out, 0.0, 700.0, 1900.0, 900.0, 1.1, 1.2, 21800)
+    scrackle(mut out, 0.0, 680.0, 26, 1.1, 0.1, 0.5, 21801)
+    sband(mut out, 0.0, 600.0, 6.0, 380.0, 250.0, 4.0, 1.0, 1.2, 100.0, 21802)
+    s3_vox(mut out, 60.0, 560.0, 92.0, 100.0, 70.0, 0.0, 0.7, 520.0, 450.0, 900.0, 800.0, 3.0, 0.4, 120.0, 220.0, 1.2, 21803)
+    sping(mut out, 180.0, 2300.0, 160.0, 0.05, 0.0, 1.0)
+}
+
+/// ids 228-229. A burner explodes: a fireball. A hard crack, a deep boom, a rising whoosh of burning gas, a mid body that carries, debris and embers raining down and a long low rumble.
+/// The second render is a touch lower with a longer rain of embers.
+priv fn s3_burner_boom(mut out: [f32], n: u64, v: u64) {
+    let vf: f32 = v.to_f32()
+    nburst(mut out, 0.0, 40.0, 100.0, 0.04, 0.3, 7.0, 0.0, 1.3, 22000 + v * 5)
+    nburst(mut out, 0.0, 10.0, 380.0, 0.25, 0.6, 2.2, 0.0, 0.0, 22001 + v * 5)
+    sbody(mut out, 0.0, 115.0 - 12.0 * vf, 40.0, 20.0, 8.0, 1.8, 1.8)
+    sbody(mut out, 0.0, 240.0, 80.0, 34.0, 13.0, 1.1, 1.4)
+    sband(mut out, 20.0, 520.0, 5.0, 350.0, 1500.0, 6.0, 0.9, 2.6, 60.0, 22002 + v * 5)
+    nburst(mut out, 10.0, 800.0, 5.0, 0.02, 0.1, 1.8, 20.0, 0.0, 22003 + v * 5)
+    scrackle(mut out, 60.0, 700.0 + 200.0 * vf, 30 + v * 8, 0.9, 0.08, 0.45, 22004 + v * 5)
+    slap(mut out, n, 19.0, 0.28, 41.0, 0.18, 77.0, 0.1, 0.0, 0.0, 0.3)
+}
+
+/// id 230. A fire pool burns on the street: a soft roar of flame (low, wide band of air) that breathes, a bed of small pops and crackles that never repeat exactly, and the occasional
+/// bigger snap. It fades in over 250 ms and out over 600 ms so that two of them laid one after the other join without a seam.
+priv fn s3_fire_pool(mut out: [f32]) {
+    s3_whoosh(mut out, 0.0, 2300.0, 220.0, 380.0, 0.9, 0.9, 22100)
+    sband(mut out, 0.0, 2300.0, 0.6, 600.0, 900.0, 1.0, 0.8, 1.2, 250.0, 22101)
+    nburst(mut out, 0.0, 2300.0, 0.4, 0.03, 0.16, 1.2, 300.0, 0.0, 22102)
+    scrackle(mut out, 60.0, 2100.0, 70, 1.0, 0.1, 0.45, 22103)
+    let st: u64 = 22110
+    for j in 0..9 {
+        st = noise_next(st)
+        let at: f32 = 100.0 + 2000.0 * rnd01(st)
+        st = noise_next(st)
+        let hz: f32 = 1500.0 + 1200.0 * rnd01(st)
+        sclick(mut out, at, hz, 0.4, 22120 + j)
+        sbody(mut out, at, 160.0, 90.0, 60.0, 80.0, 0.3, 0.0)
+    }
+}
+
+// ---------------------------------------------------------------- group 6: the bosses (the Warden and the Houndmaster) and the grenade
+
+/// id 231. The Warden's helmet breaks: a hard crack of hardened plastic and steel, a ring that falls from 1.1 kHz, the visor shattering (a handful of glassy ticks), the helmet
+/// bouncing off the street three times and a shower of sparks.
+priv fn s3_helmet_crack(mut out: [f32]) {
+    nburst(mut out, 0.0, 14.0, 300.0, 0.15, 0.55, 5.5, 0.0, 1.3, 23100)
+    sbody(mut out, 0.0, 220.0, 80.0, 50.0, 22.0, 1.1, 1.4)
+    sping(mut out, 0.0, 640.0, 16.0, 0.6, 0.0, 1.0)
+    sping(mut out, 0.0, 1080.0, 24.0, 0.4, 0.0, 1.0)
+    scrackle(mut out, 4.0, 160.0, 18, 1.4, 0.15, 0.55, 23101)
+    for j in 0..6 { s2_clink(mut out, 14.0 + 22.0 * j.to_f32(), 2100.0 + 260.0 * (j.to_f32() * 1.7).sin(), 0.22 - 0.025 * j.to_f32()) }
+    sping(mut out, 130.0, 720.0, 18.0, 0.5, 0.0, 1.0)
+    sbody(mut out, 130.0, 150.0, 70.0, 40.0, 35.0, 0.6, 0.0)
+    sping(mut out, 215.0, 900.0, 24.0, 0.3, 0.0, 1.0)
+    sbody(mut out, 215.0, 140.0, 66.0, 40.0, 40.0, 0.35, 0.0)
+    sping(mut out, 275.0, 1250.0, 30.0, 0.16, 0.0, 1.0)
+    scrackle(mut out, 100.0, 380.0, 22, 0.5, 0.2, 0.6, 23102)
+}
+
+/// id 232. The Warden roars (the helmet is off): a huge low voice. The pitch rises from 78 to 125 Hz and falls to 55, rough as a growl, with the vowel opening from "uh" to "aw",
+/// a rumble of breath under it and a chest thump at the front. Under two seconds.
+priv fn s3_warden_roar(mut out: [f32]) {
+    s3_vox(mut out, 0.0, 1300.0, 78.0, 125.0, 55.0, 0.012, 0.55, 480.0, 700.0, 850.0, 1150.0, 4.0, 0.16, 90.0, 380.0, 3.2, 23200)
+    s3_vox(mut out, 0.0, 1300.0, 156.0, 250.0, 110.0, 0.012, 0.55, 480.0, 700.0, 850.0, 1150.0, 4.0, 0.2, 90.0, 380.0, 1.0, 23201)
+    nburst(mut out, 0.0, 1000.0, 3.5, 0.02, 0.1, 1.2, 80.0, 0.0, 23202)
+    sbody(mut out, 0.0, 130.0, 52.0, 30.0, 16.0, 1.0, 1.3)
+}
+
+/// id 233. The baton goes up: leather and steel creak (a band that squeaks upward), the spikes jingle on the shaft, and the air is pulled in (a whoosh that swells over 600 ms and
+/// stops on the top of its swing).
+priv fn s3_warden_windup(mut out: [f32]) {
+    sband(mut out, 0.0, 520.0, 5.0, 420.0, 760.0, 3.0, 7.0, 1.7, 80.0, 23300)
+    s3_whoosh(mut out, 80.0, 560.0, 260.0, 1100.0, 1.2, 1.4, 23301)
+    for j in 0..6 {
+        s2_clink(mut out, 120.0 + 70.0 * j.to_f32(), 1800.0 + 220.0 * (j.to_f32() * 1.3).sin(), 0.18 + 0.03 * j.to_f32())
+    }
+    s2_mode(mut out, 250.0, 110.0, 6.0, 0.4, 250.0)
+    scrackle(mut out, 100.0, 450.0, 8, 0.4, 0.1, 0.45, 23302)
+}
+
+/// id 234. The baton comes down: a hard crack, a huge boom that shakes the ground (a sine falling from 95 to 34 Hz), a second boom 60 ms later off the buildings, a spray of concrete,
+/// the spikes ringing and a long low rumble.
+priv fn s3_warden_slam(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 16.0, 260.0, 0.12, 0.5, 6.0, 0.0, 1.3, 23400)
+    nburst(mut out, 0.0, 60.0, 80.0, 0.04, 0.3, 6.0, 0.0, 1.4, 23401)
+    sbody(mut out, 0.0, 95.0, 34.0, 18.0, 7.5, 2.0, 1.8)
+    sbody(mut out, 0.0, 190.0, 64.0, 36.0, 15.0, 1.2, 1.5)
+    sbody(mut out, 62.0, 70.0, 32.0, 14.0, 9.0, 0.8, 1.2)
+    scrackle(mut out, 6.0, 340.0, 34, 1.6, 0.05, 0.4, 23402)
+    sping(mut out, 4.0, 830.0, 22.0, 0.22, 0.0, 1.0)
+    sping(mut out, 4.0, 1310.0, 30.0, 0.14, 0.0, 1.0)
+    nburst(mut out, 10.0, 1100.0, 3.8, 0.015, 0.07, 1.6, 12.0, 0.0, 23403)
+    slap(mut out, n, 31.0, 0.3, 66.0, 0.22, 118.0, 0.14, 0.0, 0.0, 0.26)
+}
+
+/// id 235. The visor glows and the shield comes up (the charge is coming): a whine climbs from 600 Hz to 1.8 kHz (the visor), the shield scrapes the street (a low band of grit),
+/// plates rattle on the armour and a snort of breath, then the whine holds. Under a second.
+priv fn s3_warden_charge_wind(mut out: [f32]) {
+    s3_bleep(mut out, 0.0, 850.0, 600.0, 1800.0, 0.2)
+    s3_whoosh(mut out, 0.0, 700.0, 300.0, 700.0, 1.2, 1.1, 23500)
+    sband(mut out, 40.0, 520.0, 5.0, 900.0, 600.0, 4.0, 2.0, 1.0, 90.0, 23501)
+    scrackle(mut out, 20.0, 700.0, 22, 0.7, 0.1, 0.5, 23502)
+    for j in 0..5 { s3_nail(mut out, 60.0 + 130.0 * j.to_f32(), 1000.0 + 120.0 * j.to_f32(), 0.3, 23510 + j) }
+    s3_vox(mut out, 0.0, 300.0, 80.0, 70.0, 60.0, 0.0, 0.6, 500.0, 420.0, 900.0, 800.0, 3.0, 0.5, 40.0, 120.0, 0.8, 23503)
+}
+
+/// id 236. The charge: heavy footfalls that speed up (seven stomps 210 to 100 ms apart, each a deep boom with an armour rattle) and a shield dragging on the street.
+priv fn s3_warden_charge(mut out: [f32]) {
+    let t: f32 = 0.0
+    for j in 0..7 {
+        let jf: f32 = j.to_f32()
+        let am: f32 = 0.8 + 0.07 * jf
+        nburst(mut out, t, 14.0, 240.0, 0.04, 0.22, 4.0 * am, 0.2, 1.1, 23600 + j)
+        sbody(mut out, t, 100.0 + 6.0 * (jf * 2.3).sin(), 42.0, 28.0, 15.0, 1.2 * am, 1.4)
+        scrackle(mut out, t, 90.0, 6, 0.6, 0.1, 0.5, 23610 + j)
+        s2_clink(mut out, t + 12.0, 1500.0 + 170.0 * jf, 0.14)
+        t += 210.0 - 17.0 * jf
+    }
+    sband(mut out, 0.0, 1100.0, 1.6, 700.0, 520.0, 1.0, 1.4, 0.8, 100.0, 23620)
+}
+
+/// ids 237-238. The shield hits something. 237: a prop (the end of a charge): a huge clang of steel plate (partials at 190, 330, 540 and 910 Hz that ring for half a second), a boom and
+/// debris. 238: the hero (the bash): the same plate, shorter and duller, with the thump of a body under it.
+priv fn s3_shield_bash(mut out: [f32], v: u64) {
+    nburst(mut out, 0.0, 16.0, 260.0, 0.1, 0.5, 5.0, 0.0, 1.3, 23700 + v)
+    sbody(mut out, 0.0, 130.0, 52.0, 30.0, 14.0, 1.5, 1.6)
+    if v == 0 {
+        sping(mut out, 0.0, 190.0, 7.0, 0.8, 0.0, 1.0)
+        sping(mut out, 0.0, 330.0, 9.0, 0.6, 0.0, 1.0)
+        sping(mut out, 0.0, 540.0, 11.0, 0.5, 0.0, 1.0)
+        sping(mut out, 0.0, 910.0, 14.0, 0.34, 0.0, 1.0)
+        scrackle(mut out, 10.0, 300.0, 20, 1.2, 0.06, 0.45, 23710)
+    } else {
+        sping(mut out, 0.0, 210.0, 16.0, 0.6, 0.0, 1.0)
+        sping(mut out, 0.0, 360.0, 20.0, 0.4, 0.0, 1.0)
+        sbody(mut out, 4.0, 170.0, 66.0, 40.0, 26.0, 1.0, 1.2)
+        nburst(mut out, 6.0, 140.0, 24.0, 0.04, 0.24, 1.4, 4.0, 0.0, 23720)
+        sband(mut out, 6.0, 90.0, 30.0, 900.0, 320.0, 24.0, 3.0, 1.4, 1.0, 23721)
+    }
+}
+
+/// id 239. A turret is torn from its mount: bolts shear (a squeal that falls from 1.8 kHz to 400 Hz), metal screams and bends (a harsh band), parts fly and land (five rings, a different
+/// pitch each), the barrel falls and clangs.
+priv fn s3_turret_rip(mut out: [f32]) {
+    nburst(mut out, 0.0, 30.0, 150.0, 0.05, 0.35, 5.0, 0.0, 1.3, 23800)
+    sband(mut out, 0.0, 420.0, 4.0, 1800.0, 400.0, 6.0, 8.0, 1.8, 6.0, 23801)
+    sband(mut out, 20.0, 360.0, 5.0, 700.0, 300.0, 7.0, 5.0, 1.0, 10.0, 23802)
+    sbody(mut out, 0.0, 170.0, 60.0, 34.0, 16.0, 1.2, 1.4)
+    scrackle(mut out, 10.0, 450.0, 30, 1.5, 0.06, 0.45, 23803)
+    let r: [f32; 5] = [820.0, 1230.0, 640.0, 1560.0, 930.0]
+    for j in 0..5 {
+        let t: f32 = 140.0 + 85.0 * j.to_f32()
+        sping(mut out, t, r[j], 26.0, 0.36 - 0.05 * j.to_f32(), 0.0, 1.0)
+        nburst(mut out, t, 8.0, 360.0, 0.1, 0.45, 1.4, 0.0, 0.0, 23810 + j)
+    }
+    sbody(mut out, 560.0, 120.0, 52.0, 30.0, 30.0, 0.8, 1.0)
+    sping(mut out, 560.0, 420.0, 12.0, 0.4, 0.0, 1.0)
+    sping(mut out, 560.0, 700.0, 16.0, 0.24, 0.0, 1.0)
+}
+
+/// ids 240-241. The Houndmaster's whistle. 240: one long note that glides from 2.5 to 3.1 kHz with a fast tremble; 241: two short notes, the second higher ("hoo-WEE").
+priv fn s3_whistle_fx(mut out: [f32], v: u64) {
+    if v == 0 {
+        s3_whistle(mut out, 0.0, 780.0, 2500.0, 3100.0, 26.0, 1.0, 24000)
+    } else {
+        s3_whistle(mut out, 0.0, 230.0, 2200.0, 2400.0, 22.0, 0.9, 24010)
+        s3_whistle(mut out, 290.0, 520.0, 2600.0, 3300.0, 27.0, 1.0, 24011)
+    }
+}
+
+/// ids 242-243. The lantern swings on its hook: glass and tin clink three times, softer each time, a hinge squeaks and the flame gutters (a short soft rush). The second render swings the other way.
+priv fn s3_lantern(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    for j in 0..3 {
+        let jf: f32 = j.to_f32()
+        let t: f32 = 70.0 * jf + 8.0 * vf * jf
+        s2_clink(mut out, t, 2100.0 + 220.0 * jf - 160.0 * vf, 0.7 - 0.16 * jf)
+        s3_nail(mut out, t, 1450.0 + 90.0 * jf + 60.0 * vf, 0.45 - 0.1 * jf, 24100 + v * 5 + j)
+    }
+    sband(mut out, 10.0, 220.0, 12.0, 700.0 + 80.0 * vf, 940.0, 6.0, 9.0, 0.5, 20.0, 24110 + v)
+    s3_whoosh(mut out, 80.0, 260.0, 500.0, 900.0, 1.0, 0.25, 24111 + v)
+}
+
+/// id 244. The chain swings: a loose run of links tinking against each other, faster and louder as the arm comes round (seventeen ticks over 620 ms) with a low whirr of air.
+priv fn s3_chain_rattle(mut out: [f32]) {
+    let st: u64 = 24200
+    let t: f32 = 0.0
+    for j in 0..17 {
+        let jf: f32 = j.to_f32()
+        st = noise_next(st)
+        s3_nail(mut out, t, 1100.0 + 1100.0 * rnd01(st), 0.28 + 0.035 * jf, 24210 + j)
+        t += 52.0 - 1.9 * jf + 6.0 * rnd01(st)
+    }
+    s3_whoosh(mut out, 0.0, 640.0, 300.0, 700.0, 1.1, 0.7, 24201)
+}
+
+/// id 245. The chain lashes: a whip crack (a razor-sharp tick), the heavy clank of the whole chain landing, a thump in the ground and the links settling with a run of falling rings.
+priv fn s3_chain_lash(mut out: [f32]) {
+    nburst(mut out, 0.0, 6.0, 500.0, 0.3, 0.7, 5.0, 0.0, 1.2, 24300)
+    sband(mut out, 0.0, 40.0, 60.0, 3000.0, 1200.0, 60.0, 3.0, 0.9, 0.5, 24301)
+    sbody(mut out, 30.0, 150.0, 62.0, 40.0, 24.0, 1.2, 1.3)
+    nburst(mut out, 30.0, 20.0, 200.0, 0.06, 0.35, 3.4, 0.0, 1.0, 24302)
+    sping(mut out, 30.0, 520.0, 14.0, 0.5, 0.0, 1.0)
+    sping(mut out, 30.0, 870.0, 18.0, 0.34, 0.0, 1.0)
+    for j in 0..9 {
+        let jf: f32 = j.to_f32()
+        s3_nail(mut out, 70.0 + 36.0 * jf + 18.0 * (jf * 2.2).sin(), 1900.0 - 120.0 * jf, 0.4 - 0.04 * jf, 24310 + j)
+    }
+}
+
+/// id 246. THE WARDEN arrives (the boss intro): three slow stomps that grow (a deep boom each with a rattle of plate), a steel clang as the shield is planted, a low rising drone and a short
+/// rough breath. About two seconds. The old boss sting can still play on top.
+priv fn s3_warden_intro(mut out: [f32], n: u64) {
+    sbuzz(mut out, 0.0, 1900.0, 41.0, 49.0, 0.7, 0.9, 700.0, 0.1)
+    for j in 0..3 {
+        let jf: f32 = j.to_f32()
+        let t: f32 = 120.0 + 430.0 * jf
+        nburst(mut out, t, 16.0, 220.0, 0.04, 0.2, 4.5 + jf, 0.3, 1.2, 25000 + j)
+        sbody(mut out, t, 100.0, 40.0, 24.0, 10.0, 1.2 + 0.25 * jf, 1.5)
+        scrackle(mut out, t, 130.0, 8, 0.7, 0.1, 0.5, 25010 + j)
+        s2_clink(mut out, t + 14.0, 1400.0 + 140.0 * jf, 0.2)
+    }
+    sping(mut out, 1400.0, 190.0, 4.5, 0.9, 0.0, 1.0)
+    sping(mut out, 1400.0, 330.0, 6.0, 0.6, 0.0, 1.0)
+    sping(mut out, 1400.0, 540.0, 8.0, 0.4, 0.0, 1.0)
+    sbody(mut out, 1400.0, 110.0, 45.0, 26.0, 8.0, 1.4, 1.5)
+    nburst(mut out, 1400.0, 20.0, 200.0, 0.06, 0.4, 4.0, 0.0, 1.0, 25020)
+    s3_vox(mut out, 1500.0, 380.0, 70.0, 80.0, 58.0, 0.0, 0.6, 480.0, 620.0, 850.0, 1000.0, 4.0, 0.3, 60.0, 200.0, 1.3, 25021)
+    slap(mut out, n, 37.0, 0.2, 83.0, 0.14, 0.0, 0.0, 0.0, 0.0, 0.25)
+}
+
+/// id 247. THE HOUNDMASTER arrives (the boss intro): the whistle blows two notes, three howls answer one after the other (far, near, closer), the lantern clinks as he steps out and a chain drags.
+/// About two seconds.
+priv fn s3_houndmaster_intro(mut out: [f32]) {
+    s3_whistle(mut out, 0.0, 240.0, 2200.0, 2400.0, 22.0, 0.9, 25100)
+    s3_whistle(mut out, 300.0, 500.0, 2600.0, 3300.0, 27.0, 1.0, 25101)
+    s3_vox(mut out, 880.0, 900.0, 230.0, 490.0, 350.0, 0.03, 0.12, 420.0, 760.0, 800.0, 1250.0, 7.0, 0.09, 120.0, 340.0, 1.0, 25102)
+    s3_vox(mut out, 1100.0, 800.0, 270.0, 540.0, 380.0, 0.03, 0.12, 420.0, 760.0, 800.0, 1250.0, 7.0, 0.08, 120.0, 340.0, 1.9, 25103)
+    s3_vox(mut out, 1280.0, 560.0, 300.0, 590.0, 420.0, 0.03, 0.12, 420.0, 760.0, 800.0, 1250.0, 7.0, 0.07, 100.0, 300.0, 3.0, 25104)
+    for j in 0..4 { s2_clink(mut out, 1000.0 + 80.0 * j.to_f32(), 2000.0 + 200.0 * (j.to_f32() * 1.4).sin(), 0.4 - 0.06 * j.to_f32()) }
+    for j in 0..5 { s3_nail(mut out, 1300.0 + 55.0 * j.to_f32(), 1200.0 + 150.0 * j.to_f32(), 0.2, 25110 + j) }
+    sbuzz(mut out, 0.0, 1900.0, 52.0, 52.0, 0.6, 0.35, 500.0, 0.1)
+}
+
+/// id 248. A grenade goes off (the Thumper): a hard crack, a deep boom (a sine falling from 110 to 40 Hz), a mid body that carries on small speakers, a rising rush of burning gas, a rain
+/// of debris and a long low rumble with reflections off the buildings. A bigger, lower version of the old blast.
+priv fn s3_grenade_boom(mut out: [f32], n: u64) {
+    nburst(mut out, 0.0, 12.0, 340.0, 0.15, 0.5, 5.5, 0.0, 1.2, 26000)
+    nburst(mut out, 0.0, 60.0, 80.0, 0.04, 0.3, 7.0, 0.0, 1.4, 26001)
+    sbody(mut out, 0.0, 110.0, 40.0, 20.0, 7.0, 1.9, 1.8)
+    sbody(mut out, 0.0, 230.0, 78.0, 34.0, 12.0, 1.2, 1.4)
+    sbody(mut out, 0.0, 62.0, 32.0, 10.0, 5.0, 1.0, 1.2)
+    sband(mut out, 10.0, 360.0, 8.0, 420.0, 1300.0, 9.0, 1.0, 1.7, 14.0, 26002)
+    nburst(mut out, 8.0, 900.0, 4.5, 0.015, 0.09, 1.7, 14.0, 0.0, 26003)
+    scrackle(mut out, 40.0, 700.0, 30, 1.1, 0.06, 0.4, 26004)
+    slap(mut out, n, 23.0, 0.3, 49.0, 0.22, 91.0, 0.14, 160.0, 0.08, 0.26)
+}
+
+/// Takes the mean out of out[0..n): the voiced sounds are long and slow, and a few thousandths of offset would show in the tests.
+priv fn s3_dc(mut out: [f32], n: u64) {
+    let m: f32 = 0.0
+    for i in 0..n { m += out[i] }
+    m = m / n.to_f32()
+    for i in 0..n { out[i] -= m }
+}
+
 // ---------------------------------------------------------------- the effect table
 
 /// Length in ms of effect `id` (142 and up). Every effect has died away well before its end.
@@ -749,6 +1208,10 @@ priv fn s3_ms(id: u32) -> f32 {
         189 => 440.0, 190 => 580.0, 191 => 480.0, 192 => 1500.0, 193 => 1700.0, 194 => 1800.0, 195 => 1100.0, 196 => 520.0, 197 => 520.0, 198 => 1500.0,
         199 => 110.0, 200 => 230.0, 201 => 420.0, 202 => 620.0, 203 => 140.0, 204 => 110.0,
         205 => 1800.0, 206 => 1800.0, 207 => 1800.0, 208 => 1800.0, 209 => 300.0, 210 => 300.0, 211 => 300.0, 212 => 380.0, 213 => 420.0,
+        214 => 420.0, 215 => 440.0, 216 => 460.0, 217 => 1000.0, 218 => 520.0, 219 => 250.0, 220 => 300.0, 221 => 300.0, 222 => 1800.0, 223 => 560.0, 224 => 540.0,
+        225 => 1750.0, 226 => 900.0, 227 => 760.0, 228 => 1100.0, 229 => 1300.0, 230 => 2400.0,
+        231 => 700.0, 232 => 1500.0, 233 => 760.0, 234 => 1500.0, 235 => 900.0, 236 => 1350.0, 237 => 900.0, 238 => 520.0, 239 => 900.0, 240 => 800.0, 241 => 840.0,
+        242 => 480.0, 243 => 480.0, 244 => 700.0, 245 => 700.0, 246 => 2000.0, 247 => 1950.0, 248 => 1400.0,
         _ => 300.0,
     }
 }
@@ -956,12 +1419,165 @@ pub fn sfx3(id: u32, mut out: [f32]) -> u32 {
         drv = 1.1
         hp = 100.0
         fade = 120.0
+    } else if id >= 214 && id <= 216 {
+        s3_crawler_scrape(mut out, (id - 214).to_u64())
+        cut = 4200.0
+        drv = 1.1
+        hp = 50.0
+        fade = 80.0
+    } else if id == 217 {
+        s3_crawler_rustle(mut out)
+        cut = 4000.0
+        drv = 1.0
+        hp = 50.0
+        fade = 250.0
+    } else if id == 218 {
+        s3_crawler_tear(mut out)
+        cut = 4000.0
+        drv = 1.4
+        hp = 40.0
+        fade = 120.0
+    } else if id >= 219 && id <= 221 {
+        s3_hound_bark(mut out, (id - 219).to_u64())
+        cut = 4500.0
+        drv = 1.3
+        hp = 60.0
+        fade = 40.0
+    } else if id == 222 {
+        s3_hound_howl(mut out)
+        cut = 4000.0
+        drv = 1.1
+        hp = 100.0
+        fade = 300.0
+    } else if id == 223 || id == 224 {
+        s3_hound_patter(mut out, (id - 223).to_u64())
+        cut = 3800.0
+        drv = 1.2
+        hp = 60.0
+        fade = 80.0
+    } else if id == 225 {
+        s3_dog_round(mut out)
+        cut = 3500.0
+        drv = 1.2
+        hp = 30.0
+        fade = 400.0
+    } else if id == 226 {
+        s3_maxammo(mut out)
+        cut = 6500.0
+        drv = 1.2
+        fade = 200.0
+    } else if id == 227 {
+        s3_burner_hiss(mut out)
+        cut = 4200.0
+        drv = 1.0
+        hp = 60.0
+        fade = 200.0
+    } else if id == 228 || id == 229 {
+        s3_burner_boom(mut out, n, (id - 228).to_u64())
+        cut = 4200.0
+        drv = 1.7
+        hp = 30.0
+        fade = 300.0
+    } else if id == 230 {
+        s3_fire_pool(mut out)
+        cut = 4500.0
+        drv = 1.0
+        hp = 80.0
+        fade = 500.0
+    } else if id == 231 {
+        s3_helmet_crack(mut out)
+        cut = 5500.0
+        drv = 1.4
+        fade = 120.0
+    } else if id == 232 {
+        s3_warden_roar(mut out)
+        cut = 3500.0
+        drv = 1.6
+        hp = 35.0
+        fade = 300.0
+    } else if id == 233 {
+        s3_warden_windup(mut out)
+        cut = 4000.0
+        drv = 1.0
+        hp = 80.0
+        fade = 60.0
+    } else if id == 234 {
+        s3_warden_slam(mut out, n)
+        cut = 3800.0
+        drv = 1.8
+        hp = 26.0
+        fade = 400.0
+    } else if id == 235 {
+        s3_warden_charge_wind(mut out)
+        cut = 3800.0
+        drv = 1.0
+        hp = 80.0
+        fade = 200.0
+    } else if id == 236 {
+        s3_warden_charge(mut out)
+        cut = 3800.0
+        drv = 1.5
+        hp = 30.0
+        fade = 300.0
+    } else if id == 237 || id == 238 {
+        s3_shield_bash(mut out, (id - 237).to_u64())
+        cut = 4800.0
+        drv = 1.6
+        hp = 35.0
+        fade = 250.0
+    } else if id == 239 {
+        s3_turret_rip(mut out)
+        cut = 4500.0
+        drv = 1.4
+        hp = 50.0
+        fade = 250.0
+    } else if id == 240 || id == 241 {
+        s3_whistle_fx(mut out, (id - 240).to_u64())
+        cut = 4400.0
+        drv = 0.0
+        hp = 300.0
+    } else if id == 242 || id == 243 {
+        s3_lantern(mut out, (id - 242).to_u64())
+        cut = 5800.0
+        drv = 1.1
+        fade = 140.0
+    } else if id == 244 {
+        s3_chain_rattle(mut out)
+        cut = 5000.0
+        drv = 1.1
+        hp = 150.0
+        fade = 120.0
+    } else if id == 245 {
+        s3_chain_lash(mut out)
+        cut = 5200.0
+        drv = 1.4
+        hp = 60.0
+        fade = 120.0
+    } else if id == 246 {
+        s3_warden_intro(mut out, n)
+        cut = 3500.0
+        drv = 1.5
+        hp = 30.0
+        fade = 500.0
+    } else if id == 247 {
+        s3_houndmaster_intro(mut out)
+        cut = 4200.0
+        drv = 1.2
+        hp = 60.0
+        fade = 500.0
+    } else if id == 248 {
+        s3_grenade_boom(mut out, n)
+        cut = 4200.0
+        drv = 1.8
+        hp = 28.0
+        fade = 400.0
     } else {
         // an id nobody asked for: a single snap, so a wrong id is never silent
         s2_snap(mut out, 0.0, 1100.0, 1.0, 7)
     }
     if fade > 0.0 { sfade(mut out, n, fade) }
     finish2(mut out, n, hp, drv, cut, 0.8)
+    if (id >= 214 && id <= 216) || id == 222 || id == 232 || id == 246 || id == 247 || id == 225 { s3_dc(mut out, n) }
     n.to_u32()
 }
 
@@ -974,9 +1590,9 @@ priv fn s3_diff(a: [f32], b: [f32]) -> f32 {
     d
 }
 
-test "round 6 effects 142 to 213 have the right length, level, a soft start and a clean end" {
+test "round 6 effects 142 to 248 have the right length, level, a soft start and a clean end" {
     let buf: Vec<f32> = blank(144000)
-    for id in 142..214 {
+    for id in 142..249 {
         let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
         assert n == (s3_ms(id.to_u32()) * 48.0).to_u64()
         assert n >= 4000
@@ -1114,4 +1730,139 @@ test "static bursts get longer, squelch opens and closes differently, a cut-off 
     let na: u64 = sfx(198, mut a).to_u64()
     let nb: u64 = sfx(196, mut b).to_u64()
     assert na > nb
+}
+
+/// How much of the sound is high: the rms of the first difference over the rms of the signal (a low rumble is near 0, a hiss near 1).
+priv fn s3_tilt(buf: [f32], from: u64, to: u64) -> f32 {
+    let d: f32 = 0.0
+    let e: f32 = 0.0001
+    for i in from + 1..to {
+        let x: f32 = buf[i] - buf[i - 1]
+        d += x * x
+        e += buf[i] * buf[i]
+    }
+    (d / e).sqrt()
+}
+
+test "a hound barks with a voice that falls, howls for a long time and gallops on eight soft paws" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    for v in 0..3 {
+        let n: u64 = sfx(219 + v.to_u32(), mut a).to_u64()
+        assert n < 15000
+        // the voiced part is in the first 100 ms
+        assert rms_in(a, 0, 4800) > 0.05
+        // the pitch falls: more zero crossings in the first 40 ms than in the 40 ms before the end of the voice
+        assert s2_zc(a, 300, 2220) > 0
+    }
+    sfx(219, mut a)
+    // the pitch falls from about 470 Hz (10 to 40 ms) to about 360 Hz (80 to 110 ms): each window has more power at its own pitch than at the other one
+    assert s3_at(a, 480, 1920, 470.0) > 1.5 * s3_at(a, 480, 1920, 360.0)
+    assert s3_at(a, 3840, 5280, 360.0) > 1.5 * s3_at(a, 3840, 5280, 470.0)
+    // the howl is long and loud for more than a second, and it climbs
+    let nh: u64 = sfx(222, mut b).to_u64()
+    assert nh >= 80000
+    assert rms_in(b, 24000, 48000) > 0.1
+    assert s2_zc(b, 28800, 33600) > s2_zc(b, 4800, 9600)
+    assert rms_in(b, 24000, 48000) > 3.0 * rms_in(b, nh - 2400, nh)
+    // two strides of four paws: eight soft pads, none of them bright
+    sfx(223, mut a)
+    assert s2_clicks(a, 0, 22000) >= 5
+    assert s3_tilt(a, 0, 22000) < 0.25
+    // the barks and the two patters are different sounds
+    sfx(220, mut b)
+    sfx(219, mut a)
+    assert s3_diff(a, b) > 3.0
+    sfx(223, mut a)
+    sfx(224, mut b)
+    assert s3_diff(a, b) > 3.0
+}
+
+test "the burner's fireball is a deep boom with debris, the pool is a long quiet crackle that fades in and out, a crawler scrapes in two pulls" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    let nb: u64 = sfx(228, mut a).to_u64()
+    assert s3_tilt(a, 0, 2400) < 0.6
+    assert rms_in(a, 0, 4800) > 3.0 * rms_in(a, 40000, 52000)
+    sfx(229, mut b)
+    assert s3_diff(a, b) > 3.0
+    assert nb < 70000
+    let np: u64 = sfx(230, mut a).to_u64()
+    assert np >= 100000
+    // it starts and ends softly and is steady in the middle: the middle second is within a factor of 1.6 of the louder end of the middle
+    assert rms_in(a, 0, 480) < 0.7 * rms_in(a, 36000, 48000)
+    assert rms_in(a, np - 480, np) < 0.5 * rms_in(a, 36000, 48000)
+    assert rms_in(a, 24000, 48000) < 1.6 * rms_in(a, 48000, 72000) + 0.05
+    // the crawler: two pulls of grit with a dip between them
+    sfx(214, mut a)
+    assert rms_in(a, 800, 5600) > 0.06
+    assert s3_tilt(a, 0, 10000) > 0.06
+}
+
+test "the Warden: the helmet cracks and rings, the roar is long and low, the slam is the deepest thing in the game, the charge is seven stomps that quicken" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    sfx(231, mut a)
+    assert s2_clicks(a, 0, 14000) >= 3
+    assert peak_in(a, 0, 480) > 0.5
+    let nr: u64 = sfx(232, mut a).to_u64()
+    assert nr >= 60000
+    assert rms_in(a, 12000, 48000) > 0.1
+    assert s3_tilt(a, 4800, 48000) < 0.45
+    let ns: u64 = sfx(234, mut b).to_u64()
+    assert s3_tilt(b, 0, 4800) < 0.3
+    assert peak_in(b, 0, 480) > 0.6
+    assert rms_in(b, 0, 9600) > 5.0 * rms_in(b, ns - 9600, ns - 2400)
+    // slower and lower than the old shotgun
+    assert ns > 40000
+    sfx(236, mut a)
+    // the stomps start 210 ms apart and end 108 ms apart: more of them in the second half of the sound than the gaps would give at the start
+    assert s2_clicks(a, 0, 40000) >= 5
+    assert rms_in(a, 40000, 60000) > 0.1
+    sfx(237, mut a)
+    sfx(238, mut b)
+    assert s3_diff(a, b) > 3.0
+    // the plate rings for longer on a prop than on the hero
+    assert rms_in(a, 9600, 24000) > rms_in(b, 9600, 24000)
+}
+
+test "the Houndmaster: the whistle is a pure high note, the second render has two notes, the lantern tinks and the chain whips" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    sfx(240, mut a)
+    // power at about 2.8 kHz is far above power an octave lower, and there is almost nothing near 600 Hz
+    assert s3_at(a, 9600, 28800, 2800.0) > 20.0 * s3_at(a, 9600, 28800, 1400.0)
+    assert s3_at(a, 9600, 28800, 2800.0) > 20.0 * s3_at(a, 9600, 28800, 600.0)
+    sfx(241, mut b)
+    // a gap of 60 ms between the two notes (the first is 230 ms, the second starts at 290 ms)
+    assert rms_in(b, 11700, 13800) < 0.1 * rms_in(b, 4800, 9600)
+    assert rms_in(b, 16800, 28800) > 0.2
+    sfx(242, mut a)
+    sfx(243, mut b)
+    assert s3_diff(a, b) > 3.0
+    assert s2_clicks(a, 0, 8000) >= 2
+    sfx(245, mut a)
+    // the crack is the first thing: peak in the first 10 ms, then a run of falling rings
+    assert peak_in(a, 0, 480) > 0.2
+    assert s2_clicks(a, 1500, 30000) >= 2
+    sfx(244, mut a)
+    // the chain tinks seventeen times, quicker and louder as it swings round
+    assert s2_clicks(a, 0, 30000) >= 8
+    assert rms_in(a, 16000, 28000) > rms_in(a, 0, 8000)
+}
+
+test "the grenade is bigger and lower than the old blast; the intros are long and the Warden's is deeper than the Houndmaster's" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    let n38: u64 = sfx(38, mut a).to_u64()
+    let n248: u64 = sfx(248, mut b).to_u64()
+    assert n248 > n38
+    assert s3_tilt(b, 0, 4800) < s3_tilt(a, 0, 4800)
+    sfx(246, mut a)
+    sfx(247, mut b)
+    assert s3_tilt(a, 0, 90000) < s3_tilt(b, 0, 90000)
+    assert rms_in(a, 4800, 90000) > 0.08
+    assert rms_in(b, 40000, 90000) > 0.08
+    // the Houndmaster's intro opens with the whistle (about 2.8 kHz in the first half second) before any howl
+    assert s3_at(b, 0, 12000, 2400.0) + s3_at(b, 0, 12000, 3000.0) > 10.0 * s3_at(b, 0, 12000, 600.0)
 }

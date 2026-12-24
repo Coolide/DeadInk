@@ -72,6 +72,10 @@ export const SFX6 = {   // name: id
   radio_part0: 189, radio_part1: 190, radio_part2: 191, radio_build: 192, radio_install: 193, radio_on: 194, radio_down: 195, radio_relay: 196, radio_relay2: 197, radio_relay_all: 198,
   radio_static: 199, radio_static2: 200, radio_static3: 201, radio_static4: 202, radio_squelch: 203, radio_squelch2: 204,
   radio_tune: 205, radio_tune_okoye: 206, radio_tune_brannigan: 207, radio_tune_solace: 208, radio_open: 209, radio_open_okoye: 210, radio_open_brannigan: 211, radio_open_solace: 212, radio_cut: 213,
+  crawler_scrape: 214, crawler_scrape2: 215, crawler_scrape3: 216, crawler_rustle: 217, crawler_tear: 218, hound_bark: 219, hound_bark2: 220, hound_bark3: 221, hound_howl: 222,
+  hound_patter: 223, hound_patter2: 224, dog_round: 225, maxammo_take: 226, burner_hiss: 227, burner_boom: 228, burner_boom2: 229, fire_pool: 230,
+  helmet_crack: 231, warden_roar: 232, warden_windup: 233, warden_slam: 234, warden_charge_wind: 235, warden_charge: 236, shield_bash: 237, shield_bash2: 238, turret_rip: 239,
+  whistle: 240, whistle2: 241, lantern_clink: 242, lantern_clink2: 243, chain_rattle: 244, chain_lash: 245, warden_intro: 246, houndmaster_intro: 247, grenade_boom: 248,
   //SFX6-END
 };
 export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
@@ -83,6 +87,9 @@ export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 p
   radio_part0: 0.32, radio_part1: 0.32, radio_part2: 0.32, radio_build: 0.6, radio_install: 0.7, radio_on: 0.65, radio_down: 0.6, radio_relay: 0.55, radio_relay_all: 0.65,
   radio_static: 0.35, radio_static2: 0.35, radio_static3: 0.35, radio_static4: 0.35, radio_squelch: 0.4, radio_squelch2: 0.4,
   radio_tune: 0.42, radio_tune_okoye: 0.42, radio_tune_brannigan: 0.42, radio_tune_solace: 0.42, radio_open: 0.45, radio_open_okoye: 0.45, radio_open_brannigan: 0.45, radio_open_solace: 0.45, radio_cut: 0.5,
+  crawler_scrape: 0.45, crawler_rustle: 0.4, crawler_tear: 0.6, hound_bark: 0.5, hound_howl: 0.6, hound_patter: 0.35, dog_round: 0.55, maxammo_take: 0.6, burner_hiss: 0.45, burner_boom: 0.75, fire_pool: 0.35,
+  helmet_crack: 0.7, warden_roar: 0.8, warden_windup: 0.5, warden_slam: 0.9, warden_charge_wind: 0.5, warden_charge: 0.55, shield_bash: 0.85, shield_bash2: 0.75, turret_rip: 0.7,
+  whistle: 0.3, lantern_clink: 0.4, chain_rattle: 0.45, chain_lash: 0.6, warden_intro: 0.8, houndmaster_intro: 0.8, grenade_boom: 0.85,
   //VOL6-END
 };
 export const GAP6 = {   // name: minimum seconds between two plays
@@ -91,6 +98,7 @@ export const GAP6 = {   // name: minimum seconds between two plays
   punch_thud: 0.08, trunk_dent: 0.08, trunk_rattle: 0.2, slot_locked: 0.12,
   hammer1: 0.2, hammer2: 0.2, hammer3: 0.2, hammer4: 0.2, board_creak: 0.12, board_scratch: 0.15, board_break: 0.1, board_smash: 0.2, window_climb: 0.15, board_reach: 0.2,
   radio_relay: 0.2, radio_static: 0.05, radio_static2: 0.05, radio_static3: 0.05, radio_static4: 0.05, radio_squelch: 0.05, radio_squelch2: 0.05, radio_cut: 0.3,
+  crawler_scrape: 0.2, crawler_rustle: 0.4, hound_bark: 0.12, hound_howl: 0.8, hound_patter: 0.25, burner_boom: 0.1, fire_pool: 0.5, helmet_crack: 0.5, warden_roar: 0.8, warden_slam: 0.3, warden_charge: 0.5, shield_bash: 0.2, lantern_clink: 0.3, chain_rattle: 0.3, grenade_boom: 0.1,
   //GAP6-END
 };
 export const VARIANTS6 = {   // name: [names of renders to pick from at random, never the same one twice in a row]
@@ -99,6 +107,8 @@ export const VARIANTS6 = {   // name: [names of renders to pick from at random, 
   trunk_dent: ['trunk_dent', 'trunk_dent2', 'trunk_dent3'], slot_locked: ['slot_locked', 'slot_locked2'],
   board_creak: ['board_creak', 'board_creak2', 'board_creak3'], board_scratch: ['board_scratch', 'board_scratch2'], board_break: ['board_break', 'board_break2'],
   radio_relay: ['radio_relay', 'radio_relay2'], radio_static: ['radio_static', 'radio_static2', 'radio_static3', 'radio_static4'],
+  crawler_scrape: ['crawler_scrape', 'crawler_scrape2', 'crawler_scrape3'], hound_bark: ['hound_bark', 'hound_bark2', 'hound_bark3'], hound_patter: ['hound_patter', 'hound_patter2'],
+  burner_boom: ['burner_boom', 'burner_boom2'], whistle: ['whistle', 'whistle2'], lantern_clink: ['lantern_clink', 'lantern_clink2'],
   //VARIANTS6-END
 };
 Object.assign(SFX2, SFX6); Object.assign(VOL2, VOL6); Object.assign(GAP2, GAP6); Object.assign(VARIANTS2, VARIANTS6);
