@@ -6,14 +6,14 @@ const { bmat, cbox, pipe, lathe } = A;
 const PLAIN = () => bmat(null), TAU = Math.PI * 2;   // things that glow use a bright vertex colour (ink x 2.6) on the plain material: a glow material of their own would cost a draw call per chunk
 
 /** the channel from the west gate to the pit: a rim of stone on both sides, grating across it, and the same on the branches from each furnace mouth */
-export function channel(S, CH, MOUTH_X) {
+export function channel(S, CH, MOUTHS) {
   S.at(CH.x0, 0, CH.z, 0); const pl = S.b(PLAIN());
   const L = CH.x1 - CH.x0, rim = (x0, z0, x1, z1) => { const L2 = Math.hypot(x1 - x0, z1 - z0); S.at((x0 + x1) / 2, 0, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)); cbox(S.b(PLAIN()).ink('#7a6a60'), L2, .09, .14, 0, .045, 0, { c: .025 }); cbox(S.b(PLAIN()).ink('#4a3a38'), L2 - .1, .02, .06, 0, .1, 0, { c: .004 }); };
   for (const s of [-1, 1]) rim(CH.x0, CH.z + s * .47, CH.x1, CH.z + s * .47);
-  for (const x of MOUTH_X) for (const s of [-1, 1]) for (const o of [-.27, .27]) rim(x + o, s * 2.2, x + o, s * .35);
+  for (const [x, s] of MOUTHS) for (const o of [-.27, .27]) rim(x + o, s * 2.2, x + o, s * .35);
   // grating: bars across the glow, a thicker one every fifth, and a plate where the hero will most often cross
   for (let x = CH.x0 + .3; x < CH.x1 - .1; x += .45) { const k = Math.round((x - CH.x0) / .45) % 5 === 0; S.at(x, 0, CH.z, 0); cbox(S.b(PLAIN()).ink(k ? '#3a3640' : '#1c1820'), k ? .1 : .055, .05, .86, 0, .075, 0, { c: .008 }); }
-  for (const x of MOUTH_X) for (const s of [-1, 1]) for (let z = .6; z < 2.1; z += .45) { S.at(x, 0, s * z, 0); cbox(S.b(PLAIN()).ink('#1c1820'), .5, .05, .055, 0, .075, 0, { c: .008 }); }
+  for (const [x, s] of MOUTHS) for (let z = .6; z < 2.1; z += .45) { S.at(x, 0, s * z, 0); cbox(S.b(PLAIN()).ink('#1c1820'), .5, .05, .055, 0, .075, 0, { c: .008 }); }
   S.at(); void pl; void L;
 }
 /** the steel ring round the casting pit: a low rim with bolts and a yellow lip, four stout stops, grating plates over the drain at each quarter */

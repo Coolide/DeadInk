@@ -46,13 +46,13 @@ export function warehouseGear(S, p) {
   const Y = yardAtlas(), R = Y.R, hx = p.hx, hz = p.hz; S.at(p.x, 0, p.z, p.rot); const pl = S.b(PLAIN()), st = S.b(PLAIN(), 50), pt = S.b(Y.mat).ink('#ffffff');
   const z = hz + .1;
   // downpipes at the corners and between the doors, with a bracket at every metre
-  for (const x of [-hx + .15, -1.4, 1.4, hx - .15]) { pipe(st.ink('#7a7e8c'), [x, .35, z + .1], [x, 2.95, z + .1], .05, 6); pl.ink('#46444e'); for (let y = .6; y < 2.9; y += 1.1) pl.box(.12, .04, .1, x, y, z + .06); }
-  // electrical: a meter box and a conduit run, a fire point with an extinguisher and a hose reel
-  pl.ink('#8a8e9a'); cbox(pl, .5, .7, .16, -hx + .8, 1.3, z + .02, { c: .03 }); pl.ink('#17151c'); pl.box(.3, .24, .02, -hx + .8, 1.4, z + .12); pl.ink('#46444e'); pl.box(.04, 1.2, .04, -hx + .8, 2.25, z + .02);
-  pl.ink('#c8302a'); cbox(pl, .5, .5, .12, hx - .8, 1.25, z + .02, { c: .03 }); pipe(S.b(PLAIN(), 50).ink('#c8302a'), [hx - 1.2, .85, z + .12], [hx - 1.2, 1.35, z + .12], .09, 8); lathe(S.b(PLAIN(), 50).ink('#e8e2d2'), [[.0, 0], [.12, 0], [.12, .26], [.0, .26]], 8, hx - .5, z + .16);
-  atlasSign(S, 'fire', hx - .8, 1.7, z + .12, .5, .2, 'pz');
+  for (const x of [-hx + .15, -1.2, 1.2, hx - .15]) { pipe(st.ink('#7a7e8c'), [x, .35, z + .1], [x, 2.95, z + .1], .05, 6); pl.ink('#46444e'); for (let y = .6; y < 2.9; y += 1.1) pl.box(.12, .04, .1, x, y, z + .06); }
+  // electrical on the west end (a meter box and a conduit run) and a fire point on the east end (an extinguisher, a hose reel and the sign): the south face is all doors since the spacing pass
+  pl.ink('#8a8e9a'); cbox(pl, .16, .7, .5, -hx - .12, 1.3, -2.1, { c: .03 }); pl.ink('#17151c'); pl.box(.02, .24, .3, -hx - .22, 1.4, -2.1); pl.ink('#46444e'); pl.box(.04, 1.2, .04, -hx - .1, 2.25, -2.1);
+  pl.ink('#c8302a'); cbox(pl, .12, .5, .5, hx + .1, 1.25, -2.3, { c: .03 }); pipe(S.b(PLAIN(), 50).ink('#c8302a'), [hx + .2, .85, -2.7], [hx + .2, 1.35, -2.7], .09, 8); lathe(S.b(PLAIN(), 50).ink('#e8e2d2'), [[.0, 0], [.12, 0], [.12, .26], [.0, .26]], 8, hx + .24, -1.9);
+  atlasSign(S, 'fire', hx + .12, 1.75, -2.3, .5, .2, 'px');
   // dock numbers over each door and the dock levellers on the ground in front: steel plates with a hazard lip
-  [-2.8, 0, 2.8].forEach((x, i) => { atlasSign(S, 'dock' + (i + 1), x, 2.65, z + .06, .9, .26, 'pz'); cbox(pl.ink('#6a6e7c'), 2.0, .035, .6, x, .02, z + .5, { c: .01 }); pt.region(...R.hazard); pt.quad([x - 1.0, .06, z + .82], [x + 1.0, .06, z + .82], [x + 1.0, .06, z + .72], [x - 1.0, .06, z + .72]); pt.region(0, 0, 1, 1); });
+  A.WH_DOORS.forEach((x, i) => { atlasSign(S, 'dock' + (i + 1), x, 2.65, z + .06, .9, .26, 'pz'); cbox(pl.ink('#6a6e7c'), 2.0, .035, .6, x, .02, z + .5, { c: .01 }); pt.region(...R.hazard); pt.quad([x - 1.0, .06, z + .82], [x + 1.0, .06, z + .82], [x + 1.0, .06, z + .72], [x - 1.0, .06, z + .72]); pt.region(0, 0, 1, 1); });
   S.at();
 }
 /** extra on the gate walls: rows of bolts, a conduit run along each face and a downpipe at the end of each wall */

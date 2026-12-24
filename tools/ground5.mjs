@@ -24,6 +24,9 @@ mkdirSync(join(root, 'shots'), { recursive: true });
     if (Math.abs(z) - ez < ARENA.z + .05) { console.log(`FAIL dress: ${type} at (${x}, ${z}) is ${h} m tall and reaches z ${(Math.sign(z) * (Math.abs(z) - ez)).toFixed(2)} where the dead walk`); bad++; }
     for (const [cx, cz, chx, chz] of cols) if (Math.abs(x - cx) < chx + hx && Math.abs(z - cz) < (chz < 0 ? chx : chz) + ez) { console.log(`FAIL dress: ${type} at (${x}, ${z}) overlaps a collider`); bad++; }
   }
+  // nothing may sit inside a solid prop (the spacing pass moved the props: dressing that was left behind would poke out of them). Distance from the piece's middle to the collider's edge, at least .3 m
+  const sdf = ([cx, cz, hx, hz, r], x, z) => { const dx = x - cx, dz = z - cz; if (hz < 0) return Math.hypot(dx, dz) - hx; const lx = Math.abs(dx * Math.cos(r) - dz * Math.sin(r)), lz = Math.abs(dx * Math.sin(r) + dz * Math.cos(r)), ax = lx - hx, az = lz - hz; return ax > 0 || az > 0 ? Math.hypot(Math.max(ax, 0), Math.max(az, 0)) : Math.max(ax, az); };
+  for (const [type, x, z] of [...DRESS5, ...DRESS6]) { const d = Math.min(...cols.map((c) => sdf(c, x, z))); if (d < .3) { console.log(`FAIL dress: ${type} at (${x}, ${z}) is ${d.toFixed(2)} m from a collider (inside or touching it)`); bad++; } }
   console.log(bad ? `FAIL dressing rules (${bad})` : `PASS dressing rules: ${low} low pieces (at most ${WALK_MAX} m, anywhere), ${tall} tall pieces (all beyond the arena edge z = +-${ARENA.z})`);
   if (bad) process.exit(1);
 }
@@ -31,7 +34,7 @@ const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
 const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })).newPage();
-const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
+const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+/, '')).join(' < '))); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
 const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for (const [k, v] of Object.entries(o)) f[+k] = v; }, o);
 const kill = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });

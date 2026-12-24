@@ -2,6 +2,7 @@
 // The numbers (where the props stand, how big their colliders are) come from zonemap.js; the sim reads the same list. The art builders are in zoneart.js.
 import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, group, wetMat, building, wallTex, shopTex, neon, BAKED_PLAIN } from '../kit/ps2.js';
 import { ZONE5, ZONE6, GATE_X, WIN_X5, WIN_X6, DRESS5, DRESS6 } from './zonemap.js';
+const WH = ZONE5.find((p) => p.type === 'warehouse'), BOOTH = ZONE5.find((p) => p.type === 'booth');   // lamps and glows follow these two
 import { dress, prism } from './dress.js';
 import * as X from './yardextras.js';
 import { H } from './layout.js';
@@ -51,7 +52,7 @@ function fence(S, x0, x1, z, h = 2.4, at = null) {
 }
 /** a lamp on a wall: an arm, a hood and the lamp itself. dir: 1 = reaches toward +z */
 /** a siding: ballast, sleepers, two rails, a buffer stop at the end. x0 to x1 along z. */
-function siding(S, x0, x1, z) {
+function siding(S, x0, x1, z, stop = 'e') {   // stop: which end has the buffer stop ('e' or 'w'); the other end runs up to a wall or a wagon
   const R = A.rng(909), L = x1 - x0;
   // the ballast bed: a trapezoid with a shoulder either side, cut into lengths so every length is a slightly different grey
   for (let x = x0 - .4, k = 0; x < x1 + .4; x += 1.3, k++) { S.at(x + .65, 0, z, Math.PI / 2); prism(S.b(bmat(null)).ink(['#6e6860', '#625c54', '#7a746a', '#58524c'][k % 4]), [[-1.6, 0], [1.6, 0], [1.2, .09], [.95, .125], [-.95, .125], [-1.2, .09]], 1.3); }
@@ -75,10 +76,10 @@ function siding(S, x0, x1, z) {
   // point rods and a signal wire lying along the north rail, a rodding crank, and a derail marker
   pl.ink('#5a5864'); pl.box(L * .6, .03, .03, x0 + L * .3, .12, z - 1.05); pl.ink('#c8302a'); cbox(pl, .26, .05, .26, x0 + 4.0, .11, z - 1.05, { c: .01 });
   // the buffer stop at the end of the line: a heavy red beam on two stout posts, hazard bands, a lamp, sleepers stacked behind
-  const bx = x1 + .32; cbox(pl.ink('#c8302a'), .3, .5, 2.0, bx, .52, 0, { c: .04 }); cbox(pl.ink('#d8d2c0'), .32, .14, 2.0, bx, .86, 0, { c: .03 });
-  [-.8, -.4, 0, .4, .8].forEach((dz, i) => pl.ink(i % 2 ? '#1c1a24' : '#e0a41e').box(.02, .12, .2, bx - .16, .62, dz));
-  for (const dz of [-.9, .9]) { pl.ink('#2a2830'); pl.box(.5, .5, .12, x1 + .05, .3, dz); pl.ink('#4a4854'); pl.box(.14, .5, .14, bx + .08, .25, dz); }
-  const lg = S.b(bmat(null, { glow: 1.8 })); lg.ink('#ff3a28'); cbox(lg, .14, .12, .14, bx - .05, .96, -.8, { c: .02 }); S.at();
+  const sg = stop === 'e' ? 1 : -1, xe = stop === 'e' ? x1 : x0, bx = xe + sg * .32; cbox(pl.ink('#c8302a'), .3, .5, 2.0, bx, .52, 0, { c: .04 }); cbox(pl.ink('#d8d2c0'), .32, .14, 2.0, bx, .86, 0, { c: .03 });
+  [-.8, -.4, 0, .4, .8].forEach((dz, i) => pl.ink(i % 2 ? '#1c1a24' : '#e0a41e').box(.02, .12, .2, bx - sg * .16, .62, dz));
+  for (const dz of [-.9, .9]) { pl.ink('#2a2830'); pl.box(.5, .5, .12, xe + sg * .05, .3, dz); pl.ink('#4a4854'); pl.box(.14, .5, .14, bx + sg * .08, .25, dz); }
+  const lg = S.b(bmat(null, { glow: 1.8 })); lg.ink('#ff3a28'); cbox(lg, .14, .12, .14, bx - sg * .05, .96, -.8, { c: .02 }); S.at();
 }
 function wallLamp(S, x, y, z, dir, hot = '#ffe0a0') {
   S.at(x, y, z, 0); const pl = S.b(bmat(null)); pl.ink('#2e2a34'); pl.box(.08, .08, .5, 0, 0, dir * .25); cbox(pl, .5, .12, .34, 0, -.04, dir * .55, { c: .03 }); const g = S.b(bmat(null, { glow: 1.8 })); g.ink(hot); g.box(.38, .04, .24, 0, -.12, dir * .55); S.at();
@@ -126,11 +127,11 @@ export function buildZones(stage, o) {
 
   // ---- lights first: everything static bakes them in
   const SOD = [2.1, 1.22, .48], COOL = [1.55, 1.7, 2.2], RED = [2.4, .72, .3];
-  const NORTH_LAMPS = [[53.5, SOD], [60.5, SOD], [67.5, COOL], [72.0, COOL]], FLOODS = [52, 60, 68], DOORS = [-2.8, 0, 2.8];
+  const NORTH_LAMPS = [[53.5, SOD], [60.5, SOD], [67.5, COOL], [72.0, COOL]], FLOODS = [52, 60, 68];
   for (const [x, c] of NORTH_LAMPS) { lamp(x, 5.6, -10.4, c, 12, 1.1); out.glows.push([x, 5.4, -10.3, 1.9, c === SOD ? [1, .62, .26] : [.8, .9, 1]]); }
   for (const x of FLOODS) { lamp(x, 7.0, 10.0, COOL, 15, 1.2); out.glows.push([x, 7.2, 10.7, 2.3, [.8, .9, 1]]); }
-  for (const x of DOORS) { lamp(64 + x, 3.5, 3.7, SOD, 7, .9); out.glows.push([64 + x, 4.0, 3.85, 1.2, [1, .8, .45]]); }
-  lamp(50.6, 3.6, 0, RED, 8, .8); lamp(73.2, 3.6, 0, RED, 8, .8); lamp(51.4, 2.7, 5.2, [2, 1.4, .8], 6, .8);
+  for (const x of A.WH_DOORS) { lamp(WH.x + x, 3.5, WH.z + WH.hz + 1.9, SOD, 7, .9); out.glows.push([WH.x + x, 4.0, WH.z + WH.hz + 2.05, 1.2, [1, .8, .45]]); }
+  lamp(50.6, 3.6, 0, RED, 8, .8); lamp(73.2, 3.6, 0, RED, 8, .8); lamp(BOOTH.x, 2.7, BOOTH.z + .5, [2, 1.4, .8], 6, .8);
   F.lights(lamp, RED);
 
   // ---- the ground
@@ -159,7 +160,7 @@ export function buildZones(stage, o) {
   gate(S, { city }, 4, out); gate(S, { city }, 5, out); X.gateGear(S, GATE_X[3]); X.gateGear(S, GATE_X[4]);
   for (const [x] of NORTH_LAMPS) wallLamp(S, x, 5.5, -10.95, 1); for (const x of FLOODS) floodPole(S, x, 11.0);
   for (const p of ZONE5) if (p.type === 'fence') fence(S, -p.hx, p.hx, 0, 2.0, p);
-  siding(S, 50.6, 72.4, 8.9); fence(S, 49.9, 73.6, 10.5); fence(S, 75.2, 101.2, 10.5);
+  siding(S, 57.4, 73.5, 8.9, 'w'); fence(S, 49.9, 73.6, 10.5); fence(S, 75.2, 101.2, 10.5);
   dress(S, DRESS5, 5); dress(S, DRESS6, 6);
   const fx = F.build(S, ZONE6, { stage, LAMPS, city });
   S.flush();
@@ -182,7 +183,7 @@ export function buildZones(stage, o) {
     for (const [x, y, z, size, c] of out.glows) { S2.put(1, x, y, z, size, c[0], c[1], c[2], .5, { add: 1 }); S2.put(1, x, y, z, size * .3, 1, .95, .8, .8, { add: 1 }); }
     for (const G of out.gates) for (const s of [-1, 1]) { const closed = G.open < .5, fl = Math.floor(t * 2.6) % 2; S2.put(1, G.x - .9, 4.35, s * 3.0, closed ? (fl ? 1.6 : .4) : 1.1, closed ? 1 : .3, closed ? .2 : 1, closed ? .15 : .4, closed ? (fl ? .7 : .15) : .5, { add: 1 }); }
     S2.put(1, 51.4, 15.2, -9.0, .8 + .5 * (Math.sin(t * 3) > 0 ? 1 : 0), 1, .15, .1, .9, { add: 1 });                    // the crane's aircraft light
-    S2.put(1, 52.1, 2.78, 5.9, 1.0, 1, .2, .15, .5 + .4 * Math.sin(t * 6), { add: 1 });                                  // the beacon on the booth
+    S2.put(1, BOOTH.x + .7, 2.78, BOOTH.z + .7, 1.0, 1, .2, .15, .5 + .4 * Math.sin(t * 6), { add: 1 });                                  // the beacon on the booth
     F.sprites(S2, t, f);
   };
   out.reset = () => { for (const G of out.gates) G.open = 0; };

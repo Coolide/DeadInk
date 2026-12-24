@@ -65,22 +65,22 @@ export const DRESS_EXEMPT = ['cone'];     // the one tall thing a hero may walk 
 export const DRESS5 = [
   // the gate: cones round the hazard blocks, a half-built sandbag wall, tape of cable across the threshold
   ['cone', 51.5, -4.2, 0], ['cone', 51.5, 3.9, 0, 0, 0], ['cone', 53.2, 3.9, 0], ['cone', 53.0, -4.4, 0, 0, 0],
-  ['sandbags', 52.6, -5.4, .08, 5], ['sandbags', 51.2, -6.6, 1.5, 3], ['cablerun', 54.6, 3.4, .12, 4.4],
+  ['sandbags', 53.7, -5.3, .08, 5], ['sandbags', 51.3, -4.6, 1.5, 3], ['cablerun', 54.6, 3.4, .12, 4.4],
   // the crane's corner: coils, tyres and a bucket in the pocket between the base and the fence
-  ['coil', 53.2, -9.4, .4, 0], ['pail', 53.2, -7.9, 0, 0, '#d8a020'], ['tyre', 52.9, -8.5, 0, 1], ['rubble', 51.2, -7.4, 0, 0, 5],
+  ['coil', 53.2, -9.4, .4, 0], ['pail', 53.2, -7.9, 0, 0, '#d8a020'], ['tyre', 53.6, -8.6, 0, 1], ['rubble', 53.9, -7.3, 0, 0, 5],
   // the plaza: a loose tyre, planks and cartons round the red box, a broken pallet, a crumpled hi-vis cone
   ['tyre', 54.0, 2.0, 1.1], ['tyre', 58.1, 3.2, .4, 1], ['planks', 53.4, -2.4, .3], ['carton', 54.0, -4.9, .5], ['carton', 57.8, 2.7, 1.0], ['bpallet', 52.4, 1.6, .7], ['cone', 57.6, -4.8, 0, 0, .0], ['pail', 57.6, 4.4, 0, 0, '#2e5a9a'],
-  // the forklift park and the pallet square
-  ['tyre', 52.0, 7.6, .2], ['tyre', 52.4, 9.3, 1.0, 1], ['planks', 57.4, 9.4, .5], ['pail', 55.1, 7.6, 0, 0, '#c8302a'], ['coil', 54.2, 6.5, .5, 0, '#17151c'], ['hoseline', 56.8, 6.4, .1],
+  // the forklift corner (the pallets that stood here are now a broken pallet and cartons you walk over)
+  ['tyre', 53.0, 6.3, .2], ['tyre', 58.7, 9.6, 1.0, 1], ['planks', 57.6, 9.3, .5], ['pail', 55.2, 6.6, 0, 0, '#c8302a'], ['coil', 54.2, 5.7, .5, 0, '#17151c'], ['hoseline', 56.8, 6.4, .1], ['bpallet', 52.8, 4.7, .3], ['carton', 52.5, 5.4, .8],
   // the loading bays: wheel stops, a loose pallet, rubble where the slab broke
-  ['kerb', 61.2, 5.05, Math.PI / 2, 1.8], ['kerb', 64.0, 5.05, Math.PI / 2, 1.8], ['kerb', 66.8, 5.05, Math.PI / 2, 1.8], ['bpallet', 69.3, 3.3, .4], ['rubble', 70.2, 4.4, 0, 0, 6], ['carton', 62.9, 6.0, .3],
+  ['kerb', 63.4, 4.5, Math.PI / 2, 1.8], ['kerb', 65.8, 4.5, Math.PI / 2, 1.8], ['kerb', 68.2, 4.5, Math.PI / 2, 1.8], ['bpallet', 70.7, 3.3, .4], ['rubble', 70.2, 4.4, 0, 0, 6], ['carton', 62.9, 6.0, .3],
   ['cone', 59.2, 5.6, 0], ['cone', 60.0, 5.6, 0, 0, .3], ['cone', 68.8, 5.6, 0], ['sandbags', 70.9, 5.9, 1.57, 3],
   // the north lane: coils, buckets, a flattened box, tyres
   ['coil', 61.4, -7.3, 0, 0, '#d9741c'], ['coil', 70.6, -9.2, 0, 0, '#17151c'], ['pail', 66.8, -9.4, 0, 0, '#c8302a'], ['pail', 60.2, -9.6, 0, 0, '#d8a020'], ['tyre', 64.6, -9.3, .7], ['tyre', 65.4, -8.7, 0, 1], ['carton', 62.6, -9.2, .3], ['rubble', 63.5, -8.0, 0, 0, 5], ['bpallet', 68.5, -8.9, .2],
   // the east lane and the gate-5 threshold
   ['tyre', 72.3, -5.6, .6], ['tyre', 73.2, 5.2, .2, 1], ['cone', 72.2, -4.1, 0], ['cone', 72.2, 4.1, 0], ['rubble', 73.3, -2.4, 0, 0, 6], ['coil', 73.0, 2.9, .5, 0, '#d9741c'], ['planks', 72.6, 0.8, 1.4],
   // the siding: chocks at the wagon wheels, sleepers stacked at both ends, a hose
-  ['chock', 58.5, 8.2, Math.PI], ['chock', 58.5, 9.6, Math.PI], ['sleepers', 73.5, 8.5, Math.PI / 2, 5], ['sleepers', 50.9, 10.0, 0, 4], ['hoseline', 60.0, 6.8, 0],
+  ['chock', 60.6, 8.2, Math.PI], ['chock', 60.6, 9.6, Math.PI], ['sleepers', 59.4, 6.2, 0, 4], ['hoseline', 60.0, 6.8, 0],
   // behind the fence (nobody walks there): drums, jersey barriers, crates, tyres, a cable drum, a skip
   ['drum', 51.6, 10.95, 0, '#2e5a9a'], ['drum', 52.2, 11.05, 1, '#c8302a'], ['drum', 52.0, 11.35, 2, '#7a5a38'], ['drum', 52.9, 11.0, 3, '#d8a020'],
   ['crates', 55.4, 10.98, .1, 2, .85], ['crates', 56.5, 11.0, -.1, 1, .85], ['barrier', 59.0, 11.0, Math.PI / 2, 2.2], ['barrier', 61.4, 11.0, Math.PI / 2, 2.2, ], ['barrier', 63.8, 11.0, Math.PI / 2, 2.2],
@@ -90,7 +90,7 @@ export const DRESS5 = [
 ];
 export const DRESS6 = [
   // coal at the furnace feeds, heaped against the west gate wall and the east flanks
-  ['coal', 78.1, -4.3, 0, .9], ['coal', 78.2, 4.5, 0, .8], ['coal', 92.7, -3.6, 0, .7], ['coal', 92.6, 3.7, 0, .6], ['coal', 84.0, -8.5, 0, 1.0], ['coal', 96.0, 8.4, 0, .7],
+  ['coal', 78.1, -4.3, 0, .9], ['coal', 93.4, 3.3, 0, .6], ['coal', 92.9, -3.6, 0, .7], ['coal', 84.0, -8.5, 0, 1.0], ['coal', 96.0, 8.4, 0, .7],
   // ingots on trays in front of the doors, moulds along the pour line, a heap of slag lumps and the odd cone
   ['ingots', 100.1, -3.3, 0, 1], ['ingots', 100.2, 3.3, 0, 0], ['mould', 93.0, -8.4, 0, 3], ['mould', 82.0, 8.4, 0, 2], ['mould', 91.2, 8.3, .1, 4], ['slag', 81.4, -1.9, 0, 5], ['slag', 86.2, 1.8, 0, 5], ['slag', 89.8, -1.9, 0, 5], ['slag', 84.0, 1.7, 0, 4], ['slag', 94.0, 3.0, 0, 5],
   ['cone', 93.7, -3.9, 0], ['cone', 93.7, 3.9, 0], ['cone', 99.4, -2.8, 0], ['cone', 99.4, 2.8, 0], ['cone', 80.2, -6.4, 0], ['cone', 80.2, 6.4, 0],

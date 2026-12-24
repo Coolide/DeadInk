@@ -354,6 +354,8 @@ export function signPanel(S, label, x, y, z, w, h, facing, bg, fg, sub, o) {   /
 
 // The camera looks from the south and high, so a tall block hides the ground north of it (about two thirds of its height). Everything the hero runs round stays low:
 // the warehouse is 3 m, the furnaces 2.7 m, and the tall things (chimneys, the crane, pipes) are thin.
+/** x of the three roller doors on the warehouse's south face, from its middle (the spacing pass made the building 7.2 m wide, so the doors moved 0.4 m closer) */
+export const WH_DOORS = [-2.4, 0, 2.4];
 export function warehouse(S, p) {
   const Y = yardAtlas(), R = Y.R, hx = p.hx, hz = p.hz, Hw = 2.55, Y0 = .35, Yr = Y0 + Hw, DH = 1.95; S.at(p.x, 0, p.z, p.rot);
   const b = S.b(Y.mat).ink('#ffffff');
@@ -366,17 +368,17 @@ export function warehouse(S, p) {
   for (const [x, z] of [[-3.4, 2.2], [-.4, 2.6], [3.4, -2.2]]) { const q = S.b(PLAIN(), 50); pipe(q.ink('#9a9eac'), [x, top, z], [x, top + .8, z], .12, 8); pipe(q.ink('#5a5e6c'), [x, top + .8, z], [x, top + .9, z], .18, 8); }   // vent stacks
   const gl = S.b(GLOWY(.8)); cbox(gl.ink('#b8dcff'), 2.6, .26, 1.2, -1.2, top + .2, -1.7, { c: .05 }); cbox(gl.ink('#b8dcff'), 2.6, .26, 1.2, 1.9, top + .2, -1.7, { c: .05 });  // skylights
   pl.ink('#6a6e7c'); cbox(pl, .9, .3, .9, 0, top + .15, 1.4, { c: .03 }); pl.ink('#3a3844'); pl.box(.8, .05, .8, 0, top + .32, 1.4);                    // roof hatch
-  pl.ink('#7a7e8c'); pl.box(.06, 1.8, .06, -3.9, top + .9, -2.9); pl.box(.9, .05, .05, -3.9, top + 1.7, -2.9);                                             // aerial
+  pl.ink('#7a7e8c'); pl.box(.06, 1.8, .06, -3.2, top + .9, -2.5); pl.box(.9, .05, .05, -3.2, top + 1.7, -2.5);                                             // aerial
   // the south front: three roller doors with frames, dock bumpers, a lamp over each, a lit strip, a sign
   const z = hz + .03;
-  for (const x of [-2.8, 0, 2.8]) {
+  for (const x of WH_DOORS) {
     panel(S.b(Y.mat).ink('#ffffff'), [x - 1.0, Y0, z + .02], [x + 1.0, Y0, z + .02], [x + 1.0, Y0 + DH, z + .02], [x - 1.0, Y0 + DH, z + .02], R.roller, 2, 2);
     pl.ink('#46444e'); pl.box(.16, DH + .2, .1, x - 1.08, Y0 + DH / 2 + .05, z + .04); pl.box(.16, DH + .2, .1, x + 1.08, Y0 + DH / 2 + .05, z + .04); pl.box(2.3, .14, .12, x, Y0 + DH + .08, z + .05);
     pl.ink('#1c1a22'); pl.box(.26, .4, .26, x - 1.2, .45, z + .2); pl.box(.26, .4, .26, x + 1.2, .45, z + .2);                           // dock bumpers
     pl.ink('#2a2830'); pl.box(.36, .1, .26, x, Y0 + DH + .3, z + .16); const l = S.b(GLOWY(1.6)); l.ink('#fff0c0'); l.box(.28, .04, .2, x, Y0 + DH + .24, z + .16);
     const h = S.b(Y.mat); h.ink('#ffffff'); panel(h, [x - 1.0, .06, z + .24], [x + 1.0, .06, z + .24], [x + 1.0, .3, z + .24], [x - 1.0, .3, z + .24], R.hazard, 3, 1);
   }
-  const wg = S.b(GLOWY(1.1)); wg.ink('#ffc882'); for (const x of [-3.2, 3.2]) wg.box(1.9, .22, .06, x, Yr - .2, z + .02);                                // the lit strips
+  const wg = S.b(GLOWY(1.1)); wg.ink('#ffc882'); for (const x of [-2.5, 2.5]) wg.box(1.4, .22, .06, x, Yr - .2, z + .02);                                // the lit strips
   signPanel(S, 'W 5', 0, Yr - .22, z + .05, 1.5, .36, 'pz', '#1c1a24', '#ffd23a');
   // the north face: two doors and louvres
   for (const x of [-2.2, 2.2]) { panel(S.b(Y.mat).ink('#ffffff'), [x + 1.0, Y0, -z - .02], [x - 1.0, Y0, -z - .02], [x - 1.0, Y0 + DH, -z - .02], [x + 1.0, Y0 + DH, -z - .02], R.roller, 2, 2); pl.ink('#46444e'); pl.box(2.3, .14, .12, x, Y0 + DH + .08, -z - .05); pl.box(.16, DH + .2, .1, x - 1.08, Y0 + DH / 2 + .05, -z - .04); pl.box(.16, DH + .2, .1, x + 1.08, Y0 + DH / 2 + .05, -z - .04); }
