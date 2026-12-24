@@ -49,7 +49,7 @@ export function createCorpseLayer({ scene, stage, shadows, state, decals, freeRi
   function blocked(f, x, z) {
     if (x < ARENA.x0 || Math.abs(z) > ARENA.z || (Math.abs(z) > 3.8 && x > 19.7 && x < 21.5)) return true;
     const zn = f[H.ZONES] | 0; if (zn >= 1 && zn <= 5 && x > f[XG + zn - 1] - .9) return true;
-    for (let i = 0; i < CN; i++) { const o = CB + i * CS, hx = f[o + 2], hz = f[o + 3]; if (hx <= 0) continue; const dx = x - f[o], dz = z - f[o + 1];
+    for (let i = 0; i < CN; i++) { const o = CB + i * CS, hx = f[o + 2], hz = f[o + 3]; if (hx <= 0) continue; const dx = x - f[o], dz = z - f[o + 1], R = (hz < 0 ? hx : Math.max(hx, hz) * 1.42) + .3; if (dx > R || dx < -R || dz > R || dz < -R) continue;   // far from it: skip (R bounds the turned box)
       if (hz < 0) { if (dx * dx + dz * dz < (hx + .2) * (hx + .2)) return true; } else { const lx = dx * f[o + 5] - dz * f[o + 6], lz = dx * f[o + 6] + dz * f[o + 5]; if (Math.abs(lx) < hx + .2 && Math.abs(lz) < hz + .2) return true; } }
     return false;
   }
@@ -125,7 +125,7 @@ export function createCorpseLayer({ scene, stage, shadows, state, decals, freeRi
       let drawn = 0, culled = 0;
       for (let k = 0; k < setList.length; k++) {
         const s = setList[k]; let n = 0; const A = s.attr.array, Fv = s.fade.array, O = s.owners;
-        for (let i = 0; i < O.length; i++) { const c = O[i]; if (seen && c.vis < -1.6) { culled++; continue; } A.set(c.m, n * 16); Fv[n] = c.fv; n++; }
+        for (let i = 0; i < O.length && n < CAP; i++) { const c = O[i]; if (seen && c.vis < -1.6) { culled++; continue; } A.set(c.m, n * 16); Fv[n] = c.fv; n++; }
         for (let j = 0; j < s.meshes.length; j++) { const m = s.meshes[j]; m.count = n; m.visible = n > 0; }
         if (n) { s.attr.clearUpdateRanges(); s.attr.addUpdateRange(0, n * 16); s.attr.needsUpdate = true; s.fade.clearUpdateRanges(); s.fade.addUpdateRange(0, n); s.fade.needsUpdate = true; } drawn += n;
       }

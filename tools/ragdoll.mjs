@@ -76,12 +76,13 @@ if (only.includes('crowd')) {
     for (let i = 0; i < 30; i++) window.__mk(i, i % 5 === 4 ? 2 : i % 4 === 3 ? 1 : 0, 2 + (i % 6) * .9, -2.5 + Math.floor(i / 6) * 1.2, 1);
     await new Promise((r) => setTimeout(r, 400)); D.perfReset();
     const f = D.state(); for (let i = 0; i < 30; i++) f[128 + i * 20] = 0; f[11] = 0;   // all 30 die in one frame (no kill event: the force is the gun's)
-    let peak = 0, over = 0; const t0 = performance.now(); await new Promise((res) => { const tick = () => { const a = D.corpseLayer.ragdolls(); peak = Math.max(peak, a); if (a > 10) over++; if (performance.now() - t0 > 2500) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-    const p = D.perf(), st = D.corpseLayer.stats; return { peak, over, made: st.made - n0, ragdolls: st.ragdolls - s0.ragdolls, skipped: st.ragSkipped - s0.ragSkipped, corpsesMs: p.sectionsMs.corpses, p95: p.p95, handErr: st.handErr, handN: st.handN };
+    let peak = 0, over = 0, url = null; const t0 = performance.now(); await new Promise((res) => { const tick = () => { const a = D.corpseLayer.ragdolls(); peak = Math.max(peak, a); if (a > 10) over++; if (!url && performance.now() - t0 > 420) url = document.getElementById('c').toDataURL('image/png'); if (performance.now() - t0 > 2500) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    const p = D.perf(), st = D.corpseLayer.stats; return { peak, over, made: st.made - n0, ragdolls: st.ragdolls - s0.ragdolls, skipped: st.ragSkipped - s0.ragSkipped, corpsesMs: p.sectionsMs.corpses, p95: p.p95, max: p.max, handErr: st.handErr, handN: st.handN, url };
   });
+  writeFileSync(join(root, 'shots', `rag-${tag}-crowd.png`), Buffer.from(r.url.split(',')[1], 'base64'));
   verdict(r.made === 30, `crowd: 30 bodies made (${r.made})`);
   verdict(r.peak <= 10 && r.over === 0, `crowd: at most 10 ragdolls at once (peak ${r.peak}), ${r.ragdolls} ragdolls and ${r.made - r.ragdolls} cheap falls`);
-  verdict(r.corpsesMs < .5, `crowd: corpse section ${r.corpsesMs} ms per frame while they flew (budget 0.5 ms), frame p95 ${r.p95} ms`);
+  verdict(r.corpsesMs < .5, `crowd: corpse section ${r.corpsesMs} ms per frame while they flew (budget 0.5 ms), frame p95 ${r.p95} ms, worst frame ${r.max} ms`);
   verdict(r.handN > 0 && r.handErr < 1e-4, `crowd: ${r.handN} hand overs, largest difference between the last ragdoll pose and the baked body ${r.handErr}`);
 }
 // ---- cap
