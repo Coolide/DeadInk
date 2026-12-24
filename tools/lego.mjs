@@ -1,11 +1,11 @@
-// The round 5 "lego" sounds and the round 6 sounds (ids 142 to 248, blood/sfx3.blood), end to end in headless Chromium: the game loads, every one of the effects of ids 60 and up has an AudioBuffer, and each event
+// The round 5 "lego" sounds and the round 6 sounds (ids 142 to 254, blood/sfx3.blood), end to end in headless Chromium: the game loads, every one of the effects of ids 60 and up has an AudioBuffer, and each event
 // type is written into the state and goes through the real handleEvents, so lego.event runs exactly as in play. A spy on sound.play checks that the right
 // sound is requested (with the right playback rate where the pitch carries meaning): the hold ticks climb a scale, the combo ladder rises once per step,
 // the reload clicks in only when the reload really finishes, toasts get one pop each (at most three in 1.5 s). A tap on the effects bus measures what really comes out of
 // the audio graph (peak and rms per sound against a pistol and a shotgun shot). Last: how long lego.event takes per event, and that nothing threw.
 // The tool exits 1 on any failed check. Screenshots go to shots/lego*.png. It cannot hear anything: it checks which sound is asked for and how loud it is.
 // Round 6: part 6b fires every row of tools/sfx-events-table.mjs (the contract events 80 to 111 of SPEC 1.3, the changed old events) through the real handleEvents and checks the sound that was asked for
-// (and the playback rate where pitch carries meaning); part 7 measures the new guns, the bosses and a few others on the effects bus against the pistol; part 8b times rendering the 107 new effects.
+// (and the playback rate where pitch carries meaning); part 7 measures the new guns, the bosses and a few others on the effects bus against the pistol; part 8b times rendering the 113 new effects.
 // Usage: node tools/lego.mjs
 import { chromium } from 'playwright';
 import { existsSync, readdirSync } from 'node:fs';
@@ -35,7 +35,7 @@ await page.evaluate((names) => { window.__names = new Set(names); }, [...Object.
 const info = await page.evaluate(() => { const s = window.DEADINK.sound; return { mode: window.DEADINK.mode, ready: s.ready, state: s.ctx.state, lg: Object.keys(s.bufs).filter((n) => window.__names.has(n) && n !== 'gen_hit').length, lens: Object.fromEntries(Object.entries(s.bufs).filter(([n]) => window.__names.has(n) && n !== 'gen_hit').map(([n, b]) => [n, b.length])) }; });
 console.log('game', JSON.stringify({ mode: info.mode, ready: info.ready, ctx: info.state, lego_buffers: info.lg }));
 check('the game is playing with a running audio context', info.mode === 'play' && info.ready && info.state === 'running');
-check(`all ${Object.keys(SFX2).length} effects of ids 60 to 248 (round 5 and round 6) have an AudioBuffer`, info.lg === Object.keys(SFX2).length, `${info.lg} found`);
+check(`all ${Object.keys(SFX2).length} effects of ids 60 to 254 (round 5 and round 6) have an AudioBuffer`, info.lg === Object.keys(SFX2).length, `${info.lg} found`);
 const fire = (evs) => page.evaluate((evs) => { const f = window.DEADINK.state(); let n = f[30] | 0; for (const e of evs) { f.set(e, 4176 + n * 6); n++; } f[30] = n; }, evs);
 const seenAll = new Set(); const take = async () => { const c = await page.evaluate(() => { const c = window.__calls.filter(([n]) => window.__names.has(n)); window.__calls = []; return c; }); c.forEach(([n]) => seenAll.add(n)); return c; };
 const run = async (label, evs, wait = 110) => { await take(); await fire(evs); await page.waitForTimeout(wait); return take(); };
@@ -130,7 +130,7 @@ for (const [label, ev, want] of cases) { const c = await run(label, [ev]); const
 // ---- 6c. every sound of the round 6 set is asked for by some event, apart from the ones other packages play (the guns, through GUN_NAMES; the radio chain names)
 const alt = new Set(Object.values(VARIANTS2).flatMap((l) => l.slice(1)));
 const OTHERS = new Set(['typesetter', 'longshot', 'thumper', 'radio_static']);   // E_SHOT plays the guns through GUN_NAMES[8 to 10]; radio_static is also the lore package's cut-in burst
-const unasked = Object.keys(SFX2).filter((n) => !alt.has(n) && !seenAll.has(n) && !OTHERS.has(n)); check('every effect of ids 60 to 248 is asked for by at least one event (variants are picked inside play())', unasked.length === 0, unasked.join(', ') || `${seenAll.size} distinct names asked`);
+const unasked = Object.keys(SFX2).filter((n) => !alt.has(n) && !seenAll.has(n) && !OTHERS.has(n)); check('every effect of ids 60 to 254 is asked for by at least one event (variants are picked inside play())', unasked.length === 0, unasked.join(', ') || `${seenAll.size} distinct names asked`);
 // ---- 7. what really comes out of the audio graph, one effect at a time, on the effects bus (VOL applied, no music, no compressor)
 const measure = async (name) => { await page.evaluate(() => { window.__blocks = []; }); await page.evaluate((n) => { const s = window.DEADINK.sound; s.last = {}; s.play(n, { jitter: 0 }); }, name); await page.waitForTimeout(name === 'lg_gate' || name.startsWith('lg_pap') || name.startsWith('lg_powered') || name === 'shotgun' || SFX6[name] !== undefined && ['radio_tune', 'radio_install', 'hound_howl', 'warden_slam', 'warden_intro', 'houndmaster_intro', 'grenade_boom', 'longshot'].includes(name) ? 2100 : 900); return page.evaluate(() => { let p = 0, q = 0; for (const [, bp, bq] of window.__blocks) { if (bp > p) p = bp; q += bq; } const n = window.__blocks.length; return { peak: p, rms: Math.sqrt(q / Math.max(1, n)), blocks: n }; }); };
 const mix = {}; for (const n of ['pistol', 'shotgun', 'hit', 'coin', 'upgrade', 'lg_tick0', 'lg_tick7', 'lg_hold_start', 'lg_powered0', 'lg_powered_ta', 'lg_drink0', 'lg_drink3', 'lg_pap1', 'lg_pap3', 'lg_buy', 'lg_clip', 'lg_switch', 'lg_scrap', 'lg_toast', 'lg_deny', 'lg_gate', 'lg_gbuild', 'lg_combo', 'typesetter', 'longshot', 'thumper', 'punch_hit2', 'trunk_open', 'hammer4', 'board_smash', 'radio_part2', 'radio_tune', 'radio_install', 'hound_howl', 'whistle', 'helmet_crack', 'warden_slam', 'warden_intro', 'houndmaster_intro', 'grenade_boom']) mix[n] = await measure(n);
@@ -154,10 +154,10 @@ const cost = await page.evaluate(async () => {
 console.log(`  lego.event cost (microseconds per call): kill ${cost.kills.toFixed(2)}, shot/hit ${cost.shots.toFixed(2)}, hold tick ${cost.ticks.toFixed(2)}`);
 check('lego.event is cheap: under 20 microseconds for a kill, a shot and a tick', cost.kills < 20 && cost.shots < 20 && cost.ticks < 20);
 // ---- 8b. start-up cost: Sound.prepare() renders every effect once on the main thread; time the old 60 and the new 75 in the real browser
-const rt = await page.evaluate(() => { const b = window.DEADINK.blood, sc = b.scratch(48000 * 3), t = (a, z) => { let best = 1e9; for (let r = 0; r < 3; r++) { const t0 = performance.now(); for (let i = a; i < z; i++) b.sfx(i, sc); best = Math.min(best, performance.now() - t0); } return best; }; t(0, 249); return { old: t(0, 60), lego: t(60, 142), r6: t(142, 249) }; });   // the fastest of three passes: the machine is shared
-console.log(`  render time in the browser (warm, fastest of three): ids 0-59 ${rt.old.toFixed(0)} ms, ids 60-141 ${rt.lego.toFixed(0)} ms, ids 142-248 ${rt.r6.toFixed(0)} ms`);
+const rt = await page.evaluate(() => { const b = window.DEADINK.blood, sc = b.scratch(48000 * 3), t = (a, z) => { let best = 1e9; for (let r = 0; r < 3; r++) { const t0 = performance.now(); for (let i = a; i < z; i++) b.sfx(i, sc); best = Math.min(best, performance.now() - t0); } return best; }; t(0, 255); return { old: t(0, 60), lego: t(60, 142), r6: t(142, 255) }; });   // the fastest of three passes: the machine is shared
+console.log(`  render time in the browser (warm, fastest of three): ids 0-59 ${rt.old.toFixed(0)} ms, ids 60-141 ${rt.lego.toFixed(0)} ms, ids 142-254 ${rt.r6.toFixed(0)} ms`);
 check('rendering the 82 round 5 effects at start-up costs under 250 ms', rt.lego < 250, `${rt.lego.toFixed(0)} ms (old 60: ${rt.old.toFixed(0)} ms)`);
-check('rendering the 107 round 6 effects at start-up costs under 450 ms', rt.r6 < 450, `${rt.r6.toFixed(0)} ms`);
+check('rendering the 113 round 6 effects at start-up costs under 450 ms', rt.r6 < 450, `${rt.r6.toFixed(0)} ms`);
 // ---- 9. a look at the game while a perk is drunk and a station is powered (the sounds make no pictures, this only shows nothing broke)
 await run('look', [E(17, 1, 1, 2000), E(63, 1, 1, 2)], 400); await page.screenshot({ path: join(root, 'shots', 'lego1-perk-and-power.png') });
 await run('look', [E(59, 2, 1), E(48)], 600); await page.screenshot({ path: join(root, 'shots', 'lego2-toast.png') });
