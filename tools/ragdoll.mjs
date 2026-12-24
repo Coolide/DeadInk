@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const follow = process.argv.includes('--follow'), lastKill = process.argv.includes('--last'), step = +arg('step', follow ? 60 : lastKill ? 160 : 80), tag = arg('tag', 'run'), only = String(arg('only', 'sheets,props,crowd,cap,blood,life')).split(','), guns = String(arg('guns', '0,3,5,6,7,4')).split(',').map(Number);
-const GUN = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];
+const GUN = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun', 'typesetter', 'longshot', 'thumper'];
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }

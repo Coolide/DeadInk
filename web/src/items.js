@@ -155,6 +155,9 @@ function outline(g, kind, cx, cy, s) {
   else if (kind === 'rifle') { P([[-60, -6], [-30, -8], [26, -8], [60, -4], [60, 2], [26, 4], [8, 4], [8, 22], [-4, 22], [-4, 4], [-30, 6], [-36, 12], [-60, 10]]); P([[-14, -8], [14, -8], [14, -16], [-14, -16]]); }
   else if (kind === 'shotgun') { P([[-64, -6], [-30, -9], [30, -9], [66, -6], [66, -1], [30, 1], [-8, 1], [-12, 12], [-22, 12], [-24, 2], [-34, 7], [-64, 12]]); P([[8, 1], [30, 1], [30, 9], [8, 9]]); }
   else if (kind === 'revolver') { P([[-20, -9], [6, -9], [6, 7], [-6, 7], [-8, 12], [-12, 12], [-14, 28], [-28, 24], [-22, 6], [-26, -3]]); g.beginPath(); g.arc(14, 0, 11, 0, 6.3); g.fill(); g.stroke(); P([[24, -6], [60, -6], [60, 2], [24, 2]]); }
+  else if (kind === 'typesetter') { P([[-54, -4], [-42, -8], [-42, -12], [24, -12], [24, -6], [40, -6], [40, 0], [58, 0], [58, 6], [40, 6], [40, 9], [6, 9], [6, 30], [-6, 30], [-8, 9], [-42, 9], [-42, 8], [-54, 4]]); P([[18, 9], [32, 9], [30, 26], [18, 26]]); for (let x = -36; x <= 12; x += 8) { g.beginPath(); g.moveTo(x, -12); g.lineTo(x, -5); g.stroke(); } }
+  else if (kind === 'longshot') { P([[-62, -4], [-46, -6], [-34, -6], [-34, 8], [-46, 8], [-50, 22], [-60, 20]]); P([[-34, -7], [-4, -7], [-4, 7], [-8, 7], [-10, 26], [-22, 26], [-22, 7], [-34, 7]]); P([[-30, -17], [8, -17], [8, -10], [-30, -10]]); P([[-4, -3], [60, -3], [60, 3], [-4, 3]]); P([[60, -6], [70, -6], [70, 6], [60, 6]]); }
+  else if (kind === 'thumper') { P([[-62, -2], [-34, -2], [-34, 5], [-48, 5], [-54, 24], [-62, 24]]); g.beginPath(); g.arc(-14, 0, 21, 0, 6.3); g.fill(); g.stroke(); g.beginPath(); g.arc(-14, 0, 6, 0, 6.3); g.stroke(); P([[6, -9], [62, -9], [62, 9], [6, 9]]); P([[58, -13], [72, -13], [72, 13], [58, 13]]); P([[26, 9], [36, 9], [34, 28], [26, 28]]); }
   else if (kind === 'raygun') { g.beginPath(); g.ellipse(-4, 0, 30, 15, 0, 0, 6.3); g.fill(); g.stroke(); P([[26, -8], [54, -4], [54, 4], [26, 8]]); for (const x of [8, 18, 28]) { g.beginPath(); g.moveTo(x, -16); g.lineTo(x, 16); g.stroke(); } P([[-26, 10], [-12, 10], [-16, 30], [-28, 30]]); g.beginPath(); g.moveTo(-4, -15); g.lineTo(-4, -26); g.lineTo(14, -15); g.stroke(); }
   g.restore();
 }
@@ -171,7 +174,8 @@ export function wallBoard(parent, kind, label, price) {
   f.ink('#ffd23a').box(3.6, .07, .18, 0, .97, 0).box(3.6, .07, .18, 0, -.97, 0).box(.07, 2.0, .18, -1.8, 0, 0).box(.07, 2.0, .18, 1.8, 0, 0); f.mesh(mat({ glow: .5, env: .3 }), bd);
   new Build().ink('#ffffff').quad([-1.66, -.88, .09], [1.66, -.88, .09], [1.66, .88, .09], [-1.66, .88, .09]).mesh(mat({ map: boardT(kind, label, price), glow: .55 }), bd);
   new Build().ink('#3a3448').box(.14, 1.5, .14, -1.4, -1.35, -.3).box(.14, 1.5, .14, 1.4, -1.35, -.3).mesh(mat({ env: .3 }), g);
-  const gm = makeGun(kind, bd); gm.scale.setScalar(kind === 'raygun' ? 2.5 : 2.7); gm.position.set(0, .25, .24); gm.rotation.y = Math.PI / 2;
+  const FIT = { typesetter: [2.6, .13], longshot: [1.85, .26], thumper: [2.35, .12] }[kind] || [kind === 'raygun' ? 2.5 : 2.7, 0];   // scale, and the model's middle along its barrel (the long guns are centred on the board)
+  const gm = makeGun(kind, bd); gm.scale.setScalar(FIT[0]); gm.position.set(-FIT[1] * FIT[0], .25, .24); gm.rotation.y = Math.PI / 2;
   const pegs = new Build().ink('#b8b4c8').box(.08, .08, .22, -.7, .12, .16).box(.08, .08, .22, .7, .12, .16).mesh(mat({ env: .6 }), bd);
   return g;
 }

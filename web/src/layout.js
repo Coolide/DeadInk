@@ -35,8 +35,8 @@ export const XSPARE = { VOICE: 7040, STATIONS: 7168, COMBAT: 7936 };   // who ow
 export const EV_C = { DISCARD: 24, ARC: 25, IGNITE: 26, FREEZE: 27, SCRAP: 28, UPGRADE: 29, SPECIAL: 30, SPEC_CYCLE: 31, BLAST: 32, SPEC_OUT: 33, NOSCRAP: 34 };   // combat events, ids 24 to 39
 export const EV_B = { TPLACE: 40, TFIRE: 41, TBREAK: 42, TWIRE: 43, TLOAD: 44, TEMPTY: 45, GHIT: 46, GBREAK: 47, GBUILD: 48, PART: 49, SABOT: 50, GINSTALL: 51, GFIX: 52, KITBUY: 53, CRATEBUY: 54, PARTDROP: 55, SABKILL: 56, THURT: 57, NOPLACE: 58, NEED: 59 };   // base events, ids 40 to 59
 export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21, SPLASH: 22, IMPACT: 23 };
-export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];
-export const GUN_LABEL = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];
+export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun', 'typesetter', 'longshot', 'thumper'];   // ids 8 to 10: guns2.blood (sound names for sfx ids 142 to 144)
+export const GUN_LABEL = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN', 'TYPESETTER', 'LONGSHOT', 'THUMPER'];
 export const PERKS = [{ name: 'FIRE RATE', short: 'F', color: '#ffb020' }, { name: 'JUGGERNOG', short: 'J', color: '#e0302e' }, { name: 'STAMINA UP', short: 'S', color: '#3ab45a' }, { name: 'QUICK RELOAD', short: 'R', color: '#3a86f0' },
   { name: 'BANDOLIER', short: 'B', color: '#2ec4b6' }, { name: 'MULE KICK', short: 'M', color: '#d8479f' }];   // ids 4 and 5 are the arsenal package's: their levels are in XAR.BAND and XAR.MULE, not in the header
 export const PERK_MAX = [4, 4, 4, 4, 4, 2];                                                                      // most levels of each perk (Mule Kick: the second and the third gun slot)
