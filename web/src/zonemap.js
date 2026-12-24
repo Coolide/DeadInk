@@ -10,9 +10,9 @@ export const ZONE_COUNT = 6;
 export function zoneAt(x) { let z = 0; for (let k = 0; k < GATE_X.length; k++) if (x > GATE_X[k] + (k === 1 ? .8 : 0)) z = k + 1; return z; }
 
 // The north wall: shopfronts and works in 7 m bays. The panes the dead break out of are at the bay start + 1.7 and + 5.5 (see WIN_X).
-export const WIN_X5 = [51.7, 55.5, 58.7, 62.5, 65.7, 69.5];
+export const WIN_X5 = [55.5, 58.7, 62.5, 65.7, 69.5];
 export const WIN_X6 = [79.7, 83.5, 86.7, 90.5, 93.7, 97.5];
-export const HOLE_X5 = [53.6];
+export const HOLE_X5 = [58.0];
 export const HOLE_X6 = [78.5, 88.0, 96.0];
 
 // ---------------------------------------------------------------- props
@@ -23,12 +23,12 @@ const D = (type, x, z, rot = 0, o = {}) => ({ type, x, z, rot, hx: 0, hz: 0, sol
 export const ZONE5 = [
   // gate 4: two walls with a 7.2 m door between them
   P('gatewall', 49.3, -6.9, 0, .8, 3.3, { gate: 4 }), P('gatewall', 49.3, 6.9, 0, .8, 3.3, { gate: 4 }),
-  P('booth', 51.4, 8.7, 0, .95, .95),
-  P('container', 56.0, -2.0, Math.PI / 2, 3.05, 1.22, { c: 0 }),
-  P('forklift', 56.9, 8.2, Math.PI / 2, .75, 1.3), P('pallets', 56.0, 4.6, .15, .65, .65),
+  P('cranebase', 51.4, -9.0, 0, 1.3, 1.2),
+  P('booth', 51.4, 5.2, 0, .95, .95),
+  P('container', 56.0, -1.0, Math.PI / 2, 3.05, 1.22, { c: 0 }),
+  P('forklift', 53.8, 8.6, Math.PI / 2, .75, 1.3), P('pallets', 56.4, 8.8, .15, .65, .65),
   P('warehouse', 64.0, -1.6, 0, 4.4, 3.4),
-  P('wagon', 62.1, 8.9, 0, 2.9, 1.3, { kind: 'tank' }), P('wagon', 68.0, 8.9, 0, 2.9, 1.3, { kind: 'box' }),
-  P('cranebase', 72.2, 8.8, 0, 1.3, 1.4),
+  P('wagon', 62.3, 8.9, 0, 3.1, 1.3, { kind: 'tank' }), P('wagon', 68.7, 8.9, 0, 3.1, 1.3, { kind: 'flat' }),
 ];
 export const ZONE6 = [
   P('gatewall', 74.4, -6.9, 0, .8, 3.3, { gate: 5 }), P('gatewall', 74.4, 6.9, 0, .8, 3.3, { gate: 5 }),

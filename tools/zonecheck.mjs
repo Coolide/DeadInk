@@ -1,5 +1,5 @@
 // Static check of the zone 5 and 6 map (web/src/zonemap.js), with the same rules the sim's flow field uses.
-// Prints the map and reports: free cells the dead cannot reach (pockets), spawn sites that are not walkable, and whether the boss (radius 1.9) can pass the whole way.
+// Prints the map and reports: free cells the dead cannot reach (pockets), spawn sites that are not walkable, and whether the boss (prop radius 1.3) can pass the whole way.
 // It also keeps blood/sim.blood in step: `--write` regenerates the test copy of the zone props (load_zone_props) from zonemap.js, and every run fails if the file is out of date
 // (or if win_x / hole_x / the gate list in sim.blood differ from layout.js).
 // Usage: node tools/zonecheck.mjs [--map] [--write]
@@ -23,8 +23,8 @@ function field(big) {
   return { blk, d };
 }
 const small = field(false), big = field(true);
-// boss: a circle of radius 1.9 on a 0.25 m grid
-const BR = 1.95, ST = .25, BX0 = 46, BX1 = ARENA.x1 - 1.9 + .4, BZ = 10.2 - 1.9, bw = Math.round((BX1 - BX0) / ST) + 1, bh = Math.round(2 * BZ / ST) + 1;
+// boss: it bumps into props with a circle of radius 1.3 (see update_zombies), 0.25 m grid
+const BR = 1.35, ST = .25, BX0 = 46, BX1 = ARENA.x1 - 1.3 + .4, BZ = 10.2 - 1.3, bw = Math.round((BX1 - BX0) / ST) + 1, bh = Math.round(2 * BZ / ST) + 1;
 const bfree = (i, j) => { const x = BX0 + i * ST, z = -BZ + j * ST; return !cols.some((o) => inside(o, x, z, BR)); };
 const bd = new Uint8Array(bw * bh); { const q = []; const si = Math.round((47.8 - BX0) / ST), sj = Math.round(BZ / ST); if (bfree(si, sj)) { bd[sj * bw + si] = 1; q.push(sj * bw + si); } for (let h = 0; h < q.length; h++) { const c = q[h], ci = c % bw, cj = (c / bw) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = ci + a, nj = cj + b; if (ni < 0 || nj < 0 || ni >= bw || nj >= bh || bd[nj * bw + ni] || !bfree(ni, nj)) continue; bd[nj * bw + ni] = 1; q.push(nj * bw + ni); } } }
 const bossAt = (x, z) => { const i = Math.round((x - BX0) / ST), j = Math.round((z + BZ) / ST); return i >= 0 && j >= 0 && i < bw && j < bh && bd[j * bw + i] === 1; };
@@ -99,6 +99,11 @@ if (process.argv.includes('--write')) {
   if (JSON.stringify(gates) !== JSON.stringify(GATE_X)) sync.push('gate x list in sim.blood init differs from GATE_X: ' + JSON.stringify(gates));
   const prices = [...sim.matchAll(/s\[H_PRICE0(?: \+ (\d))?\] = ([\d.]+)/g)].map((m) => +m[2]);
   if (JSON.stringify(prices) !== JSON.stringify(GATE_PRICE)) sync.push('gate prices in sim.blood init differ from GATE_PRICE: ' + JSON.stringify(prices));
+  // the dead and the hero the tests put down must not start inside a prop
+  const rad = (k) => [.45, .4, .78, 1.3][k] ?? .5;
+  for (const m of sim.matchAll(/spawn_at\(mut \w+, (\d), (-?[\d.]+), (-?[\d.]+)\)/g)) { const [k, x, z] = [+m[1], +m[2], +m[3]]; if (x > 48 && cols.some((o) => inside(o, x, z, rad(k) - .1))) sync.push(`a test puts a ${['shambler', 'runner', 'brute', 'boss'][k]} inside a prop at (${x}, ${z})`); }
+  for (const m of sim.matchAll(/lone\(mut \w+, (\d), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)/g)) { const [k, x, z, hx, hz] = [+m[1], +m[2], +m[3], +m[4], +m[5]]; if (cols.some((o) => inside(o, x, z, rad(k) - .1))) sync.push(`a lone walker starts inside a prop at (${x}, ${z})`); if (cols.some((o) => inside(o, hx, hz, .35))) sync.push(`a test hero stands inside a prop at (${hx}, ${hz})`); }
+  for (const m of sim.matchAll(/s\[H_PX\] = (-?[\d.]+)\n\s+s\[H_PZ\] = (-?[\d.]+)/g)) { const [x, z] = [+m[1], +m[2]]; if (x > 48 && cols.some((o) => inside(o, x, z, .35))) sync.push(`a test hero stands inside a prop at (${x}, ${z})`); }
   if (sync.length) { console.log('OUT OF STEP\n  ' + sync.join('\n  ')); process.exit(1); }
   console.log('blood/sim.blood matches zonemap.js (props, windows, manholes, gates, prices)');
 }
