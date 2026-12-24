@@ -21,6 +21,7 @@ await page.waitForTimeout(2500);
 await page.screenshot({ path: join(root, 'shots', 'g1-title.png') });
 await page.keyboard.press('Enter');
 await page.waitForTimeout(800);
+await page.evaluate(() => window.DEADINK.arm());   // the real start is with fists; the smoke test shoots
 await page.mouse.move(1000, 420);
 await page.keyboard.down('KeyD'); await page.waitForTimeout(600); await page.keyboard.up('KeyD');
 await page.mouse.down();

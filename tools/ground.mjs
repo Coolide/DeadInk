@@ -30,7 +30,7 @@ const goto = async (x, z, wait = 1500) => { await set({ 1: x, 2: z, 3: 0, 4: 0, 
 const rinfo = () => page.evaluate(() => window.DEADINK.rinfo());
 const fps = () => page.evaluate(() => ({ fps: window.__fps, ms: window.__ms }));
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.mouse.move(1100, 420);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(1100, 420);
 await calm(); await kill();
 // the player's camera sits at (px + 3.2, 20.5, pz + 13.4) looking at (px + 3.2, 0, pz - 0.8), fov 42
 const ZONES = {

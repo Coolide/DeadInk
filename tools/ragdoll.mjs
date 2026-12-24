@@ -24,7 +24,7 @@ const browser = await chromium.launch({ executablePath: exe(), args: ['--use-ang
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 }), page = await ctx.newPage();
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 let fails = 0; const verdict = (ok, text) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + text); };
 // the hero cannot die and stands where `window.__hero` says; no waves; the gun is `window.__gun`; he shoots at `window.__aim` when `window.__fire` is set
 await page.evaluate(() => {

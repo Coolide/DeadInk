@@ -88,7 +88,7 @@ export function makeTrunk(scene, cop) {
 // ---------------------------------------------------------------- the gun out of the trunk
 /** A pistol that gleams gold (the Pack-a-Punch tint) and a halo, that tumbles out of the trunk on an arc and then lies where Blood put the pickup. */
 export function makeGift(scene) {
-  const g = group(scene), inner = group(g); const gun = makeGun('pistol', inner, true); gun.scale.setScalar(2.1); gun.position.set(0, -.04, -.2); g.visible = false;
+  const g = group(scene), inner = group(g); const gun = makeGun('pistol', inner, true); gun.scale.setScalar(2.9); gun.position.set(0, -.06, -.28); g.visible = false;
   const S = { t: -1, from: new V3(), to: new V3(), landed: false };
   return {
     g, gun,
@@ -133,15 +133,15 @@ export function poseFists(h, t, S) {
   if (u < 1) {
     if (k === 0) { lead = mix3(GUARD_L, [.14, .50, .57], p); yaw = -.12 + .22 * p; pitch = .08 + .1 * p; }                                       // the jab: the lead hand shoots straight out
     else if (k === 1) {                                                                                                                             // the hook: the rear hand swings in from the side, the body turns with it
-      const w = u < .22 ? u / .22 : 1, a = cubic([-.10, .50, .26], [-.50, .46, .20], [.02, .46, .44], clamp((u - .12) / .55, 0, 1));
+      const a = cubic([-.10, .50, .26], [-.50, .46, .20], [.02, .46, .44], clamp((u - .12) / .55, 0, 1));
       cross = u < .12 ? mix3(GUARD_R, [-.30, .48, .16], ease(u / .12)) : u < .67 ? a : mix3(a, GUARD_R, ease((u - .67) / .33));
-      yaw = lerp(-.45, .55, ease(clamp(u / .45, 0, 1))) * (u < .75 ? 1 : 1 - ease((u - .75) / .25)) - .12 * (u >= .75 ? ease((u - .75) / .25) : 0); void w;
+      yaw = lerp(-.32, .42, ease(clamp(u / .45, 0, 1))) * (u < .75 ? 1 : 1 - ease((u - .75) / .25)) - .12 * (u >= .75 ? ease((u - .75) / .25) : 0);
       pitch = .1 + .08 * p;
     } else {                                                                                                                                        // the uppercut: dip, then drive up with the legs and the shoulder
       const dip = u < .22 ? ease(u / .22) : 0, up = u < .22 ? 0 : clamp((u - .22) / .22, 0, 1), back = u < .5 ? 0 : ease((u - .5) / .5);
       const lo = [-.12, .14, .22], hi = [-.04, .68, .42];
       cross = back > 0 ? mix3(hi, GUARD_R, back) : up > 0 ? mix3(lo, hi, easeOut(up)) : mix3(GUARD_R, lo, dip);
-      rise = (up > 0 ? .07 * easeOut(up) : -.11 * dip) * (1 - back); yaw = -.12 + .35 * up * (1 - back); pitch = .08 - .22 * up * (1 - back) + .12 * dip;
+      rise = (up > 0 ? .07 * easeOut(up) : -.11 * dip) * (1 - back); yaw = -.12 + .26 * up * (1 - back); pitch = .08 - .22 * up * (1 - back) + .12 * dip;
     }
   }
   h.hips.position.y += rise; h.hips.rotation.y += yaw * .35; h.torso.rotation.set(pitch + h.torso.rotation.x * .2, yaw + h.torso.rotation.y * .2, 0); h.head.rotation.set(.08 - pitch * .5, -yaw * .6, 0);

@@ -18,7 +18,7 @@ const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
 let fails = 0; const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!ok) fails++; };
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(1100, 450);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(1100, 450);
 // a quiet field: no dead, no hurt, plenty of health, zones 1 and 2 open
 await page.evaluate(() => { const f = window.DEADINK.state(); f[12] = 2; f[24] = 99999; for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; f[5] = 9999; f[35] = 9999; });
 // spies: every sound.play call, and a tap on the effects bus that records the peak and the energy of every 1024-sample block

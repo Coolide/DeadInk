@@ -10,7 +10,7 @@ const page = await (await browser.newContext({ viewport: { width: 1440, height: 
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.text().slice(0, 200)));
 await page.goto(`${base}/web/game.html`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(7500); await page.screenshot({ path: join(root, 'shots', 'h1-title.png') });
-await page.keyboard.press('Enter'); await page.waitForTimeout(800); await page.mouse.move(1000, 450); await page.mouse.down();
+await page.keyboard.press('Enter'); await page.waitForTimeout(800); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(1000, 450); await page.mouse.down();
 for (let i = 0; i < 20; i++) { await page.mouse.move(900 + 250 * Math.sin(i), 420 + 130 * Math.cos(i * 1.7)); await page.waitForTimeout(500); }
 await page.screenshot({ path: join(root, 'shots', 'h2-play.png') });
 console.log(JSON.stringify(await page.evaluate(() => ({ res: window.__res, fps: window.DEADINK.fps, ms: window.__ms, dpr: devicePixelRatio, canvas: [document.getElementById('c').width, document.getElementById('c').height] }))));

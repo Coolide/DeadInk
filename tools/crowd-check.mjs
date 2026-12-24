@@ -15,7 +15,7 @@ const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 // the timestamp the game sees is frozen on demand (window.__fts, like tools/flicker.mjs): the animated ground dressing of round 5 (lamp flicker, drifting newsprint) must not count as a difference between the two drawing paths
 await page.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.__fts = null; window.__lastTs = 0; window.requestAnimationFrame = (cb) => raf((ts) => { window.__lastTs = ts; cb(window.__fts == null ? ts : window.__fts); }); });
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 await page.evaluate(() => {
   const D = window.DEADINK, kinds = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2], ZX = 6.8;   // two rows of six: shamblers, runners, brutes. The look of each comes from the order the rigs were made in
   const pin = () => { const f = D.state(); kinds.forEach((k, i) => { const o = 128 + i * 20, hp = 999; f[o] = 1; f[o + 1] = k; f[o + 2] = ZX + (i % 6 - 2.5) * 2.2; f[o + 3] = -1.8 + Math.floor(i / 6) * 3.6; f[o + 4] = f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 8] = i * 1.3; f[o + 9] = 0; f[o + 10] = .4; f[o + 11] = 2.6; f[o + 12] = hp; f[o + 13] = f[o + 14] = 0; f[o + 15] = 1; f[o + 16] = f[o + 17] = f[o + 18] = f[o + 19] = 0; }); };

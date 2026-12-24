@@ -9,7 +9,7 @@ const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(800);
-await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+await page.keyboard.press('Enter'); await page.waitForTimeout(800); await page.evaluate(() => window.DEADINK.arm());
 // [name, start x, start z, key, expected stop (axis value)]
 const cases = [['trace barrel', -15.6, -3.5, 'KeyW', 'z', null], ['barrel -15.6,-7.4', -15.6, -3.5, 'KeyW', 'z', -7.4 + .43 + .45], ['crate -14,-7', -14, -3.5, 'KeyW', 'z', -7 + .55 + .45], ['press 30,-6', 30, -2, 'KeyW', 'z', -6 + 1.1 + .45], ['barrier 14,4 (turned)', 14, 8, 'KeyW', 'z', null], ['roll 44,-1.2', 40, -1.2, 'KeyD', 'x', 44 - .9 - .45], ['lamp 27,9.6', 27, 5, 'KeyS', 'z', 9.6 - .25 - .45],
   // zones 5 and 6 (the hero walks into each prop from a free side and stops where its model ends; the positions are the spacing pass's layout)

@@ -40,7 +40,7 @@ const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for 
 const kill = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });
 const addZombies = (pts) => page.evaluate((pts) => { const f = window.DEADINK.state(); pts.forEach(([x, z, k], i) => { const o = 128 + i * 20; f.set([1, k || 0, x, z, 0, 0, [10, 10, 40, 400][k || 0], 0, i, [1.9, 4, 1.5, 2.3][k || 0] * .8, .4, 0, 40, 0, 0, 1, 0, 0, 0, 0], o); }); f[11] = pts.length; }, pts);
 await page.goto(`${base}/web/game.html?px=2${arg('q', '') === true ? '' : arg('q', '')}`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.mouse.move(1100, 420);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(1100, 420);
 const calm = () => set({ 12: 6, 5: 100000, 35: 100000, 24: 99999, 9: 1, 7: 99999, 40: 0, 41: 0 });
 const goto = async (x, z, wait = 2100) => { await set({ 1: x, 2: z, 3: 0, 4: 0, 5: 100000 }); await page.waitForTimeout(wait); };
 const res = await page.evaluate(() => window.__res); console.log('render size', JSON.stringify(res), '(width, height, pixel scale)');

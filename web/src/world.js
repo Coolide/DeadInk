@@ -179,9 +179,10 @@ export function buildWorld(stage) {
   machine('FIRE RATE', '#ffb020', 18.4, -10.4, 0, 0, 'fire', 'SHOOT FASTER');
   machine('QUICK RELOAD', '#3a86f0', 32.65, -10.4, 0, 3, 'mag', 'FAST HANDS');
   machine('PACK-A-PUNCH', '#8a4aff', 39.6, -10.25, 0, 0, 'pap', 'UPGRADE YOUR GUN', { kind: 3, big: 1.35, pap: true });
-  // round 6 (blood/arsenal.blood): Bandolier on the north wall of zone 4 between Pack-a-Punch and the window at 44.7; Mule Kick on the south wall of zone 2, facing the street
+  // round 6 (blood/arsenal.blood): Bandolier on the north wall of zone 4 between Pack-a-Punch and the window at 44.7. Mule Kick stands in the street of zone 2, a few metres from the wall and facing the camera:
+  // the north wall of zone 2 has no gap wider than 1.4 m between its windows (the shotgun and revolver boards take two of them, Fire Rate the end), and a machine on the south wall would show the camera its back.
   machine('BANDOLIER', '#2ec4b6', 42.3, -10.4, 0, 4, 'bandolier', 'MORE AMMO');
-  machine('MULE KICK', '#d8479f', 14.2, 9.55, Math.PI, 5, 'mule', 'MORE GUN SLOTS');
+  machine('MULE KICK', '#d8479f', 1.4, -6.6, 0, 5, 'mule', 'MORE GUN SLOTS');
   function wallGun(gunName, label, id, price, x, z, rot) {
     const g = wallBoard(props, gunName, label, price); put(g, x, z, rot); const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
     interactables.push([2, px, pz, id, price, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color: '#ffe8a0', y: 2.2, kind: 2 }); return g;

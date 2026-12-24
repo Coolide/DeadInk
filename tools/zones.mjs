@@ -17,7 +17,7 @@ const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for 
 const get = () => page.evaluate(() => { const f = window.DEADINK.state(); return { zones: f[12], px: +f[1].toFixed(1), pz: +f[2].toFixed(1), coins: f[7], alive: f[11], hp: Math.round(f[5]), near: [f[60], f[61], f[62], f[63]], tele: f[92], fps: +window.__fps?.toFixed?.(0) }; });
 const kill = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 await page.mouse.move(1100, 420);
 // hero cannot die, no waves, every zone open
 const calm = (z = 6) => set({ 12: z, 5: 100000, 35: 100000, 24: 99999, 9: 1, 7: 99999, 40: 0, 41: 0 });

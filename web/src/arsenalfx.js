@@ -22,7 +22,7 @@ export function createArsenalFx(ctx) {
   const { scene } = ctx, world = ctx.world;
   const S = new Sprites(900, scene); S.g.instanceCount = 0;
   const gift = makeGift(scene);
-  const P = { startT: -1, opened: false, fireNode: null, trail: [], ring: [], pow: [], glint: 0, lastUnarmed: -1, lastK: 0 };
+  const P = { startT: -1, opened: false, fireNode: null, trail: [], ring: [], pow: [], glint: 0, lastUnarmed: -1, lastK: 0, beam: 0, bx: 0, bz: 0 };
   const car = world.cop, trunk = world.trunk;
   car.rack.visible = true;   // the light bar was held out of the batch (world.js): it flashes
   const spot = [COP.x - Math.sin(COP.yaw) * COP.trunkAt, COP.z - Math.cos(COP.yaw) * COP.trunkAt];   // the trunk spot (Blood writes the same into XAR.TX, XAR.TZ)
@@ -34,7 +34,7 @@ export function createArsenalFx(ctx) {
   return {
     colliders: [], interactables: [],                 // the car's collider is in world.js (the last one of its list)
     key(e, f) { return false; },
-    reset() { trunk.reset(); gift.reset(); P.startT = -1; P.opened = false; P.ring.length = 0; P.pow.length = 0; P.trail.length = 0; P.lastUnarmed = -1; },
+    reset() { trunk.reset(); gift.reset(); P.startT = -1; P.opened = false; P.beam = 0; P.ring.length = 0; P.pow.length = 0; P.trail.length = 0; P.lastUnarmed = -1; },
     event(t, x, z, a, b, c) {
       if (t < 80 || t > 85) return false;
       const f = ctx.f, px = f[H.PX], pz = f[H.PZ];
@@ -50,7 +50,7 @@ export function createArsenalFx(ctx) {
         const w = trunk.world(0, .3, -1.85), rest = pickup10(f), to = rest ? { x: rest.x, z: rest.z } : { x: px, z: pz };
         gift.fly(w, tmp.set(to.x, .55, to.z));
         ctx.shake(1.0); ctx.freeze(.12);
-        P.ring.push({ x: w.x, z: w.z, t: 0, r: 6, gold: 1 }); sparks(w.x, w.y + .3, w.z, 46, [1, .85, .35], 7, 6); dust(w.x, .3, w.z, 12, 1);
+        P.beam = 1; P.bx = w.x; P.bz = w.z; P.ring.push({ x: w.x, z: w.z, t: 0, r: 6, gold: 1 }); P.ring.push({ x: w.x, z: w.z, t: -.12, r: 9, gold: 1 }); sparks(w.x, w.y + .3, w.z, 46, [1, .85, .35], 7, 6); dust(w.x, .3, w.z, 12, 1);
         ctx.pop('GRAB IT!', w.x, 3.8, w.z, '#ffd23a', 40);
       } else if (t === 83) {                                             // Mule Kick: a = slots now
         ctx.toast('GUN SLOTS', (a | 0) + ' OF 3');
@@ -88,12 +88,14 @@ export function createArsenalFx(ctx) {
       const rest = pickup10(f), gp = gift.frame(dt, ck, rest, .75);
       if (gp) {
         const pu = .7 + .3 * Math.sin(ck * 4.2);
-        S.put(1, gp.x, gp.y, gp.z, 1.7, 1, .8, .3, .5 * pu, { add: 1 }); S.put(1, gp.x, gp.y, gp.z, .75, 1, .95, .7, .8, { add: 1 });
+        S.put(1, gp.x, gp.y, gp.z, 2.8, 1, .8, .3, .5 * pu, { add: 1 }); S.put(1, gp.x, gp.y, gp.z, 1.2, 1, .95, .7, .85, { add: 1 });
         if (!gift.flying) { for (let k = 0; k < 12; k++) { const a = k / 12 * TAU + ck * 1.4; S.put(1, gp.x + Math.cos(a) * 1.0, .08, gp.z + Math.sin(a) * 1.0, .22, 1, .8, .3, .8 * pu, { add: 1 }); } S.put(3, gp.x, 2.5, gp.z, .26, 1, .85, .35, .2 * pu, { add: 1, sy: 4.4 }); if (Math.sin(ck * 9) > .8) S.put(1, gp.x + Math.sin(ck * 5) * .3, gp.y + .25, gp.z + Math.cos(ck * 5) * .3, .3, 1, 1, .85, .95, { add: 1 }); }
         else if (Math.random() < .8) ctx.emit(3, gp.x, gp.y, gp.z, rr(-.5, .5), rr(-.5, .5), rr(-.5, .5), .35, .06, 1, .85, .35, 1, 3);
       }
+      // the beam out of the open trunk: a column of gold light that fades in a second
+      if (P.beam > 0) { P.beam = Math.max(0, P.beam - dt * 1.1); const a = P.beam * P.beam; S.put(3, P.bx, 3.2, P.bz, 1.5 * a + .3, 1, .85, .35, .55 * a, { add: 1, sy: 7 }); S.put(1, P.bx, 1.3, P.bz, 4.5 * a + 1, 1, .8, .3, .35 * a, { add: 1 }); }
       // the shock rings and the impact stars
-      for (let i = P.ring.length - 1; i >= 0; i--) { const q = P.ring[i]; q.t += dt; const u = q.t / .5; if (u >= 1) { P.ring.splice(i, 1); continue; } const R = q.r * (.25 + .75 * easeOut(u)), a = (1 - u) * (1 - u), n = 26; for (let k = 0; k < n; k++) { const an = k / n * TAU; S.put(1, q.x + Math.sin(an) * R, .14, q.z + Math.cos(an) * R, .5 * (1 - u * .5), 1, q.gold ? .8 : .95, q.gold ? .3 : .7, .8 * a, { add: 1 }); } }
+      for (let i = P.ring.length - 1; i >= 0; i--) { const q = P.ring[i]; q.t += dt; const u = q.t / .5; if (u >= 1) { P.ring.splice(i, 1); continue; } if (u < 0) continue; const R = q.r * (.25 + .75 * easeOut(u)), a = (1 - u) * (1 - u), n = 26; for (let k = 0; k < n; k++) { const an = k / n * TAU; S.put(1, q.x + Math.sin(an) * R, .14, q.z + Math.cos(an) * R, .5 * (1 - u * .5), 1, q.gold ? .8 : .95, q.gold ? .3 : .7, .8 * a, { add: 1 }); } }
       for (let i = P.pow.length - 1; i >= 0; i--) {
         const q = P.pow[i]; q.t += dt; const u = q.t / (q.k === 2 ? .3 : .2); if (u >= 1) { P.pow.splice(i, 1); continue; }
         const sz = (q.k === 2 ? 2.8 : 1.7) * (.5 + .5 * Math.sin(u * 1.57)), a = 1 - u; const hot = q.hit === 2 ? [1, .85, .45] : [1, .95, .8];

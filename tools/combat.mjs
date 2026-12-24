@@ -36,7 +36,7 @@ const zp = await ctx.newPage();
 async function zoom(name, cx, cy, w = 200, h = 140, k = 4) { const buf = await page.screenshot({ clip: { x: Math.max(0, cx - w / 2), y: Math.max(0, cy - h / 2), width: w, height: h } }); await zp.setContent(`<body style="margin:0;background:#000"><img style="width:${w * k}px;height:${h * k}px;image-rendering:pixelated;display:block" src="data:image/png;base64,${buf.toString('base64')}">`); await zp.setViewportSize({ width: w * k, height: h * k }); await zp.screenshot({ path: join(root, 'shots', name) }); }
 
 // a fresh game (corpses from one effect would clutter the next shot)
-const fresh = async () => { await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(1100, 450); };
+const fresh = async () => { await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(1100, 450); };
 await fresh();
 
 // ---------------------------------------------------------------- 1. the kiosks: where they stand, what the prompt says

@@ -7,9 +7,10 @@
 // ctx is the same context basefx.js gets. `views` gives each station's art (see below), `bench()` returns the workbench's art once basefx.js has built it.
 import { THREE, V3, Build, mat, group, clamp } from '../kit/ps2.js';
 import { bevel } from './props.js';
-import { H, HR5 } from './layout.js';
+import { H, HR5, XAR } from './layout.js';
 
-export const STATION_NAMES = ['FIRE RATE', 'JUGGERNOG', 'STAMINA UP', 'QUICK RELOAD', 'PACK-A-PUNCH', 'WORKBENCH'];
+export const STATION_NAMES = ['FIRE RATE', 'JUGGERNOG', 'STAMINA UP', 'QUICK RELOAD', 'PACK-A-PUNCH', 'WORKBENCH', 'BANDOLIER', 'MULE KICK'];
+const pw = (f, i) => i < 6 ? f[HR5.POW0 + i] : f[i === 6 ? XAR.POW6 : XAR.POW7];   // power progress of station i (the arsenal machines 6 and 7 keep theirs in the arsenal block, not the header)
 const TAU = Math.PI * 2, rr = (a, b) => a + Math.random() * (b - a), hs = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const toHex = (c) => '#' + c.map((v) => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
@@ -26,14 +27,14 @@ let cssDone = false;
 export function createStationsFx(ctx, api) {
   // api: { bench(): the workbench's art { g, sign, lamp, signM, tag } or null, benchSpot: [x, z] (its centre), benchStand: [x, z] (where the hero stands), shake(k), sparks(x, y, z, n, c, spd, up) }
   const world = ctx.world, ST = world.stations;
-  const views = [0, 1, 2, 3, 4, 5].map(() => null), S = [0, 1, 2, 3, 4, 5].map(() => newState());
+  const views = [0, 1, 2, 3, 4, 5, 6, 7].map(() => null), S = [0, 1, 2, 3, 4, 5, 6, 7].map(() => newState());
   function newState() { return { dp: 0, powered: false, surge: 0, tagT: -1, sputT: rr(1.4, 3.2), sput: 0, snap: new Float32Array(8), shopK: -1, hold: false, paintedMode: '', wave: 0 }; }
   let ringG = null, ringBricks = null, ringTarget = -1, ringK = 0, spin = 0, ringBurst = -1, ringBurstId = -1, burstV = null;
   let arcT = -1, arcPts = [], lastHold = 0, hurtFlash = 0;
   // ---- what each station is: where it stands, where the hero stands for it, how high its brick ring floats, its colour
   const view = (i) => {
     if (views[i]) return views[i];
-    if (i < 5) { const m = ST[i]; if (!m) return null; const k = m.k; return views[i] = { i, name: STATION_NAMES[i], color: m.color, rgb: hexRGB(m.color), x: m.x, z: m.z, rot: m.rot, px: m.px, pz: m.pz, k, ringY: i === 4 ? 6.5 : 4.15, ringR: i === 4 ? 1.45 : .95, top: i === 4 ? 5.6 : 3.4, arcY: 1.15 + .2 * k, arcZ: m.z + .62 * k, m }; }
+    if (i !== 5) { const m = ST[i]; if (!m) return null; const k = m.k, fz = Math.cos(m.rot); return views[i] = { i, name: STATION_NAMES[i], color: m.color, rgb: hexRGB(m.color), x: m.x, z: m.z, rot: m.rot, px: m.px, pz: m.pz, k, fz, ringY: i === 4 ? 6.5 : 4.15, ringR: i === 4 ? 1.45 : .95, top: i === 4 ? 5.6 : 3.4, arcY: 1.15 + .2 * k, arcZ: m.z + fz * .62 * k, m }; }   // fz: 1 for a machine on the north wall, -1 for one on the south wall (Mule Kick) that faces the other way
     const b = api.bench(); if (!b) return null;
     return views[i] = { i, name: STATION_NAMES[5], color: '#ffb23a', rgb: hexRGB('#ffb23a'), x: api.benchSpot[0], z: api.benchSpot[1], rot: 0, px: api.benchStand[0], pz: api.benchStand[1], k: 1, ringY: 3.0, ringR: .95, top: 2.3, arcY: 1.15, arcZ: api.benchSpot[1] + .6, b };
   };
@@ -154,10 +155,10 @@ export function createStationsFx(ctx, api) {
       if (!cssDone) { cssDone = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
       // the nearest unpowered station (within a few metres) gets the brick ring
       let near = -1, best = 49;
-      for (let i = 0; i < 6; i++) { const v = view(i); if (!v) continue; const p = f[HR5.POW0 + i]; if (p >= 1 && !S[i].surge) continue; const d = (px - v.px) ** 2 + (pz - v.pz) ** 2; if (d < best) { best = d; near = i; } }
+      for (let i = 0; i < 8; i++) { const v = view(i); if (!v) continue; const p = pw(f, i); if (p >= 1 && !S[i].surge) continue; const d = (px - v.px) ** 2 + (pz - v.pz) ** 2; if (d < best) { best = d; near = i; } }
       if (hold >= 0) near = hold;
-      for (let i = 0; i < 6; i++) {
-        const v = view(i); if (!v) continue; const st = S[i], p = f[HR5.POW0 + i], holding = hold === i;
+      for (let i = 0; i < 8; i++) {
+        const v = view(i); if (!v) continue; const st = S[i], p = pw(f, i), holding = hold === i;
         if (p < st.dp - .3) { Object.assign(st, newState()); st.dp = p; }                               // a new run
         if (p >= 1 && !st.powered) { st.powered = true; st.dp = 1; st.tagT = 99; }                         // powered without the event (a poked state, a reload): no show
         st.dp += (p - st.dp) * Math.min(1, dt * 14); if (Math.abs(p - st.dp) < .002) st.dp = p;
@@ -180,9 +181,9 @@ export function createStationsFx(ctx, api) {
         if (v) {
           const fx = Math.sin(f[H.FACE]), fz = Math.cos(f[H.FACE]), A = [px + fx * .35, 1.25, pz + fz * .35], tx = clamp(px, v.x - .6 * v.k, v.x + .6 * v.k), B = [tx, v.arcY, v.arcZ], seed = Math.floor(ck * 22) * 13.7 + hold;
           // three bolts, so it reads from the game camera (the hero stands close to the panel): into the front, up over the hero's head to the sign, and one that crawls along the ground to the machine's feet
-          const hi = [clamp(px + (hs(seed + 9) - .5) * 1.8, v.x - .8 * v.k, v.x + .8 * v.k), v.top - (v.m ? .35 : .2), v.arcZ + .35];
+          const hi = [clamp(px + (hs(seed + 9) - .5) * 1.8, v.x - .8 * v.k, v.x + .8 * v.k), v.top - (v.m ? .35 : .2), v.arcZ + .35 * (v.fz || 1)];
           arc(air, A, B, v.rgb, .95, seed, 7, .22); arc(air, [A[0], A[1] + .45, A[2]], hi, v.rgb, hs(seed) > .25 ? .95 : .45, seed + 40, 8, .36);
-          arc(air, [px, .14, pz + .1], [v.x + (hs(seed + 3) - .5) * 1.6 * v.k, .14, v.z + .95 * v.k], v.rgb, hs(seed + 1) > .35 ? .7 : .3, seed + 80, 6, .3);
+          arc(air, [px, .14, pz + .1], [v.x + (hs(seed + 3) - .5) * 1.6 * v.k, .14, v.z + (v.fz || 1) * .95 * v.k], v.rgb, hs(seed + 1) > .35 ? .7 : .3, seed + 80, 6, .3);
           air.put(1, B[0], B[1], B[2], 1.1 + .4 * hs(seed + 2), v.rgb[0], v.rgb[1], v.rgb[2], .55, { add: 1 }); air.put(1, A[0], A[1], A[2], .6, v.rgb[0], v.rgb[1], v.rgb[2], .4, { add: 1 });
           if (Math.random() < dt * 40) ctx.emit(3, B[0], B[1], B[2], rr(-2.5, 2.5), rr(1, 4), rr(0, 3), rr(.2, .5), rr(.04, .08), v.rgb[0] * .6 + .4, v.rgb[1] * .6 + .4, v.rgb[2] * .6 + .4, 1, 14);
           if (Math.random() < dt * 12) ctx.emit(0, v.x + rr(-.6, .6) * v.k, v.top, v.z + .2, rr(-.2, .2), rr(.8, 1.5), rr(-.2, .2), rr(.6, 1), .45, .55, .55, .6, 0, -.5);
@@ -214,7 +215,7 @@ export function createStationsFx(ctx, api) {
     // the prompt pill for H_NEAR 11: a ring and a percentage in the price slot, filled in place (no new markup each frame, or the pill's pop-in would replay)
     prompt(msg, f) {
       const pp = msg.querySelector('.pp'); if (!pp) return;
-      const id = f[H.NEARID] | 0, fl = f[H.NEARFLAG] | 0, p = f[HR5.POW0 + id], holding = (f[HR5.HOLD] | 0) === id + 1, broke = !!(fl & 16);
+      const id = f[H.NEARID] | 0, fl = f[H.NEARFLAG] | 0, p = pw(f, id), holding = (f[HR5.HOLD] | 0) === id + 1, broke = !!(fl & 16);
       if (pp.dataset.stn !== '1') { pp.dataset.stn = '1'; pp.className = 'pp stn'; pp.innerHTML = '<svg class="stn-ring" viewBox="0 0 34 34"><circle cx="17" cy="17" r="12.5" fill="none" stroke="#05040c" stroke-width="8"/><circle cx="17" cy="17" r="12.5" fill="none" stroke="#2a2638" stroke-width="5"/><circle class="stn-arc" cx="17" cy="17" r="12.5" fill="none" stroke="#ffd23a" stroke-width="5" stroke-dasharray="78.54" stroke-dashoffset="78.54" transform="rotate(-90 17 17)"/></svg><span class="stn-pct">0%</span>'; pp._arc = pp.querySelector('.stn-arc'); pp._pct = pp.querySelector('.stn-pct'); }
       const shown = broke ? 'E' : Math.floor(p * 100 + 1e-6) + '%', off = (78.54 * (1 - clamp(p, 0, 1))).toFixed(1), col = broke ? '#ff7a6a' : holding ? '#ffe58a' : '#ffd23a';
       if (pp._arc.getAttribute('stroke-dashoffset') !== off) pp._arc.setAttribute('stroke-dashoffset', off);
@@ -228,7 +229,7 @@ export function createStationsFx(ctx, api) {
     benchPowered() { return S[5].powered; },
     state: (i) => S[i],
     reset() {
-      for (let i = 0; i < 6; i++) { const v = views[i]; Object.assign(S[i], newState()); if (v && v.m) { v.m.shop.color = v.m.base; const t = v.m.live.tag; t.visible = true; } if (v && v.b) { v.b.tag.visible = true; } }
+      for (let i = 0; i < 8; i++) { const v = views[i]; Object.assign(S[i], newState()); if (v && v.m) { v.m.shop.color = v.m.base; const t = v.m.live.tag; t.visible = true; } if (v && v.b) { v.b.tag.visible = true; } }
       ringK = 0; ringBurst = -1; ringTarget = -1; if (ringBricks) for (const B of ringBricks) B.mesh.visible = false; hurtFlash = 0;
     },
   };

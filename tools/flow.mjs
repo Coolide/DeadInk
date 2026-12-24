@@ -17,9 +17,9 @@ const tap = async (code, ms = 140) => { await page.keyboard.down(code); await pa
 const goto = async (x, z, coins, settle = 350) => { await set({ 1: x, 2: z, 7: coins, 5: 100, 40: 0, 41: 0 }); await page.waitForTimeout(settle); };
 const killAll = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.evaluate(() => window.DEADINK.arm());
 await page.mouse.move(1100, 450);
-await set({ 117: 1, 118: 1, 119: 1, 120: 1, 121: 1, 122: 1 });   // the machines start dead (hold E to power them, tools/stations.mjs tests that): here they are powered so that the buying can be tested
+await set({ 117: 1, 118: 1, 119: 1, 120: 1, 121: 1, 122: 1, 7567: 1, 7568: 1 });   // (7567 and 7568: the Bandolier and Mule Kick machines, round 6)   // the machines start dead (hold E to power them, tools/stations.mjs tests that): here they are powered so that the buying can be tested
 // 1. first gate
 await set({ 7: 600, 1: -3.2, 2: 0 }); await page.waitForTimeout(500); console.log('gate1', JSON.stringify(await get())); await shot('f1-gate.png');
 // 1b. gates 2 and 3 by walking in with coins (the hero is clamped to the unlocked zones, so this comes first)
@@ -38,6 +38,12 @@ await shot('f2b-perk-maxed.png');
 // 3. Juggernog raises max hp
 await goto(-17.6, -8.9, 9000); await tap('KeyE'); await tap('KeyE'); const jg = await get(); console.log('juggernog', jg.perks, 'maxhp', jg.maxhp);
 await goto(-15.2, -8.9, 9000); await tap('KeyE'); await goto(32.65, -8.9, 9000); await tap('KeyE'); console.log('perks', JSON.stringify((await get()).perks));
+// 3b. round 6: Mule Kick (1,500 then 4,000 coins, two levels) opens the second and third gun slot; Bandolier (four levels) makes every magazine bigger
+const lv = (i) => page.evaluate((i) => window.DEADINK.state()[i], i);
+await goto(1.4, -5.1, 9000, 1500); console.log('near MULE KICK', JSON.stringify((await get()).near)); await shot('f2c-mule.png');
+for (let i = 0; i < 3; i++) { const c0 = (await get()).coins; await tap('KeyE'); console.log(' E -> mule=' + await lv(7560), 'cost=' + (c0 - (await get()).coins)); }
+await goto(42.3, -8.9, 9000, 1500); console.log('near BANDOLIER', JSON.stringify((await get()).near)); await shot('f2d-bandolier.png');
+for (let i = 0; i < 5; i++) { const c0 = (await get()).coins; await tap('KeyE'); console.log(' E -> bandolier=' + await lv(7559), 'cost=' + (c0 - (await get()).coins), 'pistol mag', (await get()).slotA[0]); }
 // 4. wall guns: SMG, shotgun, rifle, then buy the SMG again (half price ammo)
 await goto(-9.35, -9.38, 3000, 1800); console.log('near SMG', JSON.stringify((await get()).near)); await shot('f3-wall-smg.png'); await tap('KeyE'); console.log('after smg', JSON.stringify(await get()));
 await goto(4.65, -9.38, 3000, 1500); await shot('f3b-wall-shotgun.png'); await tap('KeyE'); await goto(11.65, -9.38, 3000, 1200); await shot('f3c-revolver.png'); await tap('KeyE'); await goto(25.65, -9.38, 3000); await tap('KeyE'); await goto(95.65, -9.38, 5000, 1500); await shot('f3d-raygun.png'); await tap('KeyE'); console.log('raygun slotG', JSON.stringify((await get()).slotG)); const wg = await get(); console.log('after rifle', JSON.stringify({ slotG: wg.slotG, slotA: wg.slotA, coins: wg.coins }));

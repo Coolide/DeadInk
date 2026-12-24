@@ -28,7 +28,7 @@ const tap = async (code, ms = 150) => { await page.keyboard.down(code); await pa
 // close-up camera (window.DEADINK.camera): a fixed view on a machine or the bench, for the shots that show the art; cam(null) gives the game camera back
 const cam = (x, z, o = {}) => page.evaluate(([x, z, o]) => window.DEADINK.camera(x === null ? null : { pos: [x + (o.dx || 0), o.h || 7.2, z + (o.d || 8.2)], look: [x, o.ly ?? 1.9, z - .6], fov: o.fov || 38 }), [x, z, o]);
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(800, 300);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(800, 300);
 // every event 60 to 64 the game dispatches is recorded here (the sfx package's lego.js reads them: 60 b = progress, 61 c = step 1 to 7, 63 c = how many are powered), checked at the end
 await page.evaluate(() => { window.__ev = []; const b = window.DEADINK.bfx, o = b.event.bind(b); b.event = (t, x, z, a, bb, c) => { if (t >= 60 && t <= 64) window.__ev.push([t, +x.toFixed(2), +z.toFixed(2), a, +bb.toFixed(4), c]); return o(t, x, z, a, bb, c); }; });
 await set({ 12: 6, 24: 99999, 7: 90000 }); await killAll();

@@ -16,7 +16,7 @@ const browser = await chromium.launch({ executablePath: exe(), args: ['--use-ang
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 }), page = await ctx.newPage(), zoom = await ctx.newPage();
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 // the hero stands still and cannot die; no waves
 await page.evaluate(() => { const D = window.DEADINK; const hold = () => { requestAnimationFrame(hold); const f = D.state(); f[5] = 99999; f[35] = 99999; f[10] = 0; f[24] = 0; f[12] = 4; f[3] = 0; f[4] = 0; if (window.__hero) { f[1] = window.__hero[0]; f[2] = window.__hero[1]; } f[44] = 0; D.mouse.down = false; }; requestAnimationFrame(hold); });
 // [hero x, hero z, centre x, centre z, zombies as [dx, dz] offsets]

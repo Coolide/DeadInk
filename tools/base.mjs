@@ -33,7 +33,7 @@ const prompt = () => page.evaluate(() => { const m = document.getElementById('ms
 const bhud = () => page.evaluate(() => { const b = document.getElementById('bhud'); return b ? b.innerText.replace(/\s+/g, ' ').trim() : '(no panel)'; });
 
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(1100, 450);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.evaluate(() => window.DEADINK.arm()); await page.mouse.move(1100, 450);
 await set({ 12: 3, 24: 99999, 122: 1 }); await killAll();   // zones 1 to 3 open (the dispenser is in zone 3), no waves, the workbench powered (the hold-to-power itself is tested by tools/stations.mjs)
 
 // 1. the workbench says what it needs

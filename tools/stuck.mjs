@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: exe(), args: ['--use-ang
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })).newPage();
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 // scenarios: [hero x, hero z, [zombie spawn points]]
 const scenes = {
   car: [-10, -2.5, [[-12, -10], [-10, -10], [-8, -10], [-6.5, -9.6], [-13.5, -9.2], [-11, -9.6], [-9, -9.8], [-7.5, -9.9]]],

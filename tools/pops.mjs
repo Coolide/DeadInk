@@ -9,7 +9,7 @@ const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })).newPage();
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.text().slice(0, 200)));
 await page.goto(`${base}/web/game.html`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.keyboard.press('KeyF'); await page.evaluate(() => { window.DEADINK.state()[5] = 1e6; });
+await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm()); await page.keyboard.press('KeyF'); await page.evaluate(() => { window.DEADINK.state()[5] = 1e6; });
 let n = 0;
 for (let i = 0; i < 400 && n < 5; i++) {
   await page.mouse.move(700 + 400 * Math.sin(i / 7), 450 + 250 * Math.cos(i / 5)); await page.waitForTimeout(60);

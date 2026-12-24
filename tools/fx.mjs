@@ -10,7 +10,7 @@ const page = await (await browser.newContext({ viewport: { width: 1600, height: 
 const log = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
 const shot = (n) => page.screenshot({ path: join(root, 'shots', n) });
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.evaluate(() => window.DEADINK.arm());
 const prep = (hx, hz, extra = {}) => page.evaluate(([hx, hz, extra]) => { const f = window.DEADINK.state(); f[1] = hx; f[2] = hz; f[24] = 9999; f[12] = 4; f[5] = 9999; f[35] = 9999; f[11] = 0; f[10] = 0; for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; for (let i = 0; i < 64; i++) f[2496 + i * 8] = 0; for (const [k, v] of Object.entries(extra)) f[+k] = v; }, [hx, hz, extra]);
 const zomb = (i, kind, x, z, hp = 100) => page.evaluate(([i, kind, x, z, hp]) => { const f = window.DEADINK.state(), o = 128 + i * 20; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = hp; f[o + 7] = 0; f[o + 9] = .3; f[o + 10] = .4; f[o + 12] = 100; f[o + 15] = 1; f[11] = Math.max(f[11], i + 1); }, [i, kind, x, z, hp]);
 // 1. north window

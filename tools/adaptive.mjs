@@ -18,7 +18,7 @@ async function session(throttle, fn) {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })).newPage(); const log = [];
   page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 200)));
   if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
-  await page.goto(`${base}/web/game.html`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+  await page.goto(`${base}/web/game.html`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); await page.evaluate(() => window.DEADINK.arm());
   await page.evaluate(() => { const D = window.DEADINK; const tick = () => { requestAnimationFrame(tick); const f = D.state(); f[5] = 99999; f[35] = 99999; f[12] = 4; f[13] = 5; f[14] = 5; f[15] = 9999; f[16] = 9999;
     let best = 1e9, bx = f[1] + 5, bz = f[2]; for (let i = 0; i < 100; i++) { const o = 128 + i * 20; if (!f[o]) continue; const d = (f[o + 2] - f[1]) ** 2 + (f[o + 3] - f[2]) ** 2; if (d < best) { best = d; bx = f[o + 2]; bz = f[o + 3]; } }
     const [sx, sy] = D.project(bx, 1.1, bz); D.mouse.x = sx; D.mouse.y = sy; D.mouse.moved = true; D.mouse.down = best < 1e9; if (f[9] < 8) f[9] = 8; }; requestAnimationFrame(tick); });
