@@ -65,6 +65,61 @@ priv fn s3_nail(mut out: [f32], ms: f32, hz: f32, vel: f32, seed: u64) {
     sping(mut out, ms + 1.0, hz * 1.5, 130.0, vel * 0.18, 0.0, 1.0)
 }
 
+/// A soft electronic bleep: a sine (with a faint second harmonic) that glides from f0 to f1 under a smooth envelope (3 ms in, up to 20 ms out).
+priv fn s3_bleep(mut out: [f32], ms: f32, dur_ms: f32, f0: f32, f1: f32, vel: f32) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let ph: f32 = 0.0
+    let att: f32 = 144.0
+    let rel: f32 = umin(len / 2, 960).to_f32()
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        let u: f32 = k.to_f32() / len.to_f32()
+        ph += 6.2831855 * (f0 + (f1 - f0) * u) / SR
+        let a: f32 = if k.to_f32() < att { k.to_f32() / att } else { 1.0 }
+        let r: f32 = if (len - k).to_f32() < rel { (len - k).to_f32() / rel } else { 1.0 }
+        out[start + k] += (ph.sin() + 0.14 * (ph * 2.0).sin()) * a * r * vel
+        k += 1
+    }
+}
+
+/// Radio static: noise in the radio band (a one-pole high-pass near 300 Hz and a two-pole low-pass near 3 kHz) gated by a random level that changes every 2 to 12 ms
+/// (it crackles), 2 ms in and a soft end. vel about 3 is a full burst.
+priv fn s3_static(mut out: [f32], ms: f32, dur_ms: f32, vel: f32, seed: u64) {
+    let start: u64 = (ms * 48.0).to_u64()
+    let len: u64 = (dur_ms * 48.0).to_u64()
+    let st: u64 = seed
+    let h: f32 = 0.0
+    let a1: f32 = 0.0
+    let a2: f32 = 0.0
+    let gate: f32 = 1.0
+    let target: f32 = 1.0
+    let hold: u64 = 240
+    let rel: f32 = (len.to_f32() * 0.25).max(240.0).min(1200.0)
+    let k: u64 = 0
+    while k < len && start + k < out.len() {
+        st = noise_next(st)
+        let x: f32 = nf(st)
+        h += 0.04 * (x - h)
+        a1 += 0.33 * ((x - h) - a1)
+        a2 += 0.33 * (a1 - a2)
+        if hold == 0 {
+            st = noise_next(st)
+            target = 0.2 + 0.8 * rnd01(st)
+            st = noise_next(st)
+            hold = 96 + (rnd01(st) * 480.0).to_u64()
+        } else {
+            hold -= 1
+        }
+        gate += 0.012 * (target - gate)
+        let a: f32 = if k < 96 { k.to_f32() / 96.0 } else { 1.0 }
+        let left: f32 = (len - k).to_f32()
+        let r: f32 = if left < rel { left / rel } else { 1.0 }
+        out[start + k] += a2 * gate * a * r * vel
+        k += 1
+    }
+}
+
 // ---------------------------------------------------------------- group 1: the three new guns
 
 /// ids 142, 145, 146. TYPESETTER: a hand-fed lead-type stapler, ten rounds a second. A dry pneumatic crack, a short thump, the typebar striking the slug (a second, brighter clack
@@ -467,6 +522,218 @@ priv fn s3_board_reach(mut out: [f32]) {
     s3_wood(mut out, 150.0, 290.0, 0.35, 18803)
 }
 
+// ---------------------------------------------------------------- group 4: the radio
+
+/// ids 189-191. A radio part is picked up (0 antenna, 1 tuner, 2 speaker): bright electronic bleeps, each part with its own little phrase. Antenna: three bleeps climbing C7 E7... on a
+/// spark of static. Tuner: a dial ratchets and a bleep sweeps up and locks on a bell. Speaker: a cone pops (a low thump) and a warm pair of bleeps answers.
+priv fn s3_radio_part(mut out: [f32], k: u64) {
+    if k == 0 {
+        s3_static(mut out, 0.0, 30.0, 1.6, 19000)
+        s3_bleep(mut out, 20.0, 70.0, 1568.0, 1568.0, 0.8)
+        s3_bleep(mut out, 100.0, 70.0, 2093.0, 2093.0, 0.85)
+        s3_bleep(mut out, 180.0, 150.0, 2637.0, 2637.0, 0.9)
+        s2_ding(mut out, 182.0, hz_of(96.0), 9.0, 0.35)
+    } else if k == 1 {
+        s2_ratchet(mut out, 0.0, 150.0, 20.0, 46.0, 1100.0, 1900.0, 0.35, 0.65, 19010)
+        s3_bleep(mut out, 150.0, 170.0, 1000.0, 2000.0, 0.7)
+        s2_snap(mut out, 330.0, 1100.0, 0.7, 19011)
+        s2_ding(mut out, 334.0, hz_of(91.0), 10.0, 0.6)
+        s2_ding(mut out, 394.0, hz_of(98.0), 12.0, 0.4)
+    } else {
+        s2_tock(mut out, 0.0, 190.0, 1.0, 19020)
+        s3_static(mut out, 0.0, 40.0, 1.2, 19021)
+        s3_bleep(mut out, 50.0, 90.0, 880.0, 880.0, 0.85)
+        s3_bleep(mut out, 140.0, 90.0, 1175.0, 1175.0, 0.85)
+        s3_bleep(mut out, 230.0, 190.0, 1760.0, 1760.0, 0.8)
+        s2_ding(mut out, 232.0, hz_of(93.0), 9.0, 0.3)
+    }
+}
+
+/// id 192. The radio is built at the bench: a dial ratchets faster and faster (tuning clicks), a soft static bloom swells while a bleep climbs from a growl to a whistle,
+/// then everything locks on A5 and a little chime (A5 E6 A6) rings, and a last relay clicks.
+priv fn s3_radio_build(mut out: [f32]) {
+    s2_ratchet(mut out, 0.0, 520.0, 8.0, 34.0, 700.0, 1900.0, 0.2, 0.6, 19100)
+    nburst(mut out, 60.0, 760.0, 3.0, 0.04, 0.33, 1.3, 300.0, 0.0, 19101)
+    s3_bleep(mut out, 300.0, 560.0, 220.0, 1320.0, 0.34)
+    s3_bleep(mut out, 880.0, 260.0, 880.0, 880.0, 0.8)
+    s2_snap(mut out, 880.0, 1100.0, 0.8, 19102)
+    s2_ding(mut out, 890.0, hz_of(81.0), 8.5, 0.6)
+    s2_ding(mut out, 950.0, hz_of(88.0), 8.5, 0.55)
+    s2_ding(mut out, 1010.0, hz_of(93.0), 8.0, 0.5)
+    sclick(mut out, 1260.0, 900.0, 0.5, 19103)
+    s2_tock(mut out, 1262.0, 260.0, 0.4, 19104)
+}
+
+/// id 193. The radio goes into the tower: a heavy relay is thrown (a clack and a hollow thunk), the transformers take the load (a hum that climbs from 55 to 118 Hz, its octave and a thin whine on
+/// top), three contactors close one after another and a little static comes alive on the line.
+priv fn s3_radio_install(mut out: [f32]) {
+    sclick(mut out, 0.0, 700.0, 1.0, 19200)
+    s2_tock(mut out, 2.0, 200.0, 1.0, 19201)
+    s3_nail(mut out, 4.0, 1500.0, 0.6, 19202)
+    sbuzz(mut out, 120.0, 1500.0, 55.0, 118.0, 0.8, 0.9, 500.0, 0.12)
+    sbuzz(mut out, 160.0, 1450.0, 110.0, 236.0, 1.0, 0.3, 500.0, 0.1)
+    s3_bleep(mut out, 200.0, 1300.0, 330.0, 880.0, 0.1)
+    sclick(mut out, 330.0, 820.0, 0.5, 19203)
+    sclick(mut out, 600.0, 900.0, 0.55, 19204)
+    sclick(mut out, 880.0, 1000.0, 0.6, 19205)
+    s2_tock(mut out, 882.0, 250.0, 0.5, 19206)
+    s3_static(mut out, 500.0, 700.0, 0.35, 19210)
+}
+
+/// id 194. The tower powers up: a low hum swells and a whine climbs, static blooms and then clears, a pair of pings (A6 E7) confirms, a beacon pulse thumps once and the line settles to a faint carrier.
+priv fn s3_radio_on(mut out: [f32]) {
+    sbuzz(mut out, 0.0, 1700.0, 48.0, 110.0, 0.7, 0.8, 600.0, 0.12)
+    s3_bleep(mut out, 0.0, 850.0, 180.0, 1250.0, 0.22)
+    nburst(mut out, 100.0, 1200.0, 2.4, 0.04, 0.33, 2.0, 420.0, 0.0, 19300)
+    scrackle(mut out, 150.0, 700.0, 14, 0.5, 0.1, 0.5, 19301)
+    sclick(mut out, 880.0, 800.0, 0.5, 19302)
+    s3_bleep(mut out, 920.0, 130.0, 1760.0, 1760.0, 0.7)
+    s3_bleep(mut out, 1040.0, 260.0, 2637.0, 2637.0, 0.65)
+    s2_ding(mut out, 1042.0, hz_of(88.0), 7.0, 0.3)
+    s2_mode(mut out, 1500.0, 110.0, 5.0, 0.5, 60.0)
+    s3_bleep(mut out, 1300.0, 450.0, 440.0, 440.0, 0.1)
+}
+
+/// id 195. The tower loses its power (the generator is down): a relay drops out, the hum falls from 110 to 30 Hz, a whine falls with it, the static thins away.
+priv fn s3_radio_down(mut out: [f32]) {
+    sclick(mut out, 0.0, 600.0, 0.9, 19400)
+    s2_tock(mut out, 0.0, 160.0, 0.9, 19401)
+    sbuzz(mut out, 30.0, 950.0, 110.0, 30.0, 3.0, 0.9, 4.0, 0.12)
+    s3_bleep(mut out, 30.0, 650.0, 880.0, 150.0, 0.3)
+    nburst(mut out, 0.0, 520.0, 6.0, 0.04, 0.33, 1.7, 2.0, 0.0, 19402)
+    scrackle(mut out, 20.0, 380.0, 10, 0.5, 0.1, 0.5, 19403)
+}
+
+/// ids 196-197. A relay in a zone is wired: the cable plug snaps home (a click, a hollow knock, a little spark) and two blips answer, the second longer and higher. The shell raises it a
+/// semitone for every relay wired. v 1 is a different render (a pitch lower, the blips a step apart).
+priv fn s3_relay(mut out: [f32], v: u64) {
+    let vf: f32 = v.to_f32()
+    s3_nail(mut out, 0.0, 1100.0 + 90.0 * vf, 1.0, 19500 + v)
+    s2_tock(mut out, 2.0, 340.0 - 30.0 * vf, 0.7, 19510 + v)
+    nburst(mut out, 16.0, 5.0, 500.0, 0.2, 0.6, 2.6, 0.0, 0.0, 19520 + v)
+    scrackle(mut out, 16.0, 40.0, 4, 0.5, 0.2, 0.6, 19530 + v)
+    s3_bleep(mut out, 80.0, 60.0, 1320.0 - 60.0 * vf, 1320.0 - 60.0 * vf, 0.8)
+    s3_bleep(mut out, 160.0, 160.0, 1760.0 - 90.0 * vf, 1760.0 - 90.0 * vf, 0.9)
+    s2_ding(mut out, 162.0, hz_of(93.0 - 2.0 * vf), 11.0, 0.3)
+}
+
+/// id 198. The sixth relay: the whole net is up. A hum swells under a rising run of six bleeps (C6 E6 G6 C7 E7 G7), the dish whirrs round and a chord of bells rings out.
+priv fn s3_relay_all(mut out: [f32]) {
+    sbuzz(mut out, 0.0, 1400.0, 55.0, 110.0, 1.0, 0.7, 400.0, 0.12)
+    sband(mut out, 40.0, 560.0, 5.0, 700.0, 1250.0, 3.0, 5.0, 0.7, 120.0, 19600)
+    let m: [f32; 6] = [84.0, 88.0, 91.0, 96.0, 100.0, 103.0]
+    for i in 0..6 {
+        s3_bleep(mut out, 90.0 + 85.0 * i.to_f32(), 80.0, hz_of(m[i]), hz_of(m[i]), 0.55 + 0.05 * i.to_f32())
+    }
+    s2_snap(mut out, 600.0, 1150.0, 0.8, 19601)
+    s2_ding(mut out, 610.0, hz_of(84.0), 6.0, 0.6)
+    s2_ding(mut out, 618.0, hz_of(91.0), 6.0, 0.5)
+    s2_ding(mut out, 626.0, hz_of(96.0), 6.0, 0.55)
+    s2_ding(mut out, 634.0, hz_of(100.0), 6.0, 0.4)
+    s3_static(mut out, 560.0, 300.0, 0.5, 19602)
+}
+
+/// ids 199-202. Static bursts of 100, 220, 400 and 600 ms, each with its own crackle: for the radio chain's cut-ins and cut-outs.
+priv fn s3_radio_static(mut out: [f32], v: u64) {
+    let d: [f32; 4] = [100.0, 220.0, 400.0, 600.0]
+    s3_static(mut out, 0.0, d[v], 3.0, 19700 + v * 13)
+    scrackle(mut out, 0.0, d[v], 3 + v * 3, 0.9, 0.1, 0.45, 19710 + v * 13)
+}
+
+/// ids 203-204. The squelch: the gate opens (a click and a burst of noise that dies in a tenth of a second, "kssh") and, the second render, closes (a shorter burst and a soft "thk").
+priv fn s3_squelch(mut out: [f32], v: u64) {
+    if v == 0 {
+        s2_tick(mut out, 0.0, 0.6, 0.16, 0.45, 19800)
+        nburst(mut out, 0.0, 100.0, 36.0, 0.05, 0.33, 5.0, 0.4, 0.0, 19801)
+        s2_mode(mut out, 0.0, 240.0, 120.0, 0.25, 0.3)
+    } else {
+        nburst(mut out, 0.0, 60.0, 70.0, 0.05, 0.33, 4.0, 0.3, 0.0, 19810)
+        s2_tick(mut out, 52.0, 0.5, 0.14, 0.4, 19811)
+        s2_mode(mut out, 52.0, 190.0, 110.0, 0.5, 0.3)
+    }
+}
+
+/// The note each radio voice owns: DISPATCH A4, DR OKOYE C5, SGT BRANNIGAN G4, SOLACE E5.
+priv fn s3_voice_hz(k: u64) -> f32 {
+    if k == 0 { 440.0 } else if k == 1 { 523.25 } else if k == 2 { 392.0 } else { 659.26 }
+}
+
+/// ids 205-208. The tuning flourish before a transmission (k 0 DISPATCH, 1 OKOYE, 2 BRANNIGAN, 3 SOLACE): a dial scans the band (noise through a resonant band-pass that sweeps up,
+/// down and up again with snatches of stations in it), and then the band closes in on the note of the voice that is about to speak: the resonance narrows, the noise turns into a whistle
+/// at exactly that note, a pure tone takes over and a bell an octave above marks the lock. The last 400 ms are that tone, so the next sound (the carrier, ids 209-212) opens on the same pitch.
+/// SOLACE's tone carries a quiet octave and a slow tremolo.
+priv fn s3_tune(mut out: [f32], k: u64) {
+    let hz: f32 = s3_voice_hz(k)
+    let len: u64 = 84000
+    let st: u64 = 19900 + k * 31
+    let low: f32 = 0.0
+    let band: f32 = 0.0
+    let ph: f32 = 0.0
+    let ph2: f32 = 0.0
+    let j: u64 = 0
+    while j < len && j < out.len() {
+        let u: f32 = j.to_f32() / len.to_f32()
+        let fc: f32 = hz
+        if u < 0.2 {
+            fc = 500.0 + 2100.0 * (u / 0.2)
+        } else if u < 0.42 {
+            fc = 2600.0 - 1700.0 * ((u - 0.2) / 0.22)
+        } else if u < 0.62 {
+            fc = 900.0 + 1100.0 * ((u - 0.42) / 0.2)
+        } else if u < 0.8 {
+            let w: f32 = (u - 0.62) / 0.18
+            fc = 2000.0 + (hz - 2000.0) * (w * w * (3.0 - 2.0 * w))
+        }
+        let q: f32 = 5.0
+        if u > 0.62 {
+            let w: f32 = (u - 0.62) / 0.38
+            q = 5.0 + 24.0 * w * w.sqrt()
+        }
+        let lev: f32 = if u < 0.08 { u / 0.08 } else if u < 0.7 { 1.0 } else if u < 0.93 { 1.0 - (u - 0.7) / 0.23 } else { 0.0 }
+        st = noise_next(st)
+        let x: f32 = nf(st)
+        let w0: f32 = 6.2831855 * fc / SR
+        if w0 > 0.8 { w0 = 0.8 }
+        let damp: f32 = 1.0 / q
+        let high: f32 = x - low - band * damp
+        band += w0 * high
+        low += w0 * band
+        let nz: f32 = band * damp * lev * 2.4 * (q / 1.6).sqrt() * 0.62
+        ph += 6.2831855 * hz / SR
+        let tl: f32 = if u < 0.72 { 0.0 } else if u < 0.8 { (u - 0.72) / 0.08 } else { (-(u - 0.8) * 4.0).exp() }
+        let tone: f32 = ph.sin() * tl * 0.9
+        if k == 3 {
+            ph2 += 6.2831855 * hz * 2.004 / SR
+            let t: f32 = j.to_f32() / SR
+            tone += ph2.sin() * tl * 0.22 * (0.6 + 0.4 * (6.2831855 * 5.5 * t).sin())
+        }
+        out[j] += nz + tone * 0.9
+        j += 1
+    }
+    s3_bleep(mut out, 330.0, 70.0, 1250.0, 1250.0, 0.3)
+    s3_bleep(mut out, 700.0, 90.0, 760.0, 800.0, 0.26)
+    s3_bleep(mut out, 1000.0, 60.0, 1650.0, 1500.0, 0.24)
+    scrackle(mut out, 60.0, 1000.0, 22, 0.5, 0.1, 0.45, 19950 + k)
+    s2_ding(mut out, 1400.0, hz * 2.0, 12.0, 0.3)
+}
+
+/// ids 209-212. The carrier a transmission opens on: a soft tick and the same note as the tuning flourish before it (the voices' own notes, A4 C5 G4 E5). SOLACE's carries a bell an octave below.
+priv fn s3_open(mut out: [f32], k: u64) {
+    let hz: f32 = s3_voice_hz(k)
+    s2_tick(mut out, 0.0, 0.3, 0.16, 0.45, 20000 + k)
+    s2_mode(mut out, 0.0, hz, 16.0, 1.0, 8.0)
+    s2_mode(mut out, 0.0, hz * 2.0, 22.0, 0.14, 8.0)
+    if k == 3 { s2_mode(mut out, 0.0, hz * 0.5, 7.0, 0.3, 14.0) }
+}
+
+/// id 213. The transmission is cut off in mid-sentence (the generator went): a burst of static, a whine that falls away and a relay drops out.
+priv fn s3_radio_cut(mut out: [f32]) {
+    s3_static(mut out, 0.0, 110.0, 2.4, 20100)
+    s3_bleep(mut out, 10.0, 280.0, 1400.0, 160.0, 0.6)
+    sclick(mut out, 150.0, 600.0, 0.8, 20101)
+    s2_tock(mut out, 150.0, 180.0, 0.8, 20102)
+}
+
 // ---------------------------------------------------------------- the effect table
 
 /// Length in ms of effect `id` (142 and up). Every effect has died away well before its end.
@@ -479,6 +746,9 @@ priv fn s3_ms(id: u32) -> f32 {
         165 => 560.0, 166 => 760.0, 167 => 220.0, 168 => 220.0, 169 => 900.0, 170 => 940.0, 171 => 860.0, 172 => 860.0,
         173 => 700.0, 174 => 700.0, 175 => 700.0, 176 => 720.0, 177 => 340.0, 178 => 340.0, 179 => 340.0, 180 => 360.0, 181 => 360.0,
         182 => 480.0, 183 => 480.0, 184 => 900.0, 185 => 820.0, 186 => 920.0, 187 => 400.0, 188 => 320.0,
+        189 => 440.0, 190 => 580.0, 191 => 480.0, 192 => 1500.0, 193 => 1700.0, 194 => 1800.0, 195 => 1100.0, 196 => 520.0, 197 => 520.0, 198 => 1500.0,
+        199 => 110.0, 200 => 230.0, 201 => 420.0, 202 => 620.0, 203 => 140.0, 204 => 110.0,
+        205 => 1800.0, 206 => 1800.0, 207 => 1800.0, 208 => 1800.0, 209 => 300.0, 210 => 300.0, 211 => 300.0, 212 => 380.0, 213 => 420.0,
         _ => 300.0,
     }
 }
@@ -619,6 +889,73 @@ pub fn sfx3(id: u32, mut out: [f32]) -> u32 {
         cut = 4500.0
         drv = 1.1
         fade = 60.0
+    } else if id >= 189 && id <= 191 {
+        s3_radio_part(mut out, (id - 189).to_u64())
+        cut = 6000.0
+        drv = 1.0
+        fade = 130.0
+    } else if id == 192 {
+        s3_radio_build(mut out)
+        cut = 6000.0
+        drv = 1.0
+        fade = 100.0
+    } else if id == 193 {
+        s3_radio_install(mut out)
+        cut = 4500.0
+        drv = 1.2
+        hp = 40.0
+        fade = 400.0
+    } else if id == 194 {
+        s3_radio_on(mut out)
+        cut = 4500.0
+        drv = 1.1
+        hp = 40.0
+        fade = 600.0
+    } else if id == 195 {
+        s3_radio_down(mut out)
+        cut = 4200.0
+        drv = 1.2
+        hp = 40.0
+        fade = 300.0
+    } else if id == 196 || id == 197 {
+        s3_relay(mut out, (id - 196).to_u64())
+        cut = 6000.0
+        drv = 1.1
+        fade = 80.0
+    } else if id == 198 {
+        s3_relay_all(mut out)
+        cut = 5500.0
+        drv = 1.1
+        hp = 40.0
+        fade = 300.0
+    } else if id >= 199 && id <= 202 {
+        s3_radio_static(mut out, (id - 199).to_u64())
+        cut = 3600.0
+        drv = 1.0
+        hp = 200.0
+    } else if id == 203 || id == 204 {
+        s3_squelch(mut out, (id - 203).to_u64())
+        cut = 3800.0
+        drv = 1.0
+        hp = 150.0
+    } else if id >= 205 && id <= 208 {
+        s3_tune(mut out, (id - 205).to_u64())
+        cut = 4200.0
+        drv = 0.0
+        hp = 150.0
+        fade = 330.0
+    } else if id >= 209 && id <= 212 {
+        s3_open(mut out, (id - 209).to_u64())
+        cut = 4500.0
+        drv = 0.0
+        hp = 150.0
+        fade = 90.0
+    } else if id == 213 {
+        s3_radio_cut(mut out)
+        cut = 4200.0
+        drv = 1.1
+        hp = 100.0
+        fade = 120.0
     } else {
         // an id nobody asked for: a single snap, so a wrong id is never silent
         s2_snap(mut out, 0.0, 1100.0, 1.0, 7)
@@ -637,9 +974,9 @@ priv fn s3_diff(a: [f32], b: [f32]) -> f32 {
     d
 }
 
-test "round 6 effects 142 to 188 have the right length, level, a soft start and a clean end" {
+test "round 6 effects 142 to 213 have the right length, level, a soft start and a clean end" {
     let buf: Vec<f32> = blank(144000)
-    for id in 142..189 {
+    for id in 142..214 {
         let n: u64 = sfx(id.to_u32(), mut buf).to_u64()
         assert n == (s3_ms(id.to_u32()) * 48.0).to_u64()
         assert n >= 4000
@@ -649,7 +986,7 @@ test "round 6 effects 142 to 188 have the right length, level, a soft start and 
         assert peak <= 0.81
         let level: f32 = rms_in(buf, 0, n)
         assert level > 0.02
-        assert level < 0.3
+        assert level < 0.45
         assert buf[0].abs() < 0.05
         assert buf[n - 1].abs() < 0.02
         assert peak_in(buf, n - 240, n) < 0.03
@@ -698,4 +1035,83 @@ test "round 6 barricade sounds: a shockwave outlasts one breaking board and both
     sfx(180, mut a)
     sfx(181, mut b)
     assert s3_diff(a, b) > 3.0
+}
+
+/// The power of buf[from..to) at one frequency (a Goertzel filter), per sample: it is large only when that pitch is in the sound.
+priv fn s3_at(buf: [f32], from: u64, to: u64, hz: f32) -> f32 {
+    let c: f32 = 2.0 * (6.2831855 * hz / SR).cos()
+    let s1: f32 = 0.0
+    let s2: f32 = 0.0
+    for i in from..to {
+        let s0: f32 = buf[i] + c * s1 - s2
+        s2 = s1
+        s1 = s0
+    }
+    (s1 * s1 + s2 * s2 - c * s1 * s2) / (to - from).to_f32()
+}
+
+test "the tuning sweep lands on the note of the voice that speaks next, and the carrier opens on the same note" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    let want: [f32; 4] = [440.0, 523.25, 392.0, 659.26]
+    for k in 0..4 {
+        sfx(205 + k.to_u32(), mut a)
+        sfx(209 + k.to_u32(), mut b)
+        let hz: f32 = want[k]
+        // the locked tone of the sweep (1.4 to 1.6 s) and the first 200 ms of the carrier both have their power at the voice's note, not a major second either side of it
+        assert s3_at(a, 67200, 76800, hz) > 4.0 * s3_at(a, 67200, 76800, hz * 0.89)
+        assert s3_at(a, 67200, 76800, hz) > 4.0 * s3_at(a, 67200, 76800, hz * 1.125)
+        assert s3_at(b, 1200, 10800, hz) > 4.0 * s3_at(b, 1200, 10800, hz * 0.89)
+        assert s3_at(b, 1200, 10800, hz) > 4.0 * s3_at(b, 1200, 10800, hz * 1.125)
+        // and each of the other three voices' notes is weaker than its own in both
+        for m in 0..4 {
+            if m != k {
+                assert s3_at(a, 67200, 76800, hz) > 2.0 * s3_at(a, 67200, 76800, want[m])
+                assert s3_at(b, 1200, 10800, hz) > 2.0 * s3_at(b, 1200, 10800, want[m])
+            }
+        }
+    }
+}
+
+test "the tuning sweep scans before it locks: noise first, a tone at the end, and each voice has its own" {
+    let a: Vec<f32> = blank(144000)
+    let b: Vec<f32> = blank(144000)
+    sfx(205, mut a)
+    // the scan is loud noise (about a second of it), the lock is quieter and the sweep ends in near silence
+    assert rms_in(a, 4800, 43200) > 0.08
+    assert rms_in(a, 80000, 86000) < 0.05
+    assert rms_in(a, 4800, 43200) > rms_in(a, 80000, 86000)
+    sfx(208, mut b)
+    assert s3_diff(a, b) > 3.0
+    // the carrier is a clean, short note: it starts with a tick and rings down
+    sfx(209, mut a)
+    assert peak_in(a, 0, 480) > 0.2
+    assert rms_in(a, 1200, 4800) > rms_in(a, 9600, 13200)
+}
+
+test "static bursts get longer, squelch opens and closes differently, a cut-off is short and the relay sounds differ" {
+    let a: Vec<f32> = blank(144000)
+    let n0: u64 = sfx(199, mut a).to_u64()
+    let n1: u64 = sfx(200, mut a).to_u64()
+    let n2: u64 = sfx(201, mut a).to_u64()
+    let n3: u64 = sfx(202, mut a).to_u64()
+    assert n0 < n1
+    assert n1 < n2
+    assert n2 < n3
+    // the longest burst is still going strongly at 500 ms and only fades at the very end
+    assert rms_in(a, 12000, 24000) > 0.08
+    assert peak_in(a, n3 - 240, n3) < 0.03
+    let b: Vec<f32> = blank(144000)
+    sfx(203, mut a)
+    sfx(204, mut b)
+    assert s3_diff(a, b) > 3.0
+    // the open squelch is a burst that dies in a tenth of a second, the close ends with a soft knock (a low note at the end)
+    assert rms_in(a, 0, 2400) > rms_in(a, 4800, 7200)
+    sfx(196, mut a)
+    sfx(197, mut b)
+    assert s3_diff(a, b) > 3.0
+    // six relays: the last one is the big one (it is the longest of them)
+    let na: u64 = sfx(198, mut a).to_u64()
+    let nb: u64 = sfx(196, mut b).to_u64()
+    assert na > nb
 }

@@ -69,6 +69,9 @@ export const SFX6 = {   // name: id
   slot_up2: 165, slot_up3: 166, slot_locked: 167, slot_locked2: 168, perk_bandolier: 169, perk_mulekick: 170, powered_band: 171, powered_mule: 172,
   hammer1: 173, hammer2: 174, hammer3: 175, hammer4: 176, board_creak: 177, board_creak2: 178, board_creak3: 179, board_scratch: 180, board_scratch2: 181,
   board_break: 182, board_break2: 183, board_smash: 184, board_full: 185, craft_kit: 186, window_climb: 187, board_reach: 188,
+  radio_part0: 189, radio_part1: 190, radio_part2: 191, radio_build: 192, radio_install: 193, radio_on: 194, radio_down: 195, radio_relay: 196, radio_relay2: 197, radio_relay_all: 198,
+  radio_static: 199, radio_static2: 200, radio_static3: 201, radio_static4: 202, radio_squelch: 203, radio_squelch2: 204,
+  radio_tune: 205, radio_tune_okoye: 206, radio_tune_brannigan: 207, radio_tune_solace: 208, radio_open: 209, radio_open_okoye: 210, radio_open_brannigan: 211, radio_open_solace: 212, radio_cut: 213,
   //SFX6-END
 };
 export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
@@ -77,6 +80,9 @@ export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 p
   punch_thud: 0.55, trunk_dent: 0.55, trunk_rattle: 0.45, trunk_open: 0.65, gun_get: 0.6,
   slot_up2: 0.55, slot_up3: 0.6, slot_locked: 0.4, perk_bandolier: 0.55, perk_mulekick: 0.55, powered_band: 0.62, powered_mule: 0.62,
   hammer1: 0.55, hammer2: 0.55, hammer3: 0.55, hammer4: 0.6, board_creak: 0.5, board_scratch: 0.4, board_break: 0.7, board_smash: 0.8, board_full: 0.6, craft_kit: 0.55, window_climb: 0.45, board_reach: 0.5,
+  radio_part0: 0.32, radio_part1: 0.32, radio_part2: 0.32, radio_build: 0.6, radio_install: 0.7, radio_on: 0.65, radio_down: 0.6, radio_relay: 0.55, radio_relay_all: 0.65,
+  radio_static: 0.35, radio_static2: 0.35, radio_static3: 0.35, radio_static4: 0.35, radio_squelch: 0.4, radio_squelch2: 0.4,
+  radio_tune: 0.42, radio_tune_okoye: 0.42, radio_tune_brannigan: 0.42, radio_tune_solace: 0.42, radio_open: 0.45, radio_open_okoye: 0.45, radio_open_brannigan: 0.45, radio_open_solace: 0.45, radio_cut: 0.5,
   //VOL6-END
 };
 export const GAP6 = {   // name: minimum seconds between two plays
@@ -84,6 +90,7 @@ export const GAP6 = {   // name: minimum seconds between two plays
   punch_miss0: 0.08, punch_miss1: 0.08, punch_miss2: 0.08, punch_hit0: 0.06, punch_hit1: 0.06, punch_hit2: 0.06,
   punch_thud: 0.08, trunk_dent: 0.08, trunk_rattle: 0.2, slot_locked: 0.12,
   hammer1: 0.2, hammer2: 0.2, hammer3: 0.2, hammer4: 0.2, board_creak: 0.12, board_scratch: 0.15, board_break: 0.1, board_smash: 0.2, window_climb: 0.15, board_reach: 0.2,
+  radio_relay: 0.2, radio_static: 0.05, radio_static2: 0.05, radio_static3: 0.05, radio_static4: 0.05, radio_squelch: 0.05, radio_squelch2: 0.05, radio_cut: 0.3,
   //GAP6-END
 };
 export const VARIANTS6 = {   // name: [names of renders to pick from at random, never the same one twice in a row]
@@ -91,6 +98,7 @@ export const VARIANTS6 = {   // name: [names of renders to pick from at random, 
   punch_hit0: ['punch_hit0', 'punch_hit0b'], punch_hit1: ['punch_hit1', 'punch_hit1b'], punch_thud: ['punch_thud', 'punch_thud2'],
   trunk_dent: ['trunk_dent', 'trunk_dent2', 'trunk_dent3'], slot_locked: ['slot_locked', 'slot_locked2'],
   board_creak: ['board_creak', 'board_creak2', 'board_creak3'], board_scratch: ['board_scratch', 'board_scratch2'], board_break: ['board_break', 'board_break2'],
+  radio_relay: ['radio_relay', 'radio_relay2'], radio_static: ['radio_static', 'radio_static2', 'radio_static3', 'radio_static4'],
   //VARIANTS6-END
 };
 Object.assign(SFX2, SFX6); Object.assign(VOL2, VOL6); Object.assign(GAP2, GAP6); Object.assign(VARIANTS2, VARIANTS6);
