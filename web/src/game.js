@@ -9,6 +9,7 @@ import { Sound, TRACK_NAMES } from './audio.js';
 import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
 import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
+import { makeSaboteur } from './base_art.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
@@ -40,10 +41,11 @@ const hero = makeHero(scene); let heroGun = '';
 const aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
 
 // ---------------------------------------------------------------- zombie, pickup and corpse pools
-const KINDS = ['shambler', 'runner', 'brute', 'pressman'], pool = { shambler: [], runner: [], brute: [], pressman: [] }; let variant = 0;
-const takeZ = (kind) => { const z = pool[kind].pop() || makeZombie(kind, scene, variant++); z.g.visible = true; return z; };
+const KINDS = ['shambler', 'runner', 'brute', 'pressman', 'saboteur'], pool = { shambler: [], runner: [], brute: [], pressman: [], saboteur: [] }; let variant = 0;
+const takeZ = (kind) => { const z = pool[kind].pop() || (kind === 'saboteur' ? makeSaboteur(scene, variant++) : makeZombie(kind, scene, variant++)); z.g.visible = true; return z; };
 const freeZ = (z) => { if (z.hullOn) setOutline(z, false); z.g.visible = false; z.g.rotation.set(0, 0, 0); z.g.scale.set(1, 1, 1); z.g.position.y = 0; pool[z.kind].push(z); };
 for (const [k, n] of [['shambler', 22], ['runner', 10], ['brute', 5], ['pressman', 1]]) for (let i = 0; i < n; i++) freeZ(makeZombie(k, scene, variant++));
+freeZ(makeSaboteur(scene, variant++));
 const slotZ = new Array(ZN).fill(null), bornZ = new Float32Array(ZN), yawZ = new Float32Array(ZN), siteZ = new Uint8Array(ZN), corpses = [];
 const siteOf = (x, z) => z < -9 ? 1 : x < -18 ? 2 : z > 6.8 ? 3 : 0;   // where it came in: 1 north window, 2 west window, 3 manhole, 0 anywhere else
 // the red outline on the zombie under your aim: each part gets a slightly fattened, back-faced copy that is only shown on the one you are aiming at
@@ -320,7 +322,7 @@ function handleEvents(f) {
       bloodDecals.add(x, z, rr(1.7, 2.5) * (big ? 1.6 : 1), rr(0, TAU), 1); for (let k = 0; k < (big ? 6 : 3); k++) bloodDecals.add(x + b * rr(.5, 3) + rr(-.8, .8), z + c * rr(.5, 3) + rr(-.8, .8), rr(.9, 1.9), rr(0, TAU), rr(.65, 1));
       killFlash = .16; killX = x; killZ = z; freeze = Math.max(freeze, kind === 3 ? .22 : big ? .07 : .028); shake += kind === 3 ? 1.1 : big ? .35 : .09;
       sound.play('kill', { pan: pan(x), gain: big ? 1.25 : 1, rate: big ? .8 : 1 }); crossFx('kill'); sound.play('splat', { pan: pan(x) });
-      scorePop([100, 150, 600, 5000][kind] * combo, x, 2.2, z, combo, kind, b, c);
+      scorePop([100, 150, 600, 5000, 900][kind] * combo, x, 2.2, z, combo, kind, b, c);
       for (let k = 0; k < (big ? 16 : 6); k++) emit(1, x + rr(-.3, .3), rr(1.2, 2), z + rr(-.3, .3), rr(-2.6, 2.6) + b * 2, rr(3.5, 7.5), rr(-2.6, 2.6) + c * 2, rr(.45, .85), rr(.14, .26), 1, .85, .28, 1, 11);
     } else if (t === EV.PICKUP) {
       const kind = a | 0;
@@ -397,7 +399,7 @@ function updateCorpses(dt) {
 }
 let aimTarget = -1;
 function updateZombies(f, dt) {
-  aimTarget = -1; if (mode === 'play' && mouse.moved) { let bd = 1e9; const ax = f[H.IN_AX], az = f[H.IN_AZ]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const r = [.62, .55, 1.0, 2.1][f[o + 1] | 0] + .4, d = (f[o + 2] - ax) ** 2 + (f[o + 3] - az) ** 2; if (d < r * r && d < bd) { bd = d; aimTarget = i; } } }
+  aimTarget = -1; if (mode === 'play' && mouse.moved) { let bd = 1e9; const ax = f[H.IN_AX], az = f[H.IN_AZ]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const r = [.62, .55, 1.0, 2.1, .66][f[o + 1] | 0] + .4, d = (f[o + 2] - ax) ** 2 + (f[o + 3] - az) ** 2; if (d < r * r && d < bd) { bd = d; aimTarget = i; } } }
   OUTM.uniforms.uGlow.value = 1.3 + .5 * Math.sin(clockT * 13); el.cross.style.setProperty('--c', aimTarget >= 0 ? '#ff3a2e' : '#fff');
   for (let i = 0; i < ZN; i++) {
     const o = ZB + i * ZS; let z = slotZ[i];
@@ -424,6 +426,7 @@ function updatePickups(f, dt) {
   let nc = 0, ns = 0, nk = 0; const t = clockT, M = drops;
   for (let i = 0; i < PN; i++) {
     const o = PB + i * PS; let g = slotP[i];
+    if (f[o] && f[o + 1] === 8) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts: basefx.js draws them
     if (f[o]) {
       const kind = f[o + 1] | 0, x = f[o + 2], z = f[o + 3], ph = f[o + 6], val = f[o + 4], life = f[o + 5], age = (kind === 0 ? 40 : 16) - life;
       const u = Math.min(1, age / .5), b2 = Math.max(0, age - .5) / .22, rise = Math.sin(u * Math.PI) * (1 - u * .35) * 1.5 + (b2 < 1 ? Math.sin(b2 * Math.PI) * .3 : 0), blink = life > 4 || Math.floor(t * 9) % 2 === 0;
@@ -564,7 +567,7 @@ function frame(ts) {
     // a health bar over every zombie that has been hurt, and always over the big ones
     for (let i = 0; i < ZN; i++) {
       const o = ZB + i * ZS; if (!f[o]) continue; const hp = f[o + 6], mx = f[o + 12], k = f[o + 1] | 0; if (mx <= 0 || (hp >= mx - .001 && k < 2) || k === 3) continue;
-      const fr = clamp(hp / mx, 0, 1), w = k === 2 ? 1.7 : 1.0, h = k === 2 ? .16 : .11, y = [2.5, 2.25, 3.3][k], x = f[o + 2], zz = f[o + 3] + .05;
+      const fr = clamp(hp / mx, 0, 1), w = k === 2 ? 1.7 : 1.0, h = k === 2 ? .16 : .11, y = [2.5, 2.25, 3.3, 0, 2.6][k], x = f[o + 2], zz = f[o + 3] + .05;
       air.put(3, x, y, zz, w * 2 + .16, 0, 0, 0, .85, { sy: h * 2 + .09 });
       air.put(3, x, y, zz + .02, w * 2, .16, .05, .06, 1, { sy: h * 2 });
       if (fr > .01) air.put(3, x - w / 2 * (1 - fr), y, zz + .04, w * 2 * fr, 1, .2 + .62 * fr * fr, .16 + .2 * fr, 1, { sy: h * 2 });

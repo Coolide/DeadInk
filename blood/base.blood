@@ -15,9 +15,12 @@ const H_SABN: u64 = 110
 const H_PLACEOK: u64 = 111
 const H_PLACEWHY: u64 = 112
 const H_TNUM: u64 = 113
+const H_PLACEX: u64 = 114
+const H_PLACEZ: u64 = 115
 // H_PARTS: bit mask of the generator parts collected (0 engine, 1 coil, 2 pistons, 3 fuel tank). H_GEN: 0 not built, 1 built and carried, 2 installed and running, 3 installed but broken.
 // H_KITS: turret kits carried. H_TAMMO: turret ammo crates carried. H_PLACE: 1 while placing a turret (the shell sets it, the sim clears it). H_SABT: seconds to the next saboteur. H_SABN: saboteurs alive.
-// H_PLACEOK: 1 when a turret could be put at the aim point right now. H_PLACEWHY: why not (0 fine, 1 no kit, 2 too far, 3 inside a prop, 4 outside the open zones, 5 near another turret, 6 near the hero, 7 on the pad). H_TNUM: turrets standing.
+// H_PLACEX and H_PLACEZ: the spot on the ground under the cursor while placing (the shell writes them; the gun's aim point is at chest height, half a metre off).
+// H_PLACEOK: 1 when a turret could be put at that spot right now. H_PLACEWHY: why not (0 fine, 1 no kit, 2 too far, 3 inside a prop, 4 outside the open zones, 5 near another turret, 6 near the hero, 7 on the pad). H_TNUM: turrets standing.
 // the base block (GB): 0 the generator's collider slot + 1, 1 the distance map to the generator is up to date, 2 seconds to the next generator-hit event, 3 and 4 where the generator stands
 const BG_COL: u64 = 0
 const BG_FD2: u64 = 1
@@ -201,19 +204,13 @@ fn base_collect_parts(mut s: [f32]) {
 }
 
 // ---------------------------------------------------------------- placing a turret
-/// Can a turret stand at (x, z)? 0 when it can, else why not: 2 too far, 3 inside a prop, 4 outside the open zones, 5 near another turret, 6 near the hero, 7 on the pad.
+/// Can a turret stand at (x, z)? 0 when it can, else why not: 2 too far, 5 near another turret, 3 inside a prop, 4 outside the open zones, 6 near the hero, 7 on the pad.
 fn base_place_why(s: [f32], x: f32, z: f32) -> u64 {
     let hx: f32 = x - s[H_PX]
     let hz: f32 = z - s[H_PZ]
     let why: u64 = 0
     if hx * hx + hz * hz > 81.0 { why = 2 }
-    if why == 0 {
-        for i in 0..CN { if inside_prop(s, CB + i * CS, x, z, 0.5) { why = 3 } }
-    }
-    if why == 0 {
-        let (cx, cz) = clamp_xz(s, x, z, 0.5)
-        if (cx - x).abs() > 0.05 || (cz - z).abs() > 0.05 { why = 4 }
-    }
+    // another turret first: its own collider would otherwise say "in the way"
     if why == 0 {
         for t in 0..TN {
             let o: u64 = TB + t * TS
@@ -223,6 +220,13 @@ fn base_place_why(s: [f32], x: f32, z: f32) -> u64 {
                 if dx * dx + dz * dz < 9.0 { why = 5 }
             }
         }
+    }
+    if why == 0 {
+        for i in 0..CN { if inside_prop(s, CB + i * CS, x, z, 0.5) { why = 3 } }
+    }
+    if why == 0 {
+        let (cx, cz) = clamp_xz(s, x, z, 0.5)
+        if (cx - x).abs() > 0.05 || (cz - z).abs() > 0.05 { why = 4 }
     }
     if why == 0 && hx * hx + hz * hz < 1.0 { why = 6 }
     if why == 0 {
@@ -234,7 +238,7 @@ fn base_place_why(s: [f32], x: f32, z: f32) -> u64 {
 fn base_place_step(mut s: [f32]) {
     if s[H_PLACE] > 0.5 && s[H_KITS] < 0.5 { s[H_PLACE] = 0.0 }
     if s[H_PLACE] > 0.5 {
-        let why: u64 = base_place_why(s, s[H_IN_AX], s[H_IN_AZ])
+        let why: u64 = base_place_why(s, s[H_PLACEX], s[H_PLACEZ])
         s[H_PLACEWHY] = why.to_f32()
         s[H_PLACEOK] = if why == 0 { 1.0 } else { 0.0 }
     } else {
@@ -246,10 +250,10 @@ fn base_place_step(mut s: [f32]) {
         base_try_place(mut s)
     }
 }
-/// The place key was pressed: put a turret at the aim point if the rules allow it.
+/// The place key was pressed: put a turret at the spot under the cursor if the rules allow it.
 fn base_try_place(mut s: [f32]) {
-    let x: f32 = s[H_IN_AX]
-    let z: f32 = s[H_IN_AZ]
+    let x: f32 = s[H_PLACEX]
+    let z: f32 = s[H_PLACEZ]
     let why: u64 = if s[H_KITS] < 0.5 { 1 } else { base_place_why(s, x, z) }
     if why > 0 {
         emit(mut s, E_DENY, s[H_PX], s[H_PZ], 6.0, why.to_f32(), 0.0)
@@ -946,14 +950,14 @@ test "a turret goes where the rules allow, and says why when it cannot" {
     s[H_KITS] = 2.0
     s[H_PLACE] = 1.0
     // where it stands is judged every step so the shell can colour the ghost
-    s[H_IN_AX] = -12.0
-    s[H_IN_AZ] = 3.0
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 3.0
     step(mut s, 0.016)
     assert s[H_PLACEOK] == 1.0
     assert s[H_PLACEWHY] == 0.0
     // too far (more than 9 m)
-    s[H_IN_AX] = -12.0
-    s[H_IN_AZ] = 9.5
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 9.5
     step(mut s, 0.016)
     assert s[H_PLACEOK] == 0.0
     assert s[H_PLACEWHY] == 2.0
@@ -966,8 +970,6 @@ test "a turret goes where the rules allow, and says why when it cannot" {
     assert base_turret_count(s) == 0
     // inside a prop (the crates at -14, -7)
     s[H_PZ] = -3.0
-    s[H_IN_AX] = -14.0
-    s[H_IN_AZ] = -7.0
     assert base_place_why(s, -14.0, -7.0) == 3
     // outside the open zones: past the south edge, and past the gate wall
     s[H_PZ] = 8.0
@@ -987,8 +989,8 @@ test "a turret goes where the rules allow, and says why when it cannot" {
     s[H_PX] = -12.0
     s[H_PZ] = 0.0
     s[H_PLACE] = 1.0
-    s[H_IN_AX] = -12.0
-    s[H_IN_AZ] = 3.0
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 3.0
     s[H_EVN] = 0.0
     s[H_IN_PLACE] = 1.0
     step(mut s, 0.016)
@@ -1012,8 +1014,8 @@ test "a turret goes where the rules allow, and says why when it cannot" {
     assert base_place_why(s, -12.0, 6.5) == 0
     // no kit, no turret
     s[H_KITS] = 0.0
-    s[H_IN_AX] = -12.0
-    s[H_IN_AZ] = 6.5
+    s[H_PLACEX] = -12.0
+    s[H_PLACEZ] = 6.5
     s[H_IN_PLACE] = 1.0
     step(mut s, 0.016)
     assert base_turret_count(s) == 1
@@ -1023,8 +1025,8 @@ test "a turret is solid: the hero walks round it" {
     init(mut s, 40)
     base_arena(mut s)
     s[H_KITS] = 1.0
-    s[H_IN_AX] = -9.0
-    s[H_IN_AZ] = -3.0
+    s[H_PLACEX] = -9.0
+    s[H_PLACEZ] = -3.0
     s[H_IN_PLACE] = 1.0
     step(mut s, 0.016)
     assert base_turret_count(s) == 1
@@ -1284,7 +1286,7 @@ test "a turret destroyed raises event 42 once, and the zombie's hit lands every 
     base_put_turret(mut s, 0, -6.0, 0.0, false)
     s[H_TNUM] = 1.0
     // a brute stands next to it: 20 damage x 1.015 a hit
-    let z: u64 = base_still(mut s, 2, -5.2, 0.0, 9999.0)
+    base_still(mut s, 2, -5.2, 0.0, 9999.0)
     let hits: u64 = 0
     let broke: u64 = 0
     let last: f32 = s[TB + 3]
