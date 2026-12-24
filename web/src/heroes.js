@@ -183,9 +183,13 @@ function hullOf(geo, K) {
   const pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = acc.get(kk(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; pos[i * 3] = P.getX(i) + a[0] / l * K; pos[i * 3 + 1] = P.getY(i) + a[1] / l * K; pos[i * 3 + 2] = P.getZ(i) + a[2] / l * K; }
   h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(pos, 3)); h.setAttribute('normal', N.clone()); h.setAttribute('uv', g0.attributes.uv.clone()); h.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); hulls.set(key, h); return h;
 }
-export function inkOutline(h, K = .03) {
-  const ms = []; h.g.traverse((o) => { if (o.isMesh && !o.userData.hull && !o.material.transparent && o.geometry.attributes.position.count > 24) ms.push(o); });
-  for (const m of ms) { const hm = new THREE.Mesh(hullOf(m.geometry, K), OUTM()); hm.userData.hull = true; m.add(hm); }
+export function inkOutline(h, K = .03, minSize = .27) {   // parts smaller than minSize metres get no hull: their outline is under a pixel at the render size, and every hull is one more object to cull, sort and draw
+  h.g.updateMatrixWorld(true); const ms = [], sc = new THREE.Vector3(), bb = new THREE.Box3();
+  h.g.traverse((o) => {
+    if (!o.isMesh || o.userData.hull || o.material.transparent || o.geometry.attributes.position.count <= 24) return;
+    o.geometry.computeBoundingBox(); bb.copy(o.geometry.boundingBox); o.getWorldScale(sc); bb.min.multiply(sc); bb.max.multiply(sc); const d = bb.max.sub(bb.min); if (Math.max(d.x, d.y, d.z) >= minSize) ms.push(o);
+  });
+  for (const m of ms) { const hm = new THREE.Mesh(hullOf(m.geometry, K), OUTM()); hm.userData.hull = true; hm.matrixAutoUpdate = false; m.add(hm); }   // the hull sits exactly on its part: no local matrix to recompute each frame
   return h;
 }
 
