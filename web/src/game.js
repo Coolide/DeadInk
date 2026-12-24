@@ -588,8 +588,36 @@ function frame(ts) {
   // adaptive: if the machine cannot hold about 40 fps, the game pixels get one step bigger (twice at most). `?px=` pins them.
   if (!PX && mode === 'play' && raw < 120) { perfN++; perfT += raw; if (perfN >= 150) { const avg = perfT / perfN; perfN = 0; perfT = 0; if (avg > 25 && coarse < 2 && clockT - lastQ > 3) { coarse++; lastQ = clockT; sizeStage(); } } }
 }
+// ---------------------------------------------------------------- perf counters: `DEADINK.perf()` reports frame times and where the milliseconds go (tools/stress.mjs reads it)
+// Every section is wrapped from outside, so the frame code itself stays as it is. `perfReset()` starts a new window. `perfSync(true)` waits for the GPU after every frame, to split CPU from GPU.
+const PF_SEC = ['sim', 'events', 'hero', 'zombies', 'corpses', 'pickups', 'particles', 'fx', 'hud', 'pose', 'render', 'gpu', 'js'], PF = { sec: new Float64Array(PF_SEC.length), ft: new Float32Array(16384), n: 0, frames: 0, steps: 0, calls: 0, tris: 0, ts: 0, sync: false };
+const pfAdd = (i, t0) => { PF.sec[i] += performance.now() - t0; };
+const pfWrap = (i, fn) => (...a) => { const t0 = performance.now(); const r = fn(...a); PF.sec[i] += performance.now() - t0; return r; };
+const _bstep = blood.step; blood.step = (dt) => { const t0 = performance.now(); _bstep(dt); PF.sec[0] += performance.now() - t0; PF.steps++; };
+handleEvents = pfWrap(1, handleEvents); updateHero = pfWrap(2, updateHero); updateZombies = pfWrap(3, updateZombies); updateCorpses = pfWrap(4, updateCorpses); updatePickups = pfWrap(5, updatePickups); updateParticles = pfWrap(6, updateParticles);
+{ const cf = cfx.frame, bf = bfx.frame, ch = cfx.hud, bh = bfx.hud; cfx.frame = pfWrap(7, cf); bfx.frame = pfWrap(7, bf); cfx.hud = pfWrap(8, ch); bfx.hud = pfWrap(8, bh); }
+updateHud = pfWrap(8, updateHud); pose = pfWrap(9, pose);
+{ const live = stage.live.bind(stage); stage.live = (t, p, o) => { const t0 = performance.now(), p0 = PF.sec[9]; live(t, p, o); PF.sec[10] += performance.now() - t0 - (PF.sec[9] - p0); if (PF.sync) { const g0 = performance.now(); stage.r.getContext().finish(); PF.sec[11] += performance.now() - g0; } }; }
+stage.r.info.autoReset = false;
+{ const fr = frame; frame = (ts) => {
+  const t0 = performance.now(); stage.r.info.reset(); fr(ts); const inf = stage.r.info.render; PF.sec[12] += performance.now() - t0; PF.calls += inf.calls; PF.tris += inf.triangles;
+  if (mode === 'play' && PF.ts && ts - PF.ts < 400) { PF.ft[PF.n++ & 16383] = ts - PF.ts; PF.frames++; } PF.ts = ts; }; }
+function perfCounts() {
+  const f = blood.view(); let live = 0, parts = 0, vis = 0, mats = new Set(); for (let i = 0; i < ZN; i++) if (f[ZB + i * ZS]) live++; for (let i = 0; i < NP; i++) if (P.life[i] > 0) parts++;
+  const walk = (o, v) => { if (!o.visible) return; if (o.isMesh) { vis++; mats.add(o.material); } for (const c of o.children) walk(c, v); }; walk(scene);
+  return { zombies: live, corpses: corpses.length, decals: bloodDecals.count ? bloodDecals.count() : -1, particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
+}
+function perf() {
+  const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {};
+  PF_SEC.forEach((k, i) => { sec[k] = +(PF.sec[i] / fr).toFixed(3); }); const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
+  return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
+    sectionsMs: sec, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, counts: perfCounts() };
+}
+function perfReset() { PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; }
+
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
+Object.assign(window.DEADINK, { perf, perfReset, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
