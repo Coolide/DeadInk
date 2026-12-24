@@ -689,10 +689,11 @@ fn spawn_at(mut s: [f32], kind: u64, x: f32, z: f32) {
         s[H_BOSSMAX] = s[o + 6]
         s[H_BIDX] = slot.to_f32()
         s[H_BTIER] = tier
-        s[H_BKIND] = ((tier - 1.0).max(0.0).to_u64() % 3).to_f32()
+        s[H_BKIND] = ((tier - 1.0).max(0.0).to_u64() % 5).to_f32()
         s[H_BSTATE] = 0.0
         s[H_BPHASE] = 0.0
         s[H_BCD] = 2.5
+        b2_boss_spawned(mut s, o)
         emit(mut s, E_BOSS, x, z, s[H_BKIND], tier, 0.0)
     }
     z2_spawned(mut s, o, kind)
@@ -1151,6 +1152,8 @@ fn bullets_step(mut s: [f32], dt: f32, fast: bool) {
 }
 /// The boss brain. `o` is its slot. Returns the speed multiplier for this frame and the direction to walk when it overrides the normal chase.
 fn boss_brain(mut s: [f32], o: u64, dt: f32, d: f32) -> (f32, f32, f32, f32) {
+    // the Warden (3) and the Houndmaster (4) think in blood/bosses2.blood
+    if s[H_BKIND] > 2.5 { return b2_brain(mut s, o, dt, d) }
     let kind: f32 = s[H_BKIND]
     let tier: f32 = s[H_BTIER]
     let hpf: f32 = s[o + 6] / s[o + 12]
@@ -1290,6 +1293,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
             let sp: f32 = s[o + 9] * combat_speed(s, o) * r6_speed(mut s, o, kind, dt)
             // whom it wants: the hero, a turret that is nearer, or (saboteurs) the generator
             let tmode: u64 = base_target(mut s, o, kind, x, z, d)
+            if kind == 3 { tmode = b2_target(mut s, o, tmode, x, z, d) }
             // which way: straight at the hero when nothing is in the way, otherwise along the flow field
             if d > 1.6 && (tick + i) % 4 == 0 {
                 s[o + 15] = if line_clear(s, x, z, px, pz, r + 0.1) { 1.0 } else { 0.0 }
@@ -1389,7 +1393,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
             s[o + 2] = nx
             s[o + 3] = nz
             s[o + 8] += dt * sp * 2.2
-            s[o + 11] = vx.atan2(vz)
+            s[o + 11] = if kind == 3 { b2_face(s, o, vx.atan2(vz)) } else { vx.atan2(vz) }
             s[o + 7] = (s[o + 7] - dt).max(0.0)
             s[o + 10] -= dt
             // stuck? every half second, has it got anywhere since the anchor? Wiggling in place does not count as moving. Shove it, then put it somewhere it can walk from.
@@ -1422,7 +1426,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
             let cz: f32 = pz - nz
             if cx * cx + cz * cz < (r + 0.5) * (r + 0.5) && s[o + 10] <= 0.0 && kind != 4 {
                 s[o + 10] = 0.9
-                hurt_player(mut s, z_dmg(kind) * dmg_scale, nx, nz)
+                hurt_player(mut s, z_dmg(kind) * dmg_scale * (if kind == 3 { b2_touch(s) } else { 1.0 }), nx, nz)
             }
         }
     }

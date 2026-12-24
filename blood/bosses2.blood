@@ -1,8 +1,853 @@
 namespace deadink
-// More bosses: boss kinds 3 (the Warden) and 4 (the Houndmaster) next to the Pressman, Foreman and Binder (H_BKIND 0 to 2). Owner: the bosses work package. Round 6 base: stubs only.
-// Spare block XB2 7680 to 7743 is yours. Events 108 to 111 are yours.
+// More bosses: boss kinds 3 (the Warden) and 4 (the Houndmaster) next to the Pressman, Foreman and Binder (H_BKIND 0 to 2). Owner: the bosses work package.
+// The rotation is (tier - 1) mod 5: tier 1 Pressman, 2 Foreman, 3 Binder, 4 Warden, 5 Houndmaster, then round again (boss waves are every 5th wave, tier = wave / 5; the hp formula stays).
+// Spare block XB2 7680 to 7743 is mine. Events 108 to 111 are mine. The Warden's shockwave is written into the barricade package's block (XBAR + 120 to 122 = 7544 to 7546).
+//
+// THE WARDEN: a riot-armoured guard. His helmet is a second health bar worth 35 percent of his health: while it is on every hit takes the full damage off the helmet and only a quarter of it off the body;
+//   when the helmet breaks (E_HELMET) he roars, and from then on he takes every hit in full. Attacks: baton slam (state 1, a shockwave that also smashes every board of the windows within 8.5 m),
+//   shield charge (states 2 and 3: the visor glows during the wind-up), and he rips turrets and the generator down (target mode, see b2_target).
+// THE HOUNDMASTER: a lean handler. He keeps 8 to 13 m away, retreats when the hero comes closer, and whistles (state 6) to call a pack of hounds (b2_pack_kind). Cornered, he lashes with a chain (state 7).
+// Boss states in H_BSTATE: 0 chase, 1 baton slam wind-up, 2 charge wind-up, 3 charging, 4 recovering, 5 (Binder: calling help), 6 whistle wind-up, 7 chain wind-up, 8 roar (the helmet just broke).
+// E_BOSS2ATK (x, z, a boss kind 3 or 4, b attack, c number): Warden 1 baton wind-up (c seconds), 2 slam lands (c radius), 3 charge wind-up (c seconds), 4 charge starts, 5 charge ended on a prop,
+//   6 a turret was ripped (x z at the turret), 7 the shield bash hit the hero, 8 the generator is being torn at;
+//   Houndmaster 1 whistle wind-up (c seconds), 2 pack summoned (c hounds), 3 big howl (a bigger pack at two thirds and one third of his health), 4 chain wind-up (c seconds), 5 chain lands (c radius).
+// E_HELMET (x, z, tier): the Warden's helmet broke.
 const XB2: u64 = 7680
 const E_BOSS2ATK: f32 = 108.0
 const E_HELMET: f32 = 109.0
+/// The kind the Houndmaster's pack is made of: the hound, kind 6, of the zombies package. Until that package is merged kind 6 falls through to the boss numbers (b2_pack_kind notices and uses runners).
+const B2_PACK_KIND: u64 = 6
+const B2_HELM: u64 = 7680
+const B2_HMAX: u64 = 7681
+const B2_LAST: u64 = 7682
+const B2_HSTATE: u64 = 7683
+const B2_HHIT: u64 = 7684
+const B2_CHAIN: u64 = 7685
+const B2_PACK: u64 = 7686
+const B2_WHISTLES: u64 = 7687
+const B2_TELT: u64 = 7688
+const B2_BASH: u64 = 7689
+const B2_RIPS: u64 = 7690
+const B2_SIDE: u64 = 7691
+const B2_FLARE: u64 = 7692
+const B2_SLAMS: u64 = 7693
+const B2_GENHIT: u64 = 7694
+const B2_HELMT: u64 = 7695
+/// XBAR + 120: seconds left of a Warden shockwave; XBAR + 121 its x; XBAR + 122 its radius (the barricade package smashes the boards of the windows inside it).
+const B2_BAR: u64 = 7544
 fn b2_init(mut s: [f32]) { }
-fn b2_step(mut s: [f32], dt: f32) { }
+/// A boss has just been spawned in slot o (its H_BKIND is set): reset my state and give the Warden his helmet.
+fn b2_boss_spawned(mut s: [f32], o: u64) {
+    for i in 0..64 { s[XB2 + i] = 0.0 }
+    s[B2_SIDE] = 1.0
+    s[B2_LAST] = s[o + 6]
+    if s[H_BKIND] == 3.0 {
+        s[B2_HMAX] = s[o + 6] * 0.35
+        s[B2_HELM] = s[B2_HMAX]
+        s[B2_HSTATE] = 1.0
+    }
+}
+/// What the Houndmaster's pack is made of: hounds (kind 6) once the zombies package gives them a real health (under 60 on wave 1), runners (kind 1) until then.
+fn b2_pack_kind() -> u64 {
+    if z_hp(B2_PACK_KIND, 1.0) < 60.0 { B2_PACK_KIND } else { 1 }
+}
+/// How many of the pack are alive (always 0 while the pack is runners: the normal waves have runners too, so there is no cap then).
+fn b2_pack_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    let pk: u64 = b2_pack_kind()
+    if pk != 1 {
+        for i in 0..ZN {
+            let o: u64 = ZB + i * ZS
+            if s[o] != 0.0 && s[o + 1] == pk.to_f32() { n += 1 }
+        }
+    }
+    n
+}
+/// The most hounds the Houndmaster keeps alive at once.
+fn b2_pack_cap(tier: f32) -> u64 { 7 + (tier / 2.0).floor().to_u64() }
+/// The hounds one whistle calls: 3 + tier / 3 (tier 5 is the first Houndmaster).
+fn b2_pack_size(tier: f32) -> u64 { 3 + (tier / 3.0).floor().to_u64() }
+/// Spawns n hounds in a ring round (bx, bz). Returns how many fitted into the pool.
+fn b2_summon(mut s: [f32], bx: f32, bz: f32, n: u64) -> u64 {
+    let made: u64 = 0
+    let k0: f32 = rnd(mut s) * 6.2832
+    let pk: u64 = b2_pack_kind()
+    for k in 0..n {
+        let a: f32 = k0 + k.to_f32() * 6.2832 / n.to_f32()
+        let (cx, cz) = clamp_xz(s, bx + a.sin() * 3.2, bz + a.cos() * 3.2, 0.6)
+        if s[H_ALIVE] < 97.0 {
+            spawn_at(mut s, pk, cx, cz)
+            made += 1
+        }
+    }
+    made
+}
+/// The calls for help at two thirds and one third of the boss's health. The Warden calls the guards (shamblers and runners), the Houndmaster a big pack.
+fn b2_help(mut s: [f32], bx: f32, bz: f32, hpf: f32) {
+    let phase: f32 = s[H_BPHASE]
+    let tier: f32 = s[H_BTIER]
+    let first: bool = hpf < 0.66 && phase < 0.5
+    let second: bool = hpf < 0.33 && phase < 1.5
+    if first || second {
+        s[H_BPHASE] = if first { 1.0 } else { 2.0 }
+        if s[H_BKIND] > 3.5 {
+            let n: u64 = b2_pack_size(tier) * 2
+            let made: u64 = b2_summon(mut s, bx, bz, n)
+            emit(mut s, E_BOSS2ATK, bx, bz, 4.0, 3.0, made.to_f32())
+        } else {
+            let n: u64 = (if first { 4 } else { 5 }) + imin(tier.to_u64(), 6)
+            for k in 0..n {
+                let a: f32 = k.to_f32() * (if first { 1.7 } else { 1.3 }) + (if first { 0.4 } else { 1.1 })
+                let (cx, cz) = clamp_xz(s, bx + a.sin() * 4.2, bz + a.cos() * 4.2, 0.5)
+                spawn_at(mut s, if k % 3 == 2 { 1 } else { 0 }, cx, cz)
+            }
+            emit(mut s, E_BOSSATK, bx, bz, 5.0, 0.0, 0.0)
+        }
+    }
+}
+/// Unit vector away from the hero turned towards `side` (1 or -1) by about 40 degrees, for retreating and circling.
+fn b2_away(s: [f32], bx: f32, bz: f32, d: f32, side: f32, away: f32) -> (f32, f32) {
+    let ax: f32 = (bx - s[H_PX]) / d
+    let az: f32 = (bz - s[H_PZ]) / d
+    let vx: f32 = ax * away - az * side * 0.8
+    let vz: f32 = az * away + ax * side * 0.8
+    let l: f32 = (vx * vx + vz * vz).sqrt().max(0.001)
+    (vx / l, vz / l)
+}
+/// True when walking from (bx, bz) along (vx, vz) for 3 m would run into a wall or the edge of the open zones.
+fn b2_boxed(s: [f32], bx: f32, bz: f32, vx: f32, vz: f32) -> bool {
+    let tx: f32 = bx + vx * 3.0
+    let tz: f32 = bz + vz * 3.0
+    let (cx, cz) = clamp_xz(s, tx, tz, 1.3)
+    (cx - tx).abs() > 0.05 || (cz - tz).abs() > 0.05
+}
+/// The wave brain of the two new bosses. Called by boss_brain for H_BKIND 3 and 4 with the boss slot o and its distance d to the hero.
+/// Returns the speed multiplier, 1.0 when the direction below overrides the chase, and that direction.
+fn b2_brain(mut s: [f32], o: u64, dt: f32, d: f32) -> (f32, f32, f32, f32) {
+    let kind: f32 = s[H_BKIND]
+    let tier: f32 = s[H_BTIER]
+    let hpf: f32 = s[o + 6] / s[o + 12]
+    let rage: bool = hpf < 0.33
+    let bx: f32 = s[o + 2]
+    let bz: f32 = s[o + 3]
+    let px: f32 = s[H_PX]
+    let pz: f32 = s[H_PZ]
+    let dd: f32 = d.max(0.01)
+    let dm: f32 = dmg_mult(s[H_WAVE])
+    let mul: f32 = 1.0
+    let ovr: f32 = 0.0
+    let vx: f32 = 0.0
+    let vz: f32 = 0.0
+    b2_help(mut s, bx, bz, hpf)
+    let st: f32 = s[H_BSTATE]
+    s[H_BTIME] -= dt
+    if kind < 3.5 {
+        // ---------------------------------------------------------------- THE WARDEN
+        let fury: f32 = (if s[B2_HSTATE] > 1.5 { 1.15 } else { 1.0 }) * (if rage { 1.3 } else { 1.0 })
+        if st < 0.5 {
+            mul = 0.92 * fury
+            s[H_BCD] -= dt * fury
+            if s[H_BCD] <= 0.0 {
+                if d > 6.5 && d < 24.0 && rnd(mut s) < 0.6 {
+                    s[H_BSTATE] = 2.0
+                    s[H_BTIME] = 0.95
+                    s[B2_TELT] = 0.95
+                    s[B2_BASH] = 0.0
+                    emit(mut s, E_BOSS2ATK, bx, bz, 3.0, 3.0, 0.95)
+                } else if d < 9.0 {
+                    s[H_BSTATE] = 1.0
+                    s[H_BTIME] = 1.15
+                    s[B2_TELT] = 1.15
+                    emit(mut s, E_BOSS2ATK, bx, bz, 3.0, 1.0, 1.15)
+                } else {
+                    s[H_BCD] = 0.5
+                }
+            }
+        } else if st < 1.5 {
+            // the baton comes down: a ring of force, and the boards of every window it reaches are gone
+            mul = 0.0
+            if s[H_BTIME] <= 0.0 {
+                emit(mut s, E_BOSS2ATK, bx, bz, 3.0, 2.0, 7.5)
+                s[B2_BAR] = 0.5
+                s[B2_BAR + 1] = bx
+                s[B2_BAR + 2] = 8.5
+                s[B2_SLAMS] += 1.0
+                if dd < 7.5 {
+                    hurt_player(mut s, (38.0 + tier * 3.0) * dm, bx, bz)
+                    s[H_PVX] += (px - bx) / dd * 12.0
+                    s[H_PVZ] += (pz - bz) / dd * 12.0
+                }
+                s[H_BSTATE] = 4.0
+                s[H_BTIME] = 0.8
+                s[H_BCD] = (if rage { 1.9 } else { 3.0 }) - tier.min(4.0) * 0.15
+            }
+        } else if st < 2.5 {
+            // the visor glows, the shield comes up, and he fixes where the hero is
+            mul = 0.0
+            if s[H_BTIME] <= 0.0 {
+                s[H_BDX] = (px - bx) / dd
+                s[H_BDZ] = (pz - bz) / dd
+                s[H_BSTATE] = 3.0
+                s[H_BTIME] = 1.25
+                emit(mut s, E_BOSS2ATK, bx, bz, 3.0, 4.0, 1.25)
+            }
+        } else if st < 3.5 {
+            // charging in a straight line behind the shield
+            ovr = 1.0
+            mul = if rage { 4.4 } else { 4.0 }
+            vx = s[H_BDX]
+            vz = s[H_BDZ]
+            if s[B2_BASH] < 0.5 && d < 2.9 {
+                s[B2_BASH] = 1.0
+                hurt_player(mut s, (44.0 + tier * 3.0) * dm, bx, bz)
+                s[H_PVX] += s[H_BDX] * 14.0
+                s[H_PVZ] += s[H_BDZ] * 14.0
+                emit(mut s, E_BOSS2ATK, px, pz, 3.0, 7.0, 0.0)
+            }
+            if s[H_BTIME] <= 0.0 {
+                s[H_BSTATE] = 4.0
+                s[H_BTIME] = 0.9
+                s[H_BCD] = if rage { 1.8 } else { 3.0 }
+            }
+        } else {
+            // recovering (4), or roaring (8) after the helmet broke
+            mul = 0.0
+            if s[H_BTIME] <= 0.0 { s[H_BSTATE] = 0.0 }
+        }
+    } else {
+        // ---------------------------------------------------------------- THE HOUNDMASTER
+        let quick: f32 = if rage { 1.4 } else { 1.0 }
+        if st < 0.5 {
+            // keep away from the hero: back off inside 8 m, circle between 8 and 13 m, come closer outside it
+            let side: f32 = s[B2_SIDE]
+            let (ax, az) = b2_away(s, bx, bz, dd, side, 1.0)
+            if b2_boxed(s, bx, bz, ax, az) {
+                side = -side
+                s[B2_SIDE] = side
+            }
+            if d < 8.0 {
+                let (rx, rz) = b2_away(s, bx, bz, dd, side, 1.0)
+                mul = 1.5 * quick
+                ovr = 1.0
+                vx = rx
+                vz = rz
+            } else if d < 13.0 {
+                let (cx, cz) = b2_away(s, bx, bz, dd, side, 0.0)
+                mul = 0.5 * quick
+                ovr = 1.0
+                vx = cx
+                vz = cz
+            } else {
+                mul = 1.0 * quick
+            }
+            s[H_BCD] -= dt * quick
+            if d < 4.2 && s[B2_CHAIN] <= 0.0 {
+                s[H_BSTATE] = 7.0
+                s[H_BTIME] = 0.6
+                s[B2_TELT] = 0.6
+                emit(mut s, E_BOSS2ATK, bx, bz, 4.0, 4.0, 0.6)
+            } else if s[H_BCD] <= 0.0 {
+                if b2_pack_count(s) < b2_pack_cap(tier) {
+                    s[H_BSTATE] = 6.0
+                    s[H_BTIME] = 0.95
+                    s[B2_TELT] = 0.95
+                    s[B2_FLARE] = 1.0
+                    emit(mut s, E_BOSS2ATK, bx, bz, 4.0, 1.0, 0.95)
+                } else {
+                    s[H_BCD] = 1.0
+                }
+            }
+        } else if st > 5.5 && st < 6.5 {
+            // the whistle: he stands still, then the pack comes out of the smoke round him
+            mul = 0.0
+            if s[H_BTIME] <= 0.0 {
+                let made: u64 = b2_summon(mut s, bx, bz, b2_pack_size(tier))
+                s[B2_WHISTLES] += 1.0
+                emit(mut s, E_BOSS2ATK, bx, bz, 4.0, 2.0, made.to_f32())
+                s[H_BSTATE] = 4.0
+                s[H_BTIME] = 0.5
+                s[H_BCD] = (if rage { 4.8 } else { 6.8 }) - tier.min(8.0) * 0.1
+            }
+        } else if st > 6.5 && st < 7.5 {
+            // the chain: a short lash all round him
+            mul = 0.0
+            if s[H_BTIME] <= 0.0 {
+                emit(mut s, E_BOSS2ATK, bx, bz, 4.0, 5.0, 4.4)
+                if dd < 4.4 {
+                    hurt_player(mut s, (22.0 + tier * 2.0) * dm, bx, bz)
+                    s[H_PVX] += (px - bx) / dd * 13.0
+                    s[H_PVZ] += (pz - bz) / dd * 13.0
+                }
+                s[B2_CHAIN] = 2.6
+                s[H_BSTATE] = 4.0
+                s[H_BTIME] = 0.6
+            }
+        } else {
+            mul = 0.0
+            if s[H_BTIME] <= 0.0 { s[H_BSTATE] = 0.0 }
+        }
+    }
+    (mul, ovr, vx, vz)
+}
+/// Who the Warden goes for instead of the hero while he is walking (not in the middle of an attack): a turret within 7 m that is nearer than the hero (mode 1 to 8),
+/// or the running generator within 11 m while the hero is further than 5.5 m (mode 9). Everything else keeps the mode base_target worked out.
+fn b2_target(mut s: [f32], o: u64, mode: u64, x: f32, z: f32, dhero: f32) -> u64 {
+    if s[H_BKIND] != 3.0 || s[H_BSTATE] > 0.5 { return mode }
+    let m: u64 = 0
+    let best: f32 = 7.0
+    for t in 0..TN {
+        let to: u64 = TB + t * TS
+        if s[to] > 0.5 {
+            let dx: f32 = s[to + 1] - x
+            let dz: f32 = s[to + 2] - z
+            let d: f32 = (dx * dx + dz * dz).sqrt()
+            if d < best && d < dhero { best = d; m = t + 1 }
+        }
+    }
+    if m == 0 && s[H_GEN] > 1.5 && s[H_GEN] < 2.5 && s[H_GENHP] > 0.0 && dhero > 5.5 {
+        let dx: f32 = s[GB + BG_PADX] - x
+        let dz: f32 = s[GB + BG_PADZ] - z
+        if (dx * dx + dz * dz).sqrt() < 11.0 { m = 9 }
+    }
+    s[o + 18] = m.to_f32()
+    m
+}
+/// The direction a new boss faces: the hero, except the charge (it looks where it runs) and the walk to a turret.
+fn b2_face(s: [f32], o: u64, moving: f32) -> f32 {
+    if s[H_BKIND] < 2.5 || (s[H_BSTATE] > 2.5 && s[H_BSTATE] < 3.5) || s[o + 18] > 0.5 { return moving }
+    (s[H_PX] - s[o + 2]).atan2(s[H_PZ] - s[o + 3])
+}
+/// How hard the new bosses hit by touch, against the old 40 of a boss: the Warden a little harder, the Houndmaster a lean man.
+fn b2_touch(s: [f32]) -> f32 {
+    if s[H_BKIND] == 3.0 { 1.15 } else if s[H_BKIND] == 4.0 { 0.55 } else { 1.0 }
+}
+/// Called every step after the bullets and the burning: the Warden's helmet takes the hits, he rips turrets and the generator, the shockwave timer runs.
+fn b2_step(mut s: [f32], dt: f32) {
+    if s[B2_BAR] > 0.0 { s[B2_BAR] = (s[B2_BAR] - dt).max(0.0) }
+    s[B2_CHAIN] = (s[B2_CHAIN] - dt).max(0.0)
+    s[B2_FLARE] = (s[B2_FLARE] - dt * 1.5).max(0.0)
+    s[B2_GENHIT] = (s[B2_GENHIT] - dt).max(0.0)
+    s[B2_HELMT] = (s[B2_HELMT] - dt).max(0.0)
+    let bi: u64 = s[H_BIDX].to_u64()
+    if s[H_BOSSHP] <= 0.0 || bi >= ZN { return }
+    let o: u64 = ZB + bi * ZS
+    if s[o] == 0.0 || s[o + 1] != 3.0 { return }
+    let bx: f32 = s[o + 2]
+    let bz: f32 = s[o + 3]
+    if s[H_BKIND] > 3.5 {
+        s[B2_PACK] = b2_pack_count(s).to_f32()
+        return
+    }
+    if s[H_BKIND] < 2.5 { return }
+    // the helmet: what hit the body since the last step is taken off the helmet, and three quarters of it is given back to the body
+    if s[B2_HSTATE] == 1.0 {
+        let hp: f32 = s[o + 6]
+        if hp < s[B2_LAST] {
+            let took: f32 = (s[B2_LAST] - hp).min(s[B2_HELM])
+            s[o + 6] = hp + took * 0.75
+            s[B2_HELM] -= took
+            s[B2_HHIT] += 1.0
+            s[B2_HELMT] = 0.15
+            if s[B2_HELM] <= 0.0 {
+                s[B2_HELM] = 0.0
+                s[B2_HSTATE] = 2.0
+                emit(mut s, E_HELMET, bx, bz, s[H_BTIER], 0.0, 0.0)
+                // he stops what he was doing and roars: close to him, the hero is shoved back
+                s[H_BSTATE] = 8.0
+                s[H_BTIME] = 1.5
+                s[B2_TELT] = 1.5
+                s[H_BCD] = 1.0
+                let dx: f32 = s[H_PX] - bx
+                let dz: f32 = s[H_PZ] - bz
+                let dd: f32 = (dx * dx + dz * dz).sqrt().max(0.01)
+                if dd < 6.5 {
+                    s[H_PVX] += dx / dd * 10.0
+                    s[H_PVZ] += dz / dd * 10.0
+                }
+            }
+        }
+    }
+    s[B2_LAST] = s[o + 6]
+    s[H_BOSSHP] = s[o + 6].max(0.0)
+    // charging, he rips down every turret he runs through
+    if s[H_BSTATE] > 2.5 && s[H_BSTATE] < 3.5 {
+        for t in 0..TN {
+            let to: u64 = TB + t * TS
+            if s[to] > 0.5 {
+                let dx: f32 = s[to + 1] - bx
+                let dz: f32 = s[to + 2] - bz
+                if dx * dx + dz * dz < 2.8 * 2.8 {
+                    emit(mut s, E_BOSS2ATK, s[to + 1], s[to + 2], 3.0, 6.0, t.to_f32())
+                    base_hit_turret(mut s, t, 100000.0)
+                    s[B2_RIPS] += 1.0
+                }
+            }
+        }
+    }
+    // walking at a turret, each swing of his arm is an event
+    if s[o + 18] > 0.5 && s[o + 18] < 8.5 && s[o + 10] > 0.8 - dt * 1.5 {
+        let t: u64 = s[o + 18].to_u64() - 1
+        emit(mut s, E_BOSS2ATK, s[TB + t * TS + 1], s[TB + t * TS + 2], 3.0, 6.0, t.to_f32())
+        if s[TB + t * TS] < 0.5 { s[B2_RIPS] += 1.0 }
+    }
+    // at the generator he tears at it with both hands
+    if s[o + 18] > 8.5 && s[H_GEN] > 1.5 && s[H_GEN] < 2.5 && s[H_GENHP] > 0.0 {
+        let gx: f32 = s[GB + BG_PADX]
+        let gz: f32 = s[GB + BG_PADZ]
+        let dx: f32 = gx - bx
+        let dz: f32 = gz - bz
+        if dx * dx + dz * dz < 3.8 * 3.8 {
+            s[H_GENHP] -= 40.0 * dt
+            if s[B2_GENHIT] <= 0.0 {
+                s[B2_GENHIT] = 0.35
+                emit(mut s, E_GHIT, gx, gz, s[H_GENHP].max(0.0), 14.0, 0.0)
+                emit(mut s, E_BOSS2ATK, gx, gz, 3.0, 8.0, 0.0)
+            }
+            if s[H_GENHP] <= 0.0 {
+                s[H_GENHP] = 0.0
+                s[H_GEN] = 3.0
+                emit(mut s, E_GBREAK, gx, gz, 0.0, 0.0, 0.0)
+            }
+        }
+    }
+}
+// ---------------------------------------------------------------- tests
+fn b2_near(a: f32, b: f32) -> bool { (a - b).abs() < 0.02 }
+/// A lab where wave `wave` (a boss wave) has just started and nothing else will spawn. Returns the boss slot, parked at (0, 0) and standing still.
+fn b2_lab_boss(mut s: [f32], wave: f32) -> u64 {
+    lab(mut s)
+    s[H_WAVE] = wave - 1.0
+    start_wave(mut s)
+    s[H_TOSPAWN] = 0.0
+    s[H_BREAK] = 9999.0
+    let o: u64 = ZB + s[H_BIDX].to_u64() * ZS
+    s[o + 2] = 0.0
+    s[o + 3] = 0.0
+    s[o + 9] = 0.0
+    s[H_EVN] = 0.0
+    o
+}
+fn b2_event_n(s: [f32], kind: f32, a: f32, b: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..EN {
+        let o: u64 = EB + i * ES
+        if i.to_f32() < s[H_EVN] && s[o] == kind && s[o + 3] == a && s[o + 4] == b { n += 1 }
+    }
+    n
+}
+fn b2_count_kind(s: [f32], kind: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..ZN {
+        let o: u64 = ZB + i * ZS
+        if s[o] != 0.0 && s[o + 1] == kind.to_f32() { n += 1 }
+    }
+    n
+}
+test "the five bosses come round: waves 5 to 25 are Pressman, Foreman, Binder, Warden, Houndmaster, then the Pressman again at tier 6" {
+    let want: [f32; 6] = [0.0, 1.0, 2.0, 3.0, 4.0, 0.0]
+    for i in 0..6 {
+        let s = new_state()
+        init(mut s, 3)
+        let w: f32 = (i.to_f32() + 1.0) * 5.0
+        let o: u64 = b2_lab_boss(mut s, w)
+        assert s[H_BKIND] == want[i]
+        assert s[H_BTIER] == i.to_f32() + 1.0
+        assert s[o] == 1.0
+        assert s[o + 1] == 3.0
+        assert s[H_BOSSHP] == z_hp(3, w)
+    }
+}
+test "the boss hp stays the old formula for the new bosses, and only the Warden has a helmet" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    assert s[H_BKIND] == 3.0
+    assert b2_near(s[o + 6], 100.0 + 20.0 * 38.0 + 4.0 * 40.0)
+    assert b2_near(s[B2_HMAX], s[o + 6] * 0.35)
+    assert s[B2_HSTATE] == 1.0
+    let t = new_state()
+    init(mut t, 3)
+    let h: u64 = b2_lab_boss(mut t, 25.0)
+    assert t[H_BKIND] == 4.0
+    assert t[B2_HSTATE] == 0.0
+    assert t[B2_HMAX] == 0.0
+    assert b2_near(t[h + 6], 100.0 + 25.0 * 38.0 + 5.0 * 40.0)
+}
+test "the Warden's helmet takes the hits: the body feels a quarter, and when the helmet breaks he roars and takes every hit in full" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    let hp0: f32 = s[o + 6]
+    // a hit of 10: the helmet loses 10, the body 2.5
+    s[o + 6] -= 10.0
+    b2_step(mut s, 0.016)
+    assert b2_near(s[o + 6], hp0 - 2.5)
+    assert b2_near(s[B2_HELM], s[B2_HMAX] - 10.0)
+    assert s[B2_HSTATE] == 1.0
+    assert b2_near(s[H_BOSSHP], s[o + 6])
+    assert s[B2_HHIT] == 1.0
+    // a hit of 10 with 4 helmet left: 4 go into the helmet (3 are given back), the other 6 hit the body in full
+    s[B2_HELM] = 4.0
+    let before: f32 = s[o + 6]
+    s[o + 6] -= 10.0
+    b2_step(mut s, 0.016)
+    assert b2_near(s[o + 6], before - 7.0)
+    assert s[B2_HSTATE] == 2.0
+    assert s[B2_HELM] == 0.0
+    assert b2_event_n(s, E_HELMET, 0.0, 0.0) == 0
+    assert s[find_event(s, E_HELMET)] == E_HELMET
+    assert s[H_BSTATE] == 8.0
+    assert s[H_BTIME] > 1.0
+    // from now on every hit counts in full
+    let after: f32 = s[o + 6]
+    s[o + 6] -= 10.0
+    b2_step(mut s, 0.016)
+    assert b2_near(s[o + 6], after - 10.0)
+    assert b2_near(s[H_BOSSHP], s[o + 6])
+}
+test "bullets, splash and burning all go through the helmet; the helmet breaks after 35 percent of the health in raw damage" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    let hp0: f32 = s[o + 6]
+    let helm: f32 = s[B2_HMAX]
+    // a bullet through the real update loop
+    bullet_add(mut s, -0.6, 0.0, 30.0, 0.0, 0.5, 20.0, 0.0)
+    tick(mut s, 0.016)
+    assert b2_near(s[B2_HELM], helm - 20.0)
+    assert b2_near(s[o + 6], hp0 - 5.0)
+    // a blast beside him
+    let h1: f32 = s[B2_HELM]
+    let b1: f32 = s[o + 6]
+    splash(mut s, 0.5, 0.0, 2.0, 40.0)
+    b2_step(mut s, 0.016)
+    assert s[B2_HELM] < h1 - 20.0
+    assert s[o + 6] > b1 - 15.0
+    // burning
+    s[o + 16] = 2.0
+    let h2: f32 = s[B2_HELM]
+    for i in 0..30 { tick(mut s, 0.016) }
+    assert s[B2_HELM] < h2
+    // keep hitting him: the helmet goes after about helm raw damage
+    let raw: f32 = 0.0
+    for i in 0..400 {
+        if s[B2_HSTATE] == 1.0 {
+            let before: f32 = s[B2_HELM]
+            s[o + 6] -= 25.0
+            b2_step(mut s, 0.016)
+            raw += 25.0
+        }
+    }
+    assert s[B2_HSTATE] == 2.0
+    assert s[o + 6] > hp0 * 0.88
+    assert s[o + 6] < hp0 * 0.95
+}
+test "the Warden dies like the others: a minigun, medkit, ammo and rage drop, and a boss kill is worth tier times the points" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    clear_pickups(mut s)
+    s[B2_HSTATE] = 2.0
+    s[B2_HELM] = 0.0
+    s[o + 6] = 1.0
+    bullet_add(mut s, -0.6, 0.0, 30.0, 0.0, 0.5, 5.0, 0.0)
+    let score0: f32 = s[H_SCORE]
+    tick(mut s, 0.016)
+    assert s[o] == 0.0
+    assert s[H_BOSSHP] == 0.0
+    assert count_pickups(s, 6.0) == 1
+    assert count_pickups(s, 2.0) >= 1
+    assert count_pickups(s, 3.0) >= 1
+    assert s[H_SCORE] - score0 >= 5000.0 * 4.0
+}
+test "the baton slam: a shockwave that hurts inside 7.5 m, throws the hero back and tells the barricades to smash every board within 8.5 m" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    s[H_HP] = 500.0
+    s[H_MAXHP] = 500.0
+    s[H_PX] = 4.0
+    s[H_PZ] = 0.0
+    s[H_BSTATE] = 1.0
+    s[H_BTIME] = 0.0
+    tick(mut s, 0.016)
+    assert s[H_HP] < 500.0 - 30.0
+    assert s[H_PVX] > 3.0
+    assert s[B2_BAR] > 0.4
+    assert s[B2_BAR + 1] == 0.0
+    assert s[B2_BAR + 2] == 8.5
+    assert s[H_BSTATE] == 4.0
+    assert b2_event_n(s, E_BOSS2ATK, 3.0, 2.0) == 1
+    // the timer runs out by itself
+    for i in 0..40 { tick(mut s, 0.016) }
+    assert s[B2_BAR] == 0.0
+    // a hero out of reach is not hurt, but the wave still goes out
+    let t = new_state()
+    init(mut t, 3)
+    let p: u64 = b2_lab_boss(mut t, 20.0)
+    t[H_HP] = 500.0
+    t[H_MAXHP] = 500.0
+    t[H_PX] = 9.0
+    t[H_PZ] = 0.0
+    t[H_BSTATE] = 1.0
+    t[H_BTIME] = 0.0
+    tick(mut t, 0.016)
+    assert t[H_HP] > 499.0
+    assert t[B2_BAR] > 0.4
+}
+test "the shield charge: the visor wind-up, a straight run at the hero, a bash that hurts once, then a pause" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    s[o + 9] = 2.3
+    s[H_HP] = 500.0
+    s[H_MAXHP] = 500.0
+    s[H_PX] = 9.0
+    s[H_PZ] = 0.0
+    s[H_BSTATE] = 2.0
+    s[H_BTIME] = 0.0
+    tick(mut s, 0.016)
+    assert s[H_BSTATE] == 3.0
+    assert s[H_BDX] > 0.99
+    assert b2_event_n(s, E_BOSS2ATK, 3.0, 4.0) == 1
+    let x0: f32 = s[o + 2]
+    for i in 0..30 { tick(mut s, 0.016) }
+    assert s[o + 2] > x0 + 3.0
+    let hurt_at: f32 = 0.0
+    for i in 0..120 {
+        tick(mut s, 0.016)
+        if s[H_HP] < 500.0 && hurt_at == 0.0 { hurt_at = i.to_f32() + 1.0 }
+    }
+    assert hurt_at > 0.0
+    assert s[H_BSTATE] != 3.0
+    assert b2_event_n(s, E_BOSS2ATK, 3.0, 7.0) == 1
+}
+test "the Warden goes for a turret that is nearer than the hero, rips it down, and a charge flattens every turret on the way" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    s[o + 9] = 2.3
+    s[TB] = 1.0
+    s[TB + 1] = 4.0
+    s[TB + 2] = 0.0
+    s[TB + 3] = 120.0
+    s[H_TNUM] = 1.0
+    s[H_BCD] = 9999.0
+    let mode: u64 = b2_target(mut s, o, 0, 0.0, 0.0, 15.0)
+    assert mode == 1
+    // not when the hero is nearer than the turret
+    let m2: u64 = b2_target(mut s, o, 0, 0.0, 0.0, 3.0)
+    assert m2 == 0
+    for i in 0..400 { tick(mut s, 0.016) }
+    assert s[TB] == 0.0
+    assert s[B2_RIPS] >= 1.0
+    assert b2_event_n(s, E_BOSS2ATK, 3.0, 6.0) >= 1
+    // a charge through a turret
+    let t = new_state()
+    init(mut t, 3)
+    let p: u64 = b2_lab_boss(mut t, 20.0)
+    t[TB] = 1.0
+    t[TB + 1] = 2.0
+    t[TB + 2] = 0.0
+    t[TB + 3] = 120.0
+    t[H_TNUM] = 1.0
+    t[H_BSTATE] = 3.0
+    t[H_BTIME] = 1.0
+    t[H_BDX] = 1.0
+    t[H_BDZ] = 0.0
+    b2_step(mut t, 0.016)
+    assert t[TB] == 0.0
+}
+test "the Warden tears at the running generator when it is within 11 m and the hero is not close" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    s[o + 9] = 2.3
+    s[H_GEN] = 2.0
+    s[H_GENHP] = 300.0
+    s[GB + BG_PADX] = 5.0
+    s[GB + BG_PADZ] = 0.0
+    s[H_BCD] = 9999.0
+    let mode: u64 = b2_target(mut s, o, 0, 0.0, 0.0, 15.0)
+    assert mode == 9
+    for i in 0..360 { tick(mut s, 0.016) }
+    assert s[H_GENHP] < 300.0
+    assert b2_event_n(s, E_BOSS2ATK, 3.0, 8.0) >= 1
+    for i in 0..600 { tick(mut s, 0.016) }
+    assert s[H_GEN] == 3.0
+    assert s[H_GENHP] == 0.0
+    // the Pressman never does this
+    let t = new_state()
+    init(mut t, 3)
+    let p: u64 = b2_lab_boss(mut t, 5.0)
+    t[H_GEN] = 2.0
+    t[H_GENHP] = 300.0
+    t[GB + BG_PADX] = 5.0
+    assert b2_target(mut t, p, 0, 0.0, 0.0, 15.0) == 0
+}
+test "the Houndmaster backs away inside 8 m, circles between 8 and 13 m and walks up beyond 13 m" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 25.0)
+    assert s[H_BKIND] == 4.0
+    s[H_PX] = 5.0
+    s[H_PZ] = 0.0
+    s[H_BCD] = 9999.0
+    let (m1, ov1, vx1, vz1) = b2_brain(mut s, o, 0.016, 5.0)
+    assert ov1 == 1.0
+    assert m1 > 1.2
+    assert vx1 < -0.6
+    s[H_PX] = 10.0
+    let (m2, ov2, vx2, vz2) = b2_brain(mut s, o, 0.016, 10.0)
+    assert ov2 == 1.0
+    assert m2 < 0.8
+    assert vz2.abs() > 0.9
+    s[H_PX] = 16.0
+    let (m3, ov3, vx3, vz3) = b2_brain(mut s, o, 0.016, 16.0)
+    assert ov3 == 0.0
+    assert m3 >= 1.0
+}
+test "the Houndmaster never backs into a wall: with the hero on one side and the street edge on the other he circles the other way" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 25.0)
+    s[o + 2] = 20.0
+    s[o + 3] = -9.0
+    s[H_PX] = 20.0
+    s[H_PZ] = -3.0
+    s[H_BCD] = 9999.0
+    s[B2_SIDE] = 1.0
+    let (m, ov, vx, vz) = b2_brain(mut s, o, 0.016, 6.0)
+    assert ov == 1.0
+    // straight away from the hero is the north wall: he slides along it instead
+    assert !b2_boxed(s, 20.0, -9.0, vx, vz) || vx.abs() > 0.6
+    // walking along the wall, he turns before the end of the street
+    s[o + 2] = -17.5
+    s[o + 3] = 0.0
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    let (m2, ov2, vx2, vz2) = b2_brain(mut s, o, 0.016, 5.5)
+    assert vz2.abs() > 0.5
+}
+test "the Houndmaster's whistle: a wind-up, then a pack of 3 + tier / 3 hounds in a ring round him" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 25.0)
+    s[H_PX] = 11.0
+    s[H_BCD] = 0.0
+    s[B2_CHAIN] = 5.0
+    let alive0: f32 = s[H_ALIVE]
+    tick(mut s, 0.016)
+    assert s[H_BSTATE] == 6.0
+    assert s[B2_TELT] > 0.9
+    assert b2_event_n(s, E_BOSS2ATK, 4.0, 1.0) == 1
+    assert s[B2_FLARE] > 0.9
+    assert s[H_ALIVE] == alive0
+    for i in 0..70 { tick(mut s, 0.016) }
+    assert s[H_ALIVE] == alive0 + 4.0
+    assert b2_count_kind(s, b2_pack_kind()) >= 4
+    assert s[B2_WHISTLES] == 1.0
+    assert b2_event_n(s, E_BOSS2ATK, 4.0, 2.0) == 1
+    assert s[find_event(s, E_BOSS2ATK)] == E_BOSS2ATK
+    assert s[H_BCD] > 3.0
+    assert b2_pack_size(5.0) == 4
+    assert b2_pack_size(10.0) == 6
+    assert b2_pack_kind() == 1 || b2_pack_kind() == 6
+    assert b2_pack_cap(5.0) == 9
+}
+test "the Houndmaster lashes with his chain when the hero is on top of him, and the lash hurts only inside 4.4 m" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 25.0)
+    s[H_HP] = 500.0
+    s[H_MAXHP] = 500.0
+    s[H_PX] = 3.0
+    s[H_PZ] = 0.0
+    s[H_BCD] = 9999.0
+    tick(mut s, 0.016)
+    assert s[H_BSTATE] == 7.0
+    assert b2_event_n(s, E_BOSS2ATK, 4.0, 4.0) == 1
+    for i in 0..60 { tick(mut s, 0.016) }
+    assert s[H_HP] < 500.0
+    assert b2_event_n(s, E_BOSS2ATK, 4.0, 5.0) == 1
+    assert s[B2_CHAIN] > 0.5
+    assert s[H_BSTATE] != 7.0
+}
+test "at two thirds and one third of his health the Houndmaster howls for a double pack and the Warden calls the guards" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 25.0)
+    s[H_PX] = 11.0
+    s[H_BCD] = 9999.0
+    s[o + 6] = s[o + 12] * 0.6
+    let alive0: f32 = s[H_ALIVE]
+    tick(mut s, 0.016)
+    assert s[H_BPHASE] == 1.0
+    assert s[H_ALIVE] == alive0 + 8.0
+    assert b2_event_n(s, E_BOSS2ATK, 4.0, 3.0) == 1
+    s[o + 6] = s[o + 12] * 0.3
+    tick(mut s, 0.016)
+    assert s[H_BPHASE] == 2.0
+    assert s[H_ALIVE] == alive0 + 16.0
+    let t = new_state()
+    init(mut t, 3)
+    let p: u64 = b2_lab_boss(mut t, 20.0)
+    t[H_PX] = 11.0
+    t[H_BCD] = 9999.0
+    t[B2_HSTATE] = 2.0
+    t[p + 6] = t[p + 12] * 0.6
+    let al: f32 = t[H_ALIVE]
+    tick(mut t, 0.016)
+    assert t[H_BPHASE] == 1.0
+    assert t[H_ALIVE] == al + 8.0
+    assert b2_event_n(t, E_BOSSATK, 5.0, 0.0) == 1
+}
+test "touch damage: the Warden hits harder than the old bosses, the Houndmaster is a lean man" {
+    let s = new_state()
+    init(mut s, 3)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    assert b2_touch(s) > 1.1
+    s[H_BKIND] = 4.0
+    assert b2_touch(s) < 0.6
+    s[H_BKIND] = 1.0
+    assert b2_touch(s) == 1.0
+    // facing: the new bosses look at the hero, except in a charge
+    s[H_BKIND] = 3.0
+    s[H_PX] = 10.0
+    s[H_PZ] = 0.0
+    s[o + 18] = 0.0
+    assert b2_near(b2_face(s, o, 2.0), 1.5708)
+    s[H_BSTATE] = 3.0
+    assert b2_face(s, o, 2.0) == 2.0
+    s[H_BKIND] = 1.0
+    s[H_BSTATE] = 0.0
+    assert b2_face(s, o, 2.0) == 2.0
+}
+test "a whole fight: a Warden walks up, his helmet goes before his body is hurt much, and the drops land" {
+    let s = new_state()
+    init(mut s, 9)
+    let o: u64 = b2_lab_boss(mut s, 20.0)
+    s[o + 9] = 2.3
+    s[o + 2] = -10.0
+    s[o + 3] = 0.0
+    s[H_PX] = 6.0
+    s[H_PZ] = 0.0
+    clear_pickups(mut s)
+    let broke_at: f32 = 0.0
+    let body_at_break: f32 = 0.0
+    let max_hp: f32 = s[o + 12]
+    for i in 0..4000 {
+        if s[o] != 0.0 {
+            let fx: f32 = s[o + 2] - 1.2
+            let fz: f32 = s[o + 3]
+            bullet_add(mut s, fx, fz, 30.0, 0.0, 0.1, 25.0, 0.0)
+            tick(mut s, 0.016)
+            if s[B2_HSTATE] == 2.0 && broke_at == 0.0 { broke_at = i.to_f32() + 1.0; body_at_break = s[o + 6] }
+        }
+    }
+    assert broke_at > 0.0
+    assert body_at_break > max_hp * 0.88
+    assert s[o] == 0.0
+    assert s[H_BOSSHP] == 0.0
+    assert count_pickups(s, 6.0) == 1
+}
