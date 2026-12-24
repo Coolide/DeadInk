@@ -6,6 +6,7 @@ import { machine as makeMachine, wallBoard, coinGeo, coinMat, stackGeo, cashGeo,
 import { WIN_X, WEST_Z, HOLE_X } from './layout.js';
 import { zoneColliders } from './zonemap.js';
 import { buildZones } from './zones.js';
+import { groundKit, dressGround } from './ground.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -127,8 +128,8 @@ export function buildWorld(stage) {
   // ---- paint on the ground
   const stripe = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = 'rgba(232,184,60,.9)'; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * .85})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 4, 1 + rnd() * 3); } });
   const white = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = 'rgba(218,212,226,.82)'; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * .85})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 4, 1 + rnd() * 3); } });
-  for (let k = -3; k <= 3; k++) decal(stage, white, k * 5.2, 6.4, .18, 4.2, 0, { glow: .05, opacity: .8 });                    // parking bays
-  for (let z = -9; z <= 9; z += 3.2) decal(stage, stripe, 0, z, .22, 1.6, 0, { glow: .05, opacity: .9 });                     // centre line
+  // parking bays, centre dashes, stains, cracks, puddles, litter and the story pieces of zones 1 to 4: one merged mesh (ground.js)
+  const gk = groundKit({ scene, stage, LAMPS }); dressGround(gk, { WIN_X, HOLE_X }); gk.finish();
   const hazard = tex(128, 128, (g) => { rect(g, 0, 0, 128, 128, 'rgba(0,0,0,0)'); g.clearRect(0, 0, 128, 128); g.save(); g.beginPath(); g.rect(0, 0, 128, 128); g.clip(); for (let k = -4; k < 12; k++) { g.fillStyle = k % 2 ? 'rgba(20,16,30,.92)' : 'rgba(236,190,40,.92)'; g.beginPath(); g.moveTo(k * 22, 0); g.lineTo(k * 22 + 22, 0); g.lineTo(k * 22 - 40, 128); g.lineTo(k * 22 - 62, 128); g.fill(); } g.restore(); });
   decal(stage, hazard, 20.6, 0, 1.6, 8.4, 0, { glow: .12, opacity: .95 });                                                   // threshold
   decal(stage, hazard, 36, 0, 2.2, 9, 0, { glow: .08, opacity: .8 });
