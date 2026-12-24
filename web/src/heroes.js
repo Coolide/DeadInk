@@ -213,7 +213,7 @@ function arm(h, s, x, y, z, pole, k = 1) {
   if (k < .004) return; const a = h.arm[s]; if (k > .996) { h.reach(s, x, y, z, pole); return; }
   _qa.copy(a.sh.quaternion); const e0 = a.el.rotation.x; h.reach(s, x, y, z, pole); _qb.copy(a.sh.quaternion); a.sh.quaternion.slerpQuaternions(_qa, _qb, k); a.el.rotation.x = lerp(e0, a.el.rotation.x, k);
 }
-function stand(h, t, k = 0) {
+export function stand(h, t, k = 0) {
   const b = Math.sin(t * 2.1 + k), sw = Math.sin(t * .7 + k);
   h.hips.position.set(.012 * sw, .92 + .006 * b, 0); h.hips.rotation.set(0, .04 * sw, 0); h.torso.rotation.set(.02 * b, .05 * Math.sin(t * .8 + k), -.015 * sw); h.head.rotation.set(0, .12 * Math.sin(t * .6 + k), 0);
   for (const s of ['L', 'R']) { const a = h.arm[s]; a.sh.rotation.set(.04 * b, 0, a.s * .13); a.el.rotation.set(-.2, 0, 0); h.leg[s].hp.rotation.set(0, 0, h.leg[s].s * .05); h.leg[s].kn.rotation.set(0, 0, 0); }

@@ -4,7 +4,7 @@
 import { THREE, V3, Stage, Sprites, Build, mat, tex, rect, shade, blot, css, group, flashLight, G, lerp, clamp } from '../kit/ps2.js';
 import { PRESETS } from './chars.js';
 import { makeHero } from './actors.js';
-import { menuPose } from './heroes.js';
+import { menuPose, stand } from './heroes.js';
 
 const CW = 176, CH = 208, PX = 2;   // render size of the portrait; it is shown at 2x like the game (800 x 450 shown at 1600 x 900)
 const INK = '#05040c', BONE = '#f1eddf';
@@ -30,31 +30,40 @@ const padTex = memo((i) => tex(128, 128, (g) => {   // the turntable seen from a
 }, { cap: 128 }));
 const softTex = memo(() => tex(32, 32, (g) => { g.clearRect(0, 0, 32, 32); const q = g.createRadialGradient(16, 16, 1, 16, 16, 15); q.addColorStop(0, 'rgba(2,1,8,.85)'); q.addColorStop(.6, 'rgba(2,1,8,.4)'); q.addColorStop(1, 'rgba(2,1,8,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); }, { mip: false, soft: true }));
 
-// ---- the sticker badges (die-cut: white edge, dark outline, a flat colour, a bold glyph)
-const SKIN = ['#d9a07c', '#cf9670', '#f1cdbb', '#ecc3aa', '#c98f66', '#e8bfa4'];
-const GLYPH = [
-  () => `<path d="M14 40Q12 15 33 15Q50 15 52 38Z" fill="#a8202a"/><path d="M38 36H60Q60 43 52 43H38Z" fill="#6a1018"/><rect x="17" y="43" width="28" height="8" rx="2" fill="#05040c"/><rect x="29" y="22" width="9" height="9" fill="#f4c84a"/>`,
-  () => `<path d="M12 40Q14 12 34 12Q54 12 54 40Z" fill="#ff8f1e"/><rect x="29" y="9" width="10" height="30" fill="#e07410"/><rect x="8" y="39" width="52" height="7" rx="3" fill="#d96a0c"/><path d="M16 53Q25 44 34 53Q43 44 52 53Q43 58 34 55Q25 58 16 53Z" fill="#43291a"/>`,
-  () => `<path d="M17 45L20 14L28 38L33 6L39 38L47 14L50 45Z" fill="#2fe85c"/><circle cx="33" cy="47" r="13" fill="#f1cdbb"/><circle cx="25" cy="33" r="7" fill="#7ae8ff" stroke="#d0a050" stroke-width="3"/><circle cx="41" cy="33" r="7" fill="#7ae8ff" stroke="#d0a050" stroke-width="3"/><circle cx="33" cy="58" r="5" fill="#ff8fc8"/>`,
-  () => `<path d="M10 30L18 10L25 22L33 4L41 22L49 10L56 30L50 38H16Z" fill="#f6f6fa"/><circle cx="33" cy="42" r="13" fill="#ecc3aa"/><circle cx="27" cy="40" r="6" fill="none" stroke="#14121c" stroke-width="3"/><circle cx="39" cy="40" r="6" fill="none" stroke="#14121c" stroke-width="3"/><path d="M27 54L33 51L39 54L33 57Z" fill="#e0243a"/>`,
-  () => `<path d="M12 36Q14 8 40 10Q52 12 54 30Q44 18 30 22Q18 26 12 36Z" fill="#2a1a1c"/><circle cx="33" cy="42" r="14" fill="#c98f66"/><ellipse cx="26" cy="41" rx="7" ry="5" fill="#1a1622" stroke="#d8b24a" stroke-width="2.5"/><ellipse cx="41" cy="41" rx="7" ry="5" fill="#1a1622" stroke="#d8b24a" stroke-width="2.5"/><circle cx="33" cy="58" r="3" fill="#ffd23a"/>`,
-  () => `<path d="M12 40Q10 14 33 14Q56 14 54 40Z" fill="#cfd2dc"/><rect x="13" y="18" width="14" height="9" rx="4" fill="#ff8fc0" stroke="#05040c" stroke-width="2"/><rect x="26" y="12" width="14" height="9" rx="4" fill="#8fe8ff" stroke="#05040c" stroke-width="2"/><rect x="39" y="18" width="14" height="9" rx="4" fill="#ffe48a" stroke="#05040c" stroke-width="2"/><circle cx="33" cy="44" r="13" fill="#e8bfa4"/><path d="M23 56Q33 62 43 56" fill="none" stroke="#fff6ea" stroke-width="3" stroke-dasharray="1 4" stroke-linecap="round"/>`,
-];
-export const badge = (i, size = 56) => { const P = PRESETS[i]; return `<svg viewBox="0 0 66 66" width="${size}" height="${size}"><circle cx="33" cy="35" r="30" fill="${INK}" opacity=".5"/><circle cx="33" cy="33" r="30" fill="#fff" stroke="${INK}" stroke-width="3"/><circle cx="33" cy="33" r="26.5" fill="${P.look.accent}" stroke="${INK}" stroke-width="2.5"/><clipPath id="cl${i}"><circle cx="33" cy="33" r="26"/></clipPath><g clip-path="url(#cl${i})" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round">${GLYPH[i]()}</g></svg>`; };
+// ---- the sticker badges: a die-cut sticker (white edge, dark outline, a ring in the survivor's colour, a gloss) around a real portrait of the survivor.
+// The portrait is rendered by the card's own stage (the same model, lights and PS2 post as the big view), so the badge always matches the character.
+const BADGE = 132;   // canvas pixels; the badge is shown at 54 css px, so it stays sharp on a 2x screen
+function sticker(cv, i, portrait) {
+  const g = cv.getContext('2d'), s = BADGE, c = s / 2, a = PRESETS[i].look.accent; g.clearRect(0, 0, s, s);
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(c, c + 5, c - 6, 0, 6.3); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(c, c, c - 6, 0, 6.3); g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+  g.fillStyle = a; g.beginPath(); g.arc(c, c, c - 13, 0, 6.3); g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+  const r = c - 17; g.save(); g.beginPath(); g.arc(c, c, r, 0, 6.3); g.clip();
+  if (portrait) g.drawImage(portrait, c - r, c - r, 2 * r, 2 * r);
+  else { g.fillStyle = INK; g.globalAlpha = .55; g.fillRect(0, 0, s, s); g.globalAlpha = 1; g.fillStyle = '#fff'; g.font = '900 60px "Archivo Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(PRESETS[i].name.replace('PROF. ', '')[0], c, c + 4); }
+  const v = g.createRadialGradient(c, c, r * .62, c, c, r); v.addColorStop(0, 'rgba(5,4,12,0)'); v.addColorStop(1, 'rgba(5,4,12,.5)'); g.fillStyle = v; g.fillRect(0, 0, s, s);   // the edge falls into shadow
+  g.fillStyle = 'rgba(255,255,255,.11)'; g.beginPath(); g.ellipse(c - r * .26, c - r * .7, r * .55, r * .2, -.42, 0, 6.3); g.fill();                                           // gloss
+  g.restore(); g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.arc(c, c, r, 0, 6.3); g.stroke();
+}
 
 export function createCharCard(host, { chars, onChange = () => { }, active = () => true }) {
   host.insertAdjacentHTML('beforeend', `<div class="chcard" id="chcard"><div class="chhd"><span>CHOOSE YOUR SURVIVOR</span><b id="chn"></b></div>
     <div class="chview"><canvas id="chc" width="${CW}" height="${CH}" data-cpoke></canvas><div class="charr l" data-cstep="-1"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M15 3L6 12L15 21" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><em>A</em></div><div class="charr r" data-cstep="1"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M9 3L18 12L9 21" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><em>D</em></div></div>
     <div class="chname" id="chname"></div><div class="chtag" id="chtag"></div><div class="chq" id="chq"></div>
-    <div class="chdots">${PRESETS.map((p, i) => `<div class="chdot" data-cpick="${i}" title="${p.name}">${badge(i, 50)}</div>`).join('')}</div></div>`);
+    <div class="chdots">${PRESETS.map((p, i) => `<div class="chdot" data-cpick="${i}" title="${p.name}"><canvas class="bdg" width="${BADGE}" height="${BADGE}"></canvas></div>`).join('')}</div></div>`);
   const $ = (id) => host.querySelector('#' + id), root = $('chcard'), cv = $('chc');
   const stage = new Stage(cv, { W: CW, H: CH, w: CW, h: CH, pixel: true, bw: 640 * CW / 800, samples: 0, comb: 0, grain: 0, bleed: 0, levels: 31, look: { ghost: .05, glow: .26, sat: 1.18, exposure: 1.0 } }), scene = stage.scene;
   const cam = stage.cam; cam.aspect = CW / CH; cam.fov = 31; cam.updateProjectionMatrix(); cam.position.set(0, 1.28, 5.0); cam.lookAt(0, .99, 0);
   // ---- the set: backdrop, floor, turntable, a soft shadow, the survivor
   const set = group(scene), bgM = mat({ map: bgTex(0), unlit: true, glow: 1, nofog: true }), floorM = mat({ map: floorTex(0), glow: .55, nofog: true }), padM = mat({ map: padTex(0), glow: .7, env: .25, nofog: true });
   new Build().ink('#ffffff').quad([-1.9, -.4, -1.5], [1.9, -.4, -1.5], [1.9, 3.6, -1.5], [-1.9, 3.6, -1.5]).mesh(bgM, set);
-  const fl = new Build().ink('#ffffff'); fl.quad([-3.2, 0, 4], [3.2, 0, 4], [3.2, 0, -1.5], [-3.2, 0, -1.5], 1, 1, [-1.2, 0, 1.2, 1.5]); fl.mesh(floorM, set).position.y = -.002;
-  const disc = new Build().ink('#ffffff'), R = 1.0, Y = .1; for (let j = 0; j < 28; j++) { const a0 = j / 28 * Math.PI * 2, a1 = (j + 1) / 28 * Math.PI * 2; disc.tri([0, Y, 0], [R * Math.cos(a0), Y, -R * Math.sin(a0)], [R * Math.cos(a1), Y, -R * Math.sin(a1)], [.5, .5], [.5 + .5 * Math.cos(a0), .5 + .5 * Math.sin(a0)], [.5 + .5 * Math.cos(a1), .5 + .5 * Math.sin(a1)]); }
+  const fl = new Build().ink('#ffffff'); fl.quad([-3.2, 0, 4], [3.2, 0, 4], [3.2, 0, -1.5], [-3.2, 0, -1.5], 1, 1, [-1.2, 0, 1.2, 1.5]); const floorMesh = fl.mesh(floorM, set); floorMesh.position.y = -.002;
+  // the turntable top is built from rings (not one fan from the middle) so the baked vertex light follows the surface; the pad itself stays still: a
+  // rotating wedge pattern under vertex light and vertex snap crawled and blinked (tools/cardflicker.mjs measures it). The glow breathes instead.
+  const disc = new Build().ink('#ffffff'), R = 1.0, Y = .1, SEG = 28, RINGS = 3, P2 = Math.PI * 2;
+  const dp = (a, r) => [R * r * Math.cos(a), Y, -R * r * Math.sin(a)], du = (a, r) => [.5 + .5 * r * Math.cos(a), .5 + .5 * r * Math.sin(a)];
+  for (let k = 0; k < RINGS; k++) { const r0 = k / RINGS, r1 = (k + 1) / RINGS; for (let j = 0; j < SEG; j++) { const a0 = j / SEG * P2, a1 = (j + 1) / SEG * P2;
+    disc.tri(dp(a0, r0), dp(a0, r1), dp(a1, r1), du(a0, r0), du(a0, r1), du(a1, r1)); if (k > 0) disc.tri(dp(a0, r0), dp(a1, r1), dp(a1, r0), du(a0, r0), du(a1, r1), du(a1, r0)); } }
   const pad = group(set); disc.mesh(padM, pad); new Build().ink('#2a2548').tube(R, R * 1.02, Y, 28, 0).mesh(mat({ env: .5, glow: .3 }), pad);
   const rimM = mat({ glow: 1.4, nofog: true }), rim = new Build().ink('#ffffff').tube(R * 1.03, R * 1.03, .02, 28, .02).mesh(rimM, pad);
   const shadow = new THREE.Mesh(new Build().ink('#ffffff').quad([-.6, 0, .55], [.6, 0, .55], [.6, 0, -.55], [-.6, 0, -.55]).geo(), mat({ map: softTex(), alpha: 'blend', opacity: .9 })); shadow.position.set(0, Y + .004, .02); shadow.renderOrder = 3; scene.add(shadow);
@@ -75,6 +84,28 @@ export function createCharCard(host, { chars, onChange = () => { }, active = () 
   }
   const lp = G.uLP.value.map((v) => v.clone()), lc = G.uLC.value.map((v) => v.clone()), snap = G.uSnap.value.clone(), fill = new V3();
   let dbg = null;
+  // the lights and the snap grid are shared with the game's stage: take the game's, light the set our own way, render, put the game's back
+  function renderSet(i, ghost) {
+    for (let k = 0; k < lp.length; k++) { lp[k].copy(G.uLP.value[k]); lc[k].copy(G.uLC.value[k]); } snap.copy(G.uSnap.value); fill.copy(G.uFill.value);
+    setLights(i); for (const v of G.uLC.value) v.set(0, 0, 0); G.uSnap.value.set(CW / 2, CH / 2); G.uFill.value.set(.14, .13, .16);
+    stage.live(clock, () => { }, { ghost });
+    for (let k = 0; k < lp.length; k++) { G.uLP.value[k].copy(lp[k]); G.uLC.value[k].copy(lc[k]); } G.uSnap.value.copy(snap); G.uFill.value.copy(fill);
+  }
+  // a head-and-shoulders portrait of survivor i for the sticker: the set without the floor and the pad, a close camera, a three-quarter turn, the sunburst behind
+  const shot = document.createElement('canvas'); shot.width = shot.height = CW; const sg = shot.getContext('2d');
+  function portrait(i) {
+    const was = [...heroes.values()].map((q) => [q, q.g.visible]), cp = cam.position.clone(), cq = cam.quaternion.clone(), mapWas = bgM.uniforms.map.value;
+    for (const [q] of was) q.g.visible = false; const h = hero(i); h.g.visible = true; h.g.rotation.y = .42; stand(h, .35, i); h.g.updateMatrixWorld(true);
+    const bx = new THREE.Box3().setFromObject(h.head), ctr = bx.getCenter(new THREE.Vector3()), hh = Math.max(.2, bx.max.y - bx.min.y), ext = Math.max(h.H * 2.25, hh * 1.12), top = bx.max.y + ext * .03, mid = top - ext / 2, d = ext * (CH / CW) / (2 * Math.tan(cam.fov * Math.PI / 360));   // the frame (ext metres tall) holds the face and shoulders, and always the whole hat or hair
+    (api.shots ||= [])[i] = { ctr: [ctr.x, ctr.y, ctr.z].map((v) => +v.toFixed(2)), min: [bx.min.x, bx.min.y].map((v) => +v.toFixed(2)), max: [bx.max.x, bx.max.y].map((v) => +v.toFixed(2)), hh: +hh.toFixed(2), d: +d.toFixed(2) };   // tools: how each portrait was framed
+    pad.visible = shadow.visible = floorMesh.visible = false; air.begin(); air.end(); bgM.uniforms.map.value = bgTex(i);
+    cam.position.set(ctr.x * .4, mid + ext * .05, d); cam.lookAt(ctr.x * .4, mid, 0); cam.updateMatrixWorld(true);
+    renderSet(i, 0); sg.clearRect(0, 0, CW, CW); sg.drawImage(cv, 0, (CH - CW) / 2, CW, CW, 0, 0, CW, CW);
+    h.g.visible = false; for (const [q, v] of was) q.g.visible = v; pad.visible = shadow.visible = floorMesh.visible = true; bgM.uniforms.map.value = mapWas; cam.position.copy(cp); cam.quaternion.copy(cq); cam.updateMatrixWorld(true);
+    return shot;
+  }
+  const dots = [...host.querySelectorAll('.chdot canvas')]; dots.forEach((c, i) => sticker(c, i, null));   // plain stickers at once, the portraits follow one by one (each builds a survivor and renders once)
+  let pi = 0; const nextPortrait = () => { if (pi >= PRESETS.length) return; const i = pi++; try { sticker(dots[i], i, portrait(i)); } catch (e) { console.warn('portrait ' + i, e); } setTimeout(nextPortrait, 40); }; setTimeout(nextPortrait, 500);
   const api = {
     root, canvas: cv, stage, get index() { return cur; }, hero, show,
     step(d) { show(cur + d, true, d); }, pick(i) { if (i !== cur) show(i, true, i > cur ? 1 : -1); }, poke() { pokeT = clock; t0 = clock - .9; onChange(cur, true, true); },   // a hop, and the show starts over
@@ -84,15 +115,11 @@ export function createCharCard(host, { chars, onChange = () => { }, active = () 
       const on = active(); if (on !== shown) { shown = on; root.style.display = on ? 'block' : 'none'; } if (!on) return; clock = now; if (cur < 0) return;
       const h = hero(cur), tt = dbg ?? (clock - t0), spin = 1 - clamp(tt / .75), ease = spin * spin * (3 - 2 * spin), yaw = .14 + .5 * Math.sin(clock * .6) + dir * ease * Math.PI * 2;   // a slow turntable swing, and a full spin when a new survivor steps on
       menuPose(h, tt, clock - pokeT < .9 ? (clock - pokeT) / .9 : 0); h.g.rotation.y = yaw;
-      pad.rotation.y = -clock * .35;
+      padM.uniforms.uGlow.value = .62 + .12 * Math.sin(clock * 1.5); rimM.uniforms.uGlow.value = 1.35 + .3 * Math.sin(clock * 1.5 + 1);   // a slow glow, nothing moves
       // sparks drifting up round the survivor, and a halo
       const a = rgb(PRESETS[cur].look.accent); air.begin(); air.put(1, 0, 1.1, -.9, 1.7, a[0], a[1], a[2], .34, { add: 1 }); air.put(1, 0, .12, .1, 1.1, a[0], a[1], a[2], .35, { add: 1 });
       for (let k = 0; k < 30; k++) { const ph = (clock * (.12 + (k % 5) * .03) + k * .137) % 1, ang = k * 2.4 + clock * .2; air.put(3, Math.cos(ang) * (.9 + (k % 4) * .2), .1 + ph * 2.6, Math.sin(ang) * .8 - .1, .035 + (k % 3) * .012, a[0] * .6 + .4, a[1] * .6 + .4, a[2] * .6 + .4, Math.sin(ph * Math.PI) * .8, { add: 1 }); } air.end();
-      // the lights and the snap grid are shared with the game's stage: take the game's, light the set our own way, render, put the game's back
-      for (let k = 0; k < lp.length; k++) { lp[k].copy(G.uLP.value[k]); lc[k].copy(G.uLC.value[k]); } snap.copy(G.uSnap.value); fill.copy(G.uFill.value);
-      setLights(cur); for (const v of G.uLC.value) v.set(0, 0, 0); G.uSnap.value.set(CW / 2, CH / 2); G.uFill.value.set(.14, .13, .16);
-      stage.live(clock, () => { }, { ghost: .1 });
-      for (let k = 0; k < lp.length; k++) { G.uLP.value[k].copy(lp[k]); G.uLC.value[k].copy(lc[k]); } G.uSnap.value.copy(snap); G.uFill.value.copy(fill);
+      renderSet(cur, .1);
     },
   };
   return api;

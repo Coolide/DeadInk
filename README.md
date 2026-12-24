@@ -124,6 +124,7 @@ To publish a new build: commit your changes, then `npm run deploy:pages`. It bui
 | `node tools/ragdoll.mjs`, `soak.mjs` | ragdoll deaths, body and blood lifetimes, a long-run soak |
 | `node tools/flicker.mjs --walk` | counts pixels that flicker on and off, in every zone |
 | `node tools/gates.mjs` | gates 1 to 5 leave nothing behind when open |
+| `node tools/cardflicker.mjs` | the title card's turntable does not shimmer (changed pixels per frame, on and off blinks) |
 | `node tools/hud.mjs` | wave counter, generator panel on Tab, pop-ups never overlap |
 | `node tools/stress.mjs --tag X --uncapped --throttle 4` | frame times and draw calls with 100 zombies and a pile of bodies |
 
