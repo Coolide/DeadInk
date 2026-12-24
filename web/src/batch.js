@@ -21,6 +21,16 @@ function sinkBottoms(g, M) {
   for (const t of mark) for (let k = 0; k < 3; k++) Q.setXYZ(t * 3 + k, Q.getX(t * 3 + k) + d.x, Q.getY(t * 3 + k) + d.y, Q.getZ(t * 3 + k) + d.z);
   return out;
 }
+// The same for everything that is not batched (the yard and the foundry are big meshes of their own): box bottoms on the floor tied with the floor's top along the base line of every prop. Call it once, after the
+// world is built and before anything moves. Meshes that batchStatic already made are skipped (they are sunk), so are skinned and instanced ones.
+export function sinkFloorBottoms(scene) {
+  scene.updateMatrixWorld(true); let n = 0;
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.userData.batched || !o.material || !o.material.uniforms || !o.material.uniforms.map || o.material.transparent || o.geometry.index) return;
+    const g = sinkBottoms(o.geometry, o.matrixWorld); if (g !== o.geometry) { o.geometry = g; n++; }
+  });
+  return n;
+}
 export function batchStatic(roots, scene) {
   const groups = new Map(); let before = 0, removed = [];
   for (const root of roots) {

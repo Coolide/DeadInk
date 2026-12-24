@@ -14,7 +14,7 @@ import { createBaseFx } from './basefx.js';
 import { makeSaboteur } from './base_art.js';
 import { createCorpseLayer } from './corpses.js';
 import { createCrowd } from './crowd.js';
-import { batchStatic } from './batch.js';
+import { batchStatic, sinkFloorBottoms } from './batch.js';
 import { lego } from './lego.js';
 import { voice } from './voice.js';
 import { chars } from './chars.js';
@@ -69,7 +69,7 @@ const blood = await loadBlood('./wasm/deadink.wasm');
 const sound = new Sound(blood);
 stage = new Stage($('c'), { W: 800, H: 450, w: 800, h: 450, pixel: true, bw: 640, samples: 0, comb: 0, grain: 0, bleed: 0, levels: 31, look: { ghost: .05, glow: .26, sat: 1.18, exposure: 1.22 } }); sizeStage(); addEventListener('resize', sizeStage);
 const world = buildWorld(stage), scene = stage.scene, LAMPS = world.LAMPS;
-const batched = batchStatic([world.props, world.wreck.g, world.cop.g].filter(Boolean), scene);   // props and the two cars never move: one mesh per look instead of a mesh per part (batch.js)
+const batched = batchStatic([world.props, world.wreck.g, world.cop.g].filter(Boolean), scene); sinkFloorBottoms(scene);   // props and the two cars never move: one mesh per look instead of a mesh per part (batch.js); the other static meshes (the yard, the foundry) get their floor-level box bottoms sunk too
 // Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
 // the two feature modules (combat, base defense) get a context whose helpers are filled in lazily, because most of them are defined further down
 const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT };

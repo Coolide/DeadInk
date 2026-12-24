@@ -65,17 +65,21 @@ G.uEnv.value = tex(128, 128, (g) => {                          // the chrome ref
 // snapPos now slides the vertex along its own surface: after the snap it takes the depth that the plane through the vertex (normal n, view space) has at the pixel it lands on, so all triangles
 // of one surface stay on that surface however they snap and the real gap between two layers is kept. It needs the view-space position v and normal n of the vertex; if the plane is edge-on
 // or the camera is not a perspective one, it falls back to the old behaviour.
-const SNAP = `uniform vec2 uSnap;
+// DEADINK (render2): SNAPK is how far a vertex is pulled to the pixel grid: 1 is the full PS1 snap, 0 is none. Every hop of a vertex moves the edges it belongs to by SNAPK pixels, and a pixel on an edge flips
+// whenever the hops of two neighbouring vertices fall in neighbouring frames (x and y hops pull a slanted edge in opposite directions), so the number of toggling pixels is in proportion to SNAPK
+// (measured in tools/flicker.mjs: zone 3 at SNAPK 1 / .5 / .25 / 0: 3650 / 2865 / 1881 / 903). At .5 the wobble is half a pixel peak to peak, which is still the snapped look but no longer crawls on every edge.
+const SNAP = `#define SNAPK .5
+uniform vec2 uSnap;
 vec4 snapPos(vec4 p, vec3 v, vec3 n){
   if (p.w <= 0.) return p;
-  vec2 q = floor(p.xy / p.w * uSnap + .5) / uSnap;
+  vec2 q0 = p.xy / p.w * uSnap, q = (q0 + (floor(q0 + .5) - q0) * SNAPK) / uSnap;
   float s = p.w, e = 0.;
   if (projectionMatrix[2][3] < -.5) { vec3 D = vec3(q.x / projectionMatrix[0][0], q.y / projectionMatrix[1][1], -1.); e = dot(n, D); if (abs(e) > .12) { float t = dot(n, v) / e; s = clamp(t, p.w * .97, p.w * 1.03); } }
   return vec4(q * s, projectionMatrix[2][2] * -s + projectionMatrix[3][2], s);
 }
 // how far (in pixels) snapPos moved the vertex over the screen: the fragment shader moves the texture lookup back by the same amount (first order, through the screen derivatives), so the picture on a
 // surface stays glued to the real surface while its outline still snaps (no texture swim: a texel under a pixel used to change whenever a neighbouring vertex hopped to the next pixel)
-vec2 snapD(vec4 p){ if (p.w <= 0. || uSnap.x > 8192.) return vec2(0.); vec2 t = p.xy / p.w * uSnap; return floor(t + .5) - t; }\n`;
+vec2 snapD(vec4 p){ if (p.w <= 0. || uSnap.x > 8192.) return vec2(0.); vec2 t = p.xy / p.w * uSnap; return (floor(t + .5) - t) * SNAPK; }\n`;
 // DEADINK (render2, round 5): sharp texels. A nearest-neighbour lookup makes a texel change from one frame to the next as soon as the sample point of a pixel crosses a texel edge, and a bright or dark texel that the point
 // only grazes (a corner) shows for ONE frame: that is the sparkle of every painted texture while the camera moves, whatever the snapping does. sharpTex keeps the chunky texels but blends them across a seam that is
 // SHK (0.7) pixels wide (the texel's own edge, widened to the pixel footprint: the 'sharp bilinear' filter), so a texel fades in and out over a few frames instead of popping. It picks the same mip level as NearestMipmapNearest.
