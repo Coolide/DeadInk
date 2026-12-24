@@ -22,11 +22,11 @@ const bgTex = memo((i) => tex(96, 120, (g) => {
 const floorTex = memo((i) => tex(64, 64, (g) => {   // a neon grid on a dark floor, in the survivor's colour
   const a = PRESETS[i].look.accent; rect(g, 0, 0, 64, 64, '#0b0820'); g.strokeStyle = css(a, 1, .55); g.lineWidth = 1.2; for (let k = 0; k <= 64; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 64); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(64, k); g.stroke(); }
 }, { cap: 64 }));
-const padTex = memo((i) => tex(128, 128, (g) => {   // the turntable seen from above: concentric rings and a chevron band in the survivor's colour
-  const a = PRESETS[i].look.accent, c = 64; rect(g, 0, 0, 128, 128, '#14102a'); g.fillStyle = '#05040c'; g.beginPath(); g.arc(c, c, 63, 0, 6.3); g.fill(); g.fillStyle = '#2a2548'; g.beginPath(); g.arc(c, c, 60, 0, 6.3); g.fill();
-  g.save(); g.beginPath(); g.arc(c, c, 60, 0, 6.3); g.arc(c, c, 50, 0, 6.3, true); g.clip(); for (let k = 0; k < 28; k++) { g.fillStyle = k % 2 ? css(a, 1) : '#0c0a18'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, 64, k / 28 * 6.2832, (k + 1) / 28 * 6.2832); g.fill(); } g.restore();
-  g.strokeStyle = css(a, 1.2); g.lineWidth = 2; g.beginPath(); g.arc(c, c, 46, 0, 6.3); g.stroke(); g.strokeStyle = css(a, 1, .5); g.lineWidth = 1; g.beginPath(); g.arc(c, c, 34, 0, 6.3); g.stroke(); g.beginPath(); g.arc(c, c, 22, 0, 6.3); g.stroke();
-  shade(g, 0, 0, 128, 128, 'rgba(255,255,255,.07)', 'rgba(255,255,255,0)');
+const padTex = memo((i) => tex(128, 128, (g) => {   // the turntable seen from above: a metal plate, a ring of big chevrons and thin rings in the survivor's colour
+  const a = PRESETS[i].look.accent, c = 64; rect(g, 0, 0, 128, 128, '#14102a'); g.fillStyle = '#05040c'; g.beginPath(); g.arc(c, c, 63, 0, 6.3); g.fill(); g.fillStyle = '#2e2950'; g.beginPath(); g.arc(c, c, 60, 0, 6.3); g.fill();
+  for (let k = 0; k < 12; k++) { g.fillStyle = k % 2 ? css(a, 1) : '#0c0a18'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, 60, k / 12 * 6.2832, (k + 1) / 12 * 6.2832); g.closePath(); g.fill(); } g.fillStyle = '#2e2950'; g.beginPath(); g.arc(c, c, 49, 0, 6.3); g.fill();
+  g.strokeStyle = css(a, 1.2); g.lineWidth = 3; g.beginPath(); g.arc(c, c, 45, 0, 6.3); g.stroke(); g.strokeStyle = css(a, 1, .5); g.lineWidth = 1.5; g.beginPath(); g.arc(c, c, 30, 0, 6.3); g.stroke(); g.fillStyle = css(a, 1, .35); g.beginPath(); g.arc(c, c, 14, 0, 6.3); g.fill();
+  shade(g, 0, 0, 128, 128, 'rgba(255,255,255,.08)', 'rgba(255,255,255,0)');
 }, { cap: 128 }));
 const softTex = memo(() => tex(32, 32, (g) => { g.clearRect(0, 0, 32, 32); const q = g.createRadialGradient(16, 16, 1, 16, 16, 15); q.addColorStop(0, 'rgba(2,1,8,.85)'); q.addColorStop(.6, 'rgba(2,1,8,.4)'); q.addColorStop(1, 'rgba(2,1,8,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); }, { mip: false, soft: true }));
 
@@ -82,7 +82,7 @@ export function createCharCard(host, { chars, onChange = () => { }, active = () 
     at(t) { dbg = t; },                                  // tools: freeze the idle clock at t seconds after the pick (null to run)
     frame(now, dt) {
       const on = active(); if (on !== shown) { shown = on; root.style.display = on ? 'block' : 'none'; } if (!on) return; clock = now; if (cur < 0) return;
-      const h = hero(cur), tt = dbg ?? (clock - t0), spin = 1 - clamp(tt / .75), ease = spin * spin * (3 - 2 * spin), yaw = .28 + .07 * Math.sin(clock * .5) + dir * ease * Math.PI * 2;
+      const h = hero(cur), tt = dbg ?? (clock - t0), spin = 1 - clamp(tt / .75), ease = spin * spin * (3 - 2 * spin), yaw = .14 + .5 * Math.sin(clock * .6) + dir * ease * Math.PI * 2;   // a slow turntable swing, and a full spin when a new survivor steps on
       menuPose(h, tt, clock - pokeT < .9 ? (clock - pokeT) / .9 : 0); h.g.rotation.y = yaw;
       pad.rotation.y = -clock * .35;
       // sparks drifting up round the survivor, and a halo

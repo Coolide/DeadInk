@@ -77,7 +77,7 @@ const BUILD = {
     const H = h.H, w = .88, head = h.head, torso = h.torso;
     put(new Build().ink('#1d6a36').at(0, .60 * H, -.11 * H).ball(.465 * H, .45 * H, .465 * H, 10, 6), cloth(CLOTH), head);   // shaved sides
     const moh = group(head, 0, 0, 0); h.x.mohawk = moh; const hi = new Build().ink('#2fe85c'), tip = new Build().ink('#b8ffc8'), N = 9;
-    for (let i = 0; i < N; i++) { const t = i / (N - 1), zf = lerp(.32, -.38, t), y0 = .97 - .75 * (zf + .03) ** 2, hh = (.55 + .5 * Math.sin(PI * (.06 + .88 * t))) * H, tilt = zf * 1.4;
+    for (let i = 0; i < N; i++) { const t = i / (N - 1), zf = lerp(.32, -.38, t), y0 = .97 - .75 * (zf + .03) ** 2, hh = (.55 + .5 * Math.sin(PI * (.06 + .88 * t))) * H * (i % 2 ? .72 : 1), tilt = zf * 1.4;
       hi.at(0, y0 * H + hh * .3, zf * H, tilt, 0, 0).ball(.1 * H, hh * .5, .19 * H, 6, 4); tip.at(0, y0 * H + hh * .66, zf * H + Math.sin(tilt) * hh * .2, tilt, 0, 0).ball(.075 * H, hh * .3, .14 * H, 6, 3); }
     put(hi, mat({ map: CLOTH, glow: LIFT + .25 }), moh); put(tip, mat({ glow: LIFT + .55 }), moh);
     const gg = new Build().ink('#241812'); gg.at(0, .76 * H, -.02 * H).tube(.478 * H, .478 * H, .1 * H, 16, 0); gg.at(0, .8 * H, .37 * H, -.35, 0, 0).box(.08 * H, .05 * H, .05 * H);   // strap, bridge
@@ -127,8 +127,8 @@ const BUILD = {
     put(hr, mat({ map: CLOTH, env: .5, glow: LIFT }), head);
     put(new Build().ink('#6a5a8a').at(0, 1.13 * H, .1 * H, -.32, 0, 0).ball(.13 * H, .03 * H, .42 * H, 6, 3), mat({ env: 1, glow: LIFT + .1 }), head);   // the shine
     const av = new Build().ink('#d8b24a'), lens = new Build().ink('#1a1622');
-    for (const s of [-1, 1]) { av.at(s * .215 * H, .52 * H, .485 * H).ball(.2 * H, .18 * H, .03 * H, 10, 6); lens.at(s * .215 * H, .515 * H, .505 * H).ball(.17 * H, .15 * H, .03 * H, 10, 6); av.beam([s * .4 * H, .55 * H, .46 * H], [s * .46 * H, .52 * H, .0], .03 * H, .04 * H); }
-    av.box(.12 * H, .035 * H, .035 * H, 0, .58 * H, .5 * H); put(av, shiny(.9), head); put(lens, shiny(1.3, .02), head);
+    for (const s of [-1, 1]) { av.at(s * .215 * H, .52 * H, .485 * H).ball(.2 * H, .18 * H, .03 * H, 10, 6); lens.at(s * .215 * H, .515 * H, .505 * H).ball(.17 * H, .15 * H, .03 * H, 10, 6); av.at().beam([s * .4 * H, .55 * H, .46 * H], [s * .46 * H, .52 * H, .0], .03 * H, .04 * H); }   // at() with no arguments resets the transform: beam and box add to whatever .at() was last
+    av.at().box(.12 * H, .035 * H, .035 * H, 0, .58 * H, .5 * H); put(av, shiny(.9), head); put(lens, shiny(1.3, .02), head);
     put(layer(w, [[-.06, .008], [.1, .008], [.3, .01], [.44, .008], [.5, .006]], { ink: '#ffffff', skip: (i, j) => j < 3 || j > 6 }), cloth(CLOTH), torso);   // white tee in the V
     put(layer(w, [[-.1, .026], [.08, .03], [.22, .034], [.34, .034], [.44, .028], [.48, .016]], { skip: FRONT_GAP, ao: .8 }), mat({ map: leatherTex(), env: .5, glow: LIFT }), torso);
     put(new Build().ink('#4a2a18').at(-.085, .5, .09, .5, .35, .7).box(.12, .035, .09).at(.085, .5, .09, .5, -.35, -.7).box(.12, .035, .09).at(-.13, .47, -.02, .0, 0, .5).box(.1, .035, .09).at(.13, .47, -.02, 0, 0, -.5).box(.1, .035, .09), mat({ map: leatherTex(), env: .5, glow: LIFT }), torso);   // the popped collar

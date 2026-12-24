@@ -1,6 +1,6 @@
 // The six survivors, end to end in headless Chromium: the title card (keys, arrows, badges, a click on the survivor), the saved choice and a reload, H.CHAR in the
 // running game, the real game camera, pause, Tab, game over and retry (the same hero is kept), identical gameplay for all six, no console errors.
-// Screenshots go to shots/ch-*.png: ch-title-N (whole title), ch-card-N (the card at its render size x4), ch-game-N (the whole game), ch-zoom-N (the hero at the 800x450 render size x8, facing east, south and north),
+// Screenshots go to shots/ch-*.png: ch-title-N (whole title), ch-card-N (the card at its render size x4), ch-game-N (the whole game), ch-zoom-N (the hero at the 800x450 render size x8, facing east, south, north and running south),
 // ch-sheet-menu.png, ch-sheet-game.png (six survivors side by side). Usage: node tools/chars.mjs
 import { chromium } from 'playwright';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
@@ -39,6 +39,12 @@ r = await rect('.charr.l'); await page.mouse.click(r.x, r.y); await page.waitFor
 r = await rect('.chdot[data-cpick="4"]'); await page.mouse.click(r.x, r.y); await page.waitForTimeout(200); q = await info(); check('a sticker badge picks Vinny', q.card === 4 && q.name === 'VINNY' && q.ls === '4' && q.mode === 'title');
 r = await rect('#chc'); await page.mouse.click(r.x, r.y); await page.waitForTimeout(300); q = await info(); check('a click on the survivor pokes them (hop), stays on the title', q.card === 4 && q.mode === 'title');
 
+// the About pages (L) cover the card; A / D flip their pages and must not change the survivor; Esc brings the card back
+const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('chcard')).display);
+await tap('KeyL', 120); await page.waitForTimeout(500); q = await info(); check('L opens the About pages and the card is hidden', (await vis()) === 'none' && q.card === 4);
+await tap('KeyD'); await tap('KeyA'); q = await info(); check('A / D flip the About pages, not the survivor', q.card === 4 && q.ls === '4' && q.mode === 'title');
+await tap('Escape', 120); await page.waitForTimeout(500); q = await info(); check('Esc closes the pages and the card is back', (await vis()) === 'block' && q.card === 4 && q.mode === 'title');
+
 // ---------------------------------------------------------------- 2. every survivor: pick, reload (the choice is kept), start, look at the real game camera
 const crops = [], cards = [];
 for (let i = 0; i < 6; i++) {
@@ -53,9 +59,10 @@ for (let i = 0; i < 6; i++) {
   await page.evaluate(([HP, ZB, ZN, ZS, ALIVE, LEFT, WAVE]) => { const f = window.DEADINK.state(); f[HP] = 100; for (let k = 0; k < ZN; k++) f[ZB + k * ZS] = 0; f[ALIVE] = 0; f[LEFT] = 0; f[WAVE] = 1; }, [H.HP, ZB, ZN, ZS, H.ALIVE ?? 11, H.LEFT ?? 10, H.WAVE ?? 9]);
   await shot(`ch-game-${i}.png`);
   const rowShots = [];
-  for (const [k, [mx, my]] of [['east', [1250, 460]], ['south', [640, 860]], ['north', [640, 60]]].map((a) => a)) {
-    await page.mouse.move(mx, my); await page.waitForTimeout(700);
+  for (const [k, [mx, my]] of [['east', [1250, 460]], ['south', [640, 860]], ['north', [640, 60]], ['run', [1250, 460]]]) {
+    await page.mouse.move(mx, my); if (k === 'run') { await page.keyboard.down('KeyS'); await page.waitForTimeout(450); } else await page.waitForTimeout(700);
     const url = await page.evaluate(([PX, PZ]) => { const D = window.DEADINK, f = D.state(), [sx, sy] = D.project(f[PX], 1.0, f[PZ]), c = document.getElementById('c'), cx = Math.round(sx / 2), cy = Math.round(sy / 2), W = 48, Hh = 56, o = document.createElement('canvas'); o.width = W * 8; o.height = Hh * 8; const g = o.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, cx - W / 2, cy - Hh / 2 - 4, W, Hh, 0, 0, o.width, o.height); return o.toDataURL(); }, [H.PX, H.PZ]);
+    if (k === 'run') await page.keyboard.up('KeyS');
     png(`ch-zoom-${i}-${k}.png`, url); rowShots.push(`shots/ch-zoom-${i}-${k}.png`);
   }
   crops.push(rowShots);
@@ -63,14 +70,14 @@ for (let i = 0; i < 6; i++) {
 }
 check('all six built a rig and a card portrait', true);
 if (sh('ffmpeg -version')) {
-  for (const k of [0, 1, 2]) sh(`ffmpeg -loglevel error -y ${crops.map((c) => `-i ${c[k]}`).join(' ')} -filter_complex "hstack=inputs=6" shots/ch-row-${k}.png`);
-  sh('ffmpeg -loglevel error -y -i shots/ch-row-0.png -i shots/ch-row-1.png -i shots/ch-row-2.png -filter_complex "vstack=inputs=3" shots/ch-sheet-game.png');
+  for (const k of [0, 1, 2, 3]) sh(`ffmpeg -loglevel error -y ${crops.map((c) => `-i ${c[k]}`).join(' ')} -filter_complex "hstack=inputs=6" shots/ch-row-${k}.png`);
+  sh('ffmpeg -loglevel error -y -i shots/ch-row-0.png -i shots/ch-row-1.png -i shots/ch-row-2.png -i shots/ch-row-3.png -filter_complex "vstack=inputs=4" shots/ch-sheet-game.png');
   sh(`ffmpeg -loglevel error -y ${cards.map((c) => `-i ${c}`).join(' ')} -filter_complex "hstack=inputs=6" shots/ch-sheet-menu.png`);
 }
 
 // ---------------------------------------------------------------- 3. pause, Tab, game over, retry: the same hero stays (Gladys is still picked)
 const get = () => page.evaluate(() => { const D = window.DEADINK, f = D.state(); return { mode: D.mode, hero: D.hero.preset, H: f[116], hp: f[5], wave: f[9] }; });
-await page.keyboard.down('Tab'); await page.waitForTimeout(400); await shot('ch-tab.png'); await page.keyboard.up('Tab');
+await page.keyboard.down('Tab'); await page.waitForTimeout(400); await shot('ch-tab.png'); await page.keyboard.up('Tab'); await page.waitForTimeout(250);
 await page.keyboard.press('Escape'); await page.waitForTimeout(400); let g = await get(); check('Escape pauses', g.mode === 'pause'); await shot('ch-pause.png');
 await page.keyboard.press('Enter'); await page.waitForTimeout(300); g = await get(); check('Enter resumes', g.mode === 'play' && g.hero === 5);
 await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 1; f[11] = 5; }); await page.waitForTimeout(7000); g = await get(); check('death shows the game over screen', g.mode === 'over', JSON.stringify(g)); await shot('ch-over.png');

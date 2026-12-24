@@ -1,0 +1,67 @@
+namespace deadink
+// Characters (round 5): the six survivors (Rusty, Hank, Pixie, Prof. Mortimer, Vinny, Gladys) are cosmetic. The shell writes the pick into H_CHAR after every init and no rule reads it:
+// only the voice package may, to choose which clips play. This file holds the guard that keeps it that way. Owner: the chars work package.
+/// True for the slots that may differ between two characters: the character slot and the voice header (116 to 127), the event queue (a quip is an event), and the voice's own block.
+fn chr_may_differ(i: u64) -> bool {
+    if i >= H_CHAR && i < H_CHAR + 12 { return true }
+    if i == H_EVN { return true }
+    if i >= EB && i < EB + EN * ES { return true }
+    if i >= XB && i < XB + 128 { return true }
+    false
+}
+// A fight of about 30 s with a fixed seed: the hero runs back and forth, aims at the nearest zombie and never stops firing. The only thing that changes between runs is the character.
+// (written inline: a helper may not call init or step, they are @export roots)
+test "the six characters play the same game: same seed and inputs give the same state, whoever you pick" {
+    let ref = new_state()
+    for c in 0..6 {
+        let s = new_state()
+        init(mut s, 4242)
+        s[H_CHAR] = c.to_f32()
+        load_props(mut s)
+        for i in 0..1800 {
+            s[H_IN_MX] = 1.0
+            if (i / 150) % 2 == 1 { s[H_IN_MX] = -1.0 }
+            s[H_IN_MZ] = 0.5
+            if (i / 230) % 2 == 1 { s[H_IN_MZ] = -0.5 }
+            let best: f32 = 9999.0
+            for j in 0..ZN {
+                let o: u64 = ZB + j * ZS
+                if s[o] != 0.0 {
+                    let dx: f32 = s[o + 2] - s[H_PX]
+                    let dz: f32 = s[o + 3] - s[H_PZ]
+                    let d: f32 = dx * dx + dz * dz
+                    if d < best { best = d; s[H_IN_AX] = s[o + 2]; s[H_IN_AZ] = s[o + 3] }
+                }
+            }
+            s[H_IN_FIRE] = 1.0
+            step(mut s, 0.016)
+            if s[H_HP] < 40.0 { s[H_HP] = 100.0 }
+            s[H_EVN] = 0.0
+        }
+        assert s[H_CHAR] == c.to_f32()
+        if c == 0 {
+            assert s[H_KILLS] > 0.0
+            assert s[H_COINS] > 0.0
+            for i in 0..STATE_LEN { ref[i] = s[i] }
+        }
+        let same: bool = true
+        for i in 0..STATE_LEN {
+            if chr_may_differ(i) == false {
+                if ref[i] != s[i] { same = false }
+            }
+        }
+        assert same
+    }
+}
+test "every character index is accepted by init: the shell's pick survives into the first step" {
+    for c in 0..6 {
+        let s = new_state()
+        init(mut s, 9)
+        s[H_CHAR] = c.to_f32()
+        load_props(mut s)
+        step(mut s, 0.016)
+        assert s[H_CHAR] == c.to_f32()
+        assert s[H_HP] == 100.0
+        assert s[H_MAXHP] == 100.0
+    }
+}
