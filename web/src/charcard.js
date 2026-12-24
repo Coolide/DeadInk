@@ -77,7 +77,7 @@ export function createCharCard(host, { chars, onChange = () => { }, active = () 
   let dbg = null;
   const api = {
     root, canvas: cv, stage, get index() { return cur; }, hero, show,
-    step(d) { show(cur + d, true, d); }, pick(i) { if (i !== cur) show(i, true, i > cur ? 1 : -1); }, poke() { pokeT = clock; onChange(cur, true, true); },
+    step(d) { show(cur + d, true, d); }, pick(i) { if (i !== cur) show(i, true, i > cur ? 1 : -1); }, poke() { pokeT = clock; t0 = clock - .9; onChange(cur, true, true); },   // a hop, and the show starts over
     click(ds) { if (ds.cstep !== undefined) this.step(+ds.cstep); else if (ds.cpick !== undefined) this.pick(+ds.cpick); else if (ds.cpoke !== undefined) this.poke(); },
     at(t) { dbg = t; },                                  // tools: freeze the idle clock at t seconds after the pick (null to run)
     frame(now, dt) {

@@ -195,6 +195,11 @@ export function heroTick(h, t, spd, hurt = 0) {
   if (x.mohawk) { x.mohawk.rotation.x = k * .07 * Math.sin(w * 2) - .04 * k; x.mohawk.rotation.z = .03 * Math.sin(t * 3.1); }
   if (x.bag) { x.bag.rotation.z = .1 + k * .1 * Math.sin(w + 1); x.bag.rotation.x = k * .32 * Math.sin(w + .6); }
   if (x.hammer) { x.hammer.rotation.x = k * .4 * Math.sin(w + .4); x.hammer.rotation.z = -.05 - k * .05; }
+  if (x.bubble) {   // Pixie: stand still for a few seconds and she blows a bubble, then pops it (the same bubble as on the menu card)
+    const dt = x.lt === undefined ? 0 : clamp((t - x.lt) / 2.4, 0, .1); x.lt = t; x.still = spd < .4 ? (x.still || 0) + dt : 0;
+    const u = x.still - 4, ph = u % 7, on = u > 0 && ph < 2.7, bs = (.14 + .3 * clamp(ph / 2.4)) * h.H * (ph > 2.4 ? 1 + (ph - 2.4) * 3 : 1);
+    x.bubble.visible = on; if (on) { x.bubble.scale.setScalar(Math.max(.001, bs)); x.bubble.position.set(0, .2 * h.H, .46 * h.H + bs * .8); }
+  }
 }
 
 // ---------------------------------------------------------------- the menu: a relaxed stance and one little show per character, on a loop (t = seconds since this character was picked)
@@ -262,5 +267,4 @@ export function menuPose(h, t, poke = 0) {
   const key = PRESETS[h.preset].key; stand(h, t, h.preset); IDLE[key](h, t); const pk = poke > 0 && poke < 1 ? Math.sin(poke * PI) : 0; cheer(h, pk, t);
   // a first flourish when she or he steps on: a quick hop and a nod (before the show starts)
   if (t < .6) { const k = Math.sin(t / .6 * PI); h.hips.position.y += .08 * k; h.head.rotation.x -= .12 * k; }
-  if (h.x.tick) h.x.tick(t);
 }

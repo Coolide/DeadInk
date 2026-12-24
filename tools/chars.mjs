@@ -80,7 +80,7 @@ const get = () => page.evaluate(() => { const D = window.DEADINK, f = D.state();
 await page.keyboard.down('Tab'); await page.waitForTimeout(400); await shot('ch-tab.png'); await page.keyboard.up('Tab'); await page.waitForTimeout(250);
 await page.keyboard.press('Escape'); await page.waitForTimeout(400); let g = await get(); check('Escape pauses', g.mode === 'pause'); await shot('ch-pause.png');
 await page.keyboard.press('Enter'); await page.waitForTimeout(300); g = await get(); check('Enter resumes', g.mode === 'play' && g.hero === 5);
-await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 1; f[11] = 5; }); await page.waitForTimeout(7000); g = await get(); check('death shows the game over screen', g.mode === 'over', JSON.stringify(g)); await shot('ch-over.png');
+await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 1; f[11] = 5; }); await page.waitForTimeout(7000); g = await get(); check('death shows the game over screen', g.mode === 'over', JSON.stringify(g)); await page.waitForFunction(() => document.getElementById('retry') && document.getElementById('retry').style.visibility === 'visible', null, { timeout: 8000 }); await shot('ch-over.png');
 await page.keyboard.press('Enter'); await page.waitForTimeout(1500); g = await get(); check('retry keeps the same hero and H.CHAR (Gladys)', g.mode === 'play' && g.hero === 5 && g.H === 5, JSON.stringify(g)); await shot('ch-retry.png');
 await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 100; });
 
