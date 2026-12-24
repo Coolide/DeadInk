@@ -66,7 +66,7 @@ export function createGunFx(ctx) {
   function blast(x, z, r, el) {
     if (r < 2.9) return 0; const E = ctx.emit, k = r / 3; debug.lastBlast = { x, z, r, el };
     scorchAt(x, z, r * 1.5 * rr(.9, 1.1), rr(0, TAU));
-    for (let i = 0; i < 12; i++) E(0, x + rr(-.8, .8) * k, rr(.3, 1.2), z + rr(-.8, .8) * k, rr(-1.2, 1.2), rr(1.6, 4), rr(-1.2, 1.2), rr(.9, 1.7), rr(1, 1.8) * k, .26, .23, .22, 0, -1.6, 1.2);   // a column of dark smoke
+    for (let i = 0; i < 8; i++) E(0, x + rr(-.8, .8) * k, rr(.3, 1.2), z + rr(-.8, .8) * k, rr(-1.2, 1.2), rr(1.6, 4), rr(-1.2, 1.2), rr(.7, 1.3), rr(.8, 1.4) * k, .28, .25, .24, 0, -1.6, 1.2);   // a column of dark smoke
     for (let i = 0; i < 26; i++) { const a = rr(0, TAU), v = rr(3, 11) * k; E(3, x, rr(.3, 1), z, Math.sin(a) * v, rr(2, 8), Math.cos(a) * v, rr(.4, .9), rr(.06, .14), 1, rr(.45, .85), .2, 1, 14, rr(0, .5)); }   // sparks and dirt
     const col = el === 1 ? [1, .5, .1] : el === 2 ? [.5, .85, 1] : el === 3 ? [.7, .6, 1] : el === 4 ? [1, .85, .3] : [1, .7, .3];
     for (let i = 0; i < 10; i++) { const a = rr(0, TAU), v = rr(1, 4) * k; E(1, x + Math.sin(a) * .6, rr(.3, 1.2), z + Math.cos(a) * .6, Math.sin(a) * v, rr(.5, 2.5), Math.cos(a) * v, rr(.4, .8), rr(.35, .6), col[0], col[1], col[2], 1, -1); }
