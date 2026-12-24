@@ -1,5 +1,6 @@
 // Hero, zombies and guns for Dead Ink, built from the ps2 kit's person() and Build.
 import { THREE, V3, Build, mat, tex, rect, speckle, shade, blot, css, rnd, rr, group, person, CLOTH, POSE, lerp, clamp } from '../kit/ps2.js';
+import { buildPreset, inkOutline } from './heroes.js';
 
 // ---------------------------------------------------------------- cloth with blood on it
 function stainedCloth(base, stains = 7) {
@@ -126,9 +127,9 @@ export function tintGun(g, level, t = 0) {
   for (const k of ['metal', 'plastic', 'wood']) { const u = M[k].uniforms; if (c) { u.uTint.value.set(...c.tint); u.uGlow.value = c.glow + (level === 3 ? .3 + .3 * Math.sin(t * 6.5) : 0); } else { u.uTint.value.set(1, 1, 1); u.uGlow.value = 0; } }
 }
 // ---------------------------------------------------------------- the hero
-export function makeHero(parent) {
-  const h = person({ skin: '#d9a07c', hair: '#2a1c18', style: 'cap', cap: '#a8202a', top: '#e8b82a', topTex: CLOTH, pants: '#2a3048', head: 1.55, build: 1.12, shades: true, lift: .16, moods: ['grit'] }, parent);
-  h.setMood('grit'); h.gun = null; return h;
+// preset 0 is the original hero (red cap, yellow jacket, shades); 1 to 5 are the other survivors. The look is data in chars.js and the meshes are built in heroes.js; the rig, poses and guns are the same for all.
+export function makeHero(parent, preset = 0, ink = .03) {   // ink: thickness (m) of the dark outline, 0 for none
+  const h = buildPreset(preset, parent); if (ink) inkOutline(h, ink); h.gun = null; return h;
 }
 export function equip(h, kind) {
   if (h.gun) h.torso.remove(h.gun);

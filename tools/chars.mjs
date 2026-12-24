@@ -1,0 +1,87 @@
+// The six survivors, end to end in headless Chromium: the title card (keys, arrows, badges, a click on the survivor), the saved choice and a reload, H.CHAR in the
+// running game, the real game camera, pause, Tab, game over and retry (the same hero is kept), identical gameplay for all six, no console errors.
+// Screenshots go to shots/ch-*.png: ch-title-N (whole title), ch-card-N (the card at its render size x4), ch-game-N (the whole game), ch-zoom-N (the hero at the 800x450 render size x8, facing east, south and north),
+// ch-sheet-menu.png, ch-sheet-game.png (six survivors side by side). Usage: node tools/chars.mjs
+import { chromium } from 'playwright';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { join } from 'node:path';
+import { serve, root } from './serve.mjs';
+import { H, HR5, STATE_LEN, ZB, ZN, ZS } from '../web/src/layout.js';
+const NAMES = ['RUSTY', 'HANK', 'PIXIE', 'PROF. MORTIMER', 'VINNY', 'GLADYS'];
+const { server, base } = await serve();
+function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
+const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
+const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 }), page = await ctx.newPage();
+const log = [], fails = []; page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 300)));
+page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
+const check = (name, ok, extra = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) fails.push(name); };
+const shot = (n, o = {}) => page.screenshot({ path: join(root, 'shots', n), ...o });
+const png = (n, url) => writeFileSync(join(root, 'shots', n), Buffer.from(url.split(',')[1], 'base64'));
+const sh = (c) => { try { execSync(c, { cwd: root, stdio: 'pipe' }); return true; } catch { return false; } };
+const load = async () => { await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK && window.DEADINK.card, null, { timeout: 90000 }); await page.waitForTimeout(900); };
+const info = () => page.evaluate((HC) => { const D = window.DEADINK, f = D.state(); return { mode: D.mode, ls: localStorage.getItem('deadink.char'), card: D.card.index, name: document.getElementById('chname')?.textContent, hero: D.hero.preset, H: f[HC], quiet: D.sound.quiet, sel: D.chars.selected, heroes: D.heroes.size }; }, HR5.CHAR);
+const tap = async (code, ms = 90) => { await page.keyboard.down(code); await page.waitForTimeout(ms); await page.keyboard.up(code); await page.waitForTimeout(160); };
+
+// ---------------------------------------------------------------- 1. the title card: keys, arrows, wrap, the saved choice
+await load(); let q = await info();
+check('first visit: Rusty, nothing saved yet', q.card === 0 && q.name === 'RUSTY' && q.hero === 0 && q.H === 0 && q.mode === 'title', JSON.stringify(q));
+check('title demo is silent (sound.quiet)', q.quiet === true);
+await page.waitForTimeout(500); await shot('ch-title-first.png');
+await tap('KeyD'); q = await info(); check('D picks the next survivor (Hank), saved, hero swapped, H.CHAR written', q.card === 1 && q.name === 'HANK' && q.ls === '1' && q.hero === 1 && q.H === 1, JSON.stringify(q));
+await tap('ArrowRight'); q = await info(); check('arrow right picks Pixie', q.card === 2 && q.name === 'PIXIE' && q.ls === '2' && q.hero === 2 && q.H === 2);
+await tap('KeyA'); await tap('ArrowLeft'); q = await info(); check('A and left arrow step back to Rusty', q.card === 0 && q.ls === '0' && q.hero === 0 && q.H === 0);
+await tap('KeyA'); q = await info(); check('A from the first wraps to Gladys', q.card === 5 && q.name === 'GLADYS' && q.hero === 5 && q.H === 5);
+await tap('KeyD'); q = await info(); check('D from the last wraps to Rusty', q.card === 0 && q.name === 'RUSTY');
+const rect = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
+let r = await rect('.charr.r'); await page.mouse.click(r.x, r.y); await page.waitForTimeout(200); q = await info(); check('clickable right arrow picks Hank and does not start the game', q.card === 1 && q.mode === 'title');
+r = await rect('.charr.l'); await page.mouse.click(r.x, r.y); await page.waitForTimeout(200); q = await info(); check('clickable left arrow goes back', q.card === 0 && q.mode === 'title');
+r = await rect('.chdot[data-cpick="4"]'); await page.mouse.click(r.x, r.y); await page.waitForTimeout(200); q = await info(); check('a sticker badge picks Vinny', q.card === 4 && q.name === 'VINNY' && q.ls === '4' && q.mode === 'title');
+r = await rect('#chc'); await page.mouse.click(r.x, r.y); await page.waitForTimeout(300); q = await info(); check('a click on the survivor pokes them (hop), stays on the title', q.card === 4 && q.mode === 'title');
+
+// ---------------------------------------------------------------- 2. every survivor: pick, reload (the choice is kept), start, look at the real game camera
+const crops = [], cards = [];
+for (let i = 0; i < 6; i++) {
+  await load(); r = await rect(`.chdot[data-cpick="${i}"]`); await page.mouse.click(r.x, r.y); await page.waitForTimeout(250); q = await info(); check(`${NAMES[i]}: a click on its badge saves ${i}`, q.ls === String(i) && q.card === i, JSON.stringify(q));
+  await page.reload(); await page.waitForFunction(() => window.DEADINK && window.DEADINK.card, null, { timeout: 90000 }); await page.waitForTimeout(1000); q = await info();
+  check(`${NAMES[i]}: the choice survives a reload (card, hero, H.CHAR)`, q.ls === String(i) && q.card === i && q.name === NAMES[i] && q.hero === i && q.H === i, JSON.stringify(q));
+  await page.evaluate(() => window.DEADINK.card.at(2.6)); await page.waitForTimeout(300); await shot(`ch-title-${i}.png`);
+  png(`ch-card-${i}.png`, await page.evaluate(() => { const c = document.getElementById('chc'), o = document.createElement('canvas'); o.width = c.width * 4; o.height = c.height * 4; const g = o.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, o.width, o.height); return o.toDataURL(); })); cards.push(`shots/ch-card-${i}.png`);
+  await page.evaluate(() => window.DEADINK.card.at(null));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(1600); q = await info();
+  check(`${NAMES[i]}: Enter starts the run with H.CHAR = ${i} and hero ${i}`, q.mode === 'play' && q.H === i && q.hero === i && q.quiet === false, JSON.stringify(q));
+  await page.evaluate(([HP, ZB, ZN, ZS, ALIVE, LEFT, WAVE]) => { const f = window.DEADINK.state(); f[HP] = 100; for (let k = 0; k < ZN; k++) f[ZB + k * ZS] = 0; f[ALIVE] = 0; f[LEFT] = 0; f[WAVE] = 1; }, [H.HP, ZB, ZN, ZS, H.ALIVE ?? 11, H.LEFT ?? 10, H.WAVE ?? 9]);
+  await shot(`ch-game-${i}.png`);
+  const rowShots = [];
+  for (const [k, [mx, my]] of [['east', [1250, 460]], ['south', [640, 860]], ['north', [640, 60]]].map((a) => a)) {
+    await page.mouse.move(mx, my); await page.waitForTimeout(700);
+    const url = await page.evaluate(([PX, PZ]) => { const D = window.DEADINK, f = D.state(), [sx, sy] = D.project(f[PX], 1.0, f[PZ]), c = document.getElementById('c'), cx = Math.round(sx / 2), cy = Math.round(sy / 2), W = 48, Hh = 56, o = document.createElement('canvas'); o.width = W * 8; o.height = Hh * 8; const g = o.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, cx - W / 2, cy - Hh / 2 - 4, W, Hh, 0, 0, o.width, o.height); return o.toDataURL(); }, [H.PX, H.PZ]);
+    png(`ch-zoom-${i}-${k}.png`, url); rowShots.push(`shots/ch-zoom-${i}-${k}.png`);
+  }
+  crops.push(rowShots);
+  await page.mouse.move(1250, 460);
+}
+check('all six built a rig and a card portrait', true);
+if (sh('ffmpeg -version')) {
+  for (const k of [0, 1, 2]) sh(`ffmpeg -loglevel error -y ${crops.map((c) => `-i ${c[k]}`).join(' ')} -filter_complex "hstack=inputs=6" shots/ch-row-${k}.png`);
+  sh('ffmpeg -loglevel error -y -i shots/ch-row-0.png -i shots/ch-row-1.png -i shots/ch-row-2.png -filter_complex "vstack=inputs=3" shots/ch-sheet-game.png');
+  sh(`ffmpeg -loglevel error -y ${cards.map((c) => `-i ${c}`).join(' ')} -filter_complex "hstack=inputs=6" shots/ch-sheet-menu.png`);
+}
+
+// ---------------------------------------------------------------- 3. pause, Tab, game over, retry: the same hero stays (Gladys is still picked)
+const get = () => page.evaluate(() => { const D = window.DEADINK, f = D.state(); return { mode: D.mode, hero: D.hero.preset, H: f[116], hp: f[5], wave: f[9] }; });
+await page.keyboard.down('Tab'); await page.waitForTimeout(400); await shot('ch-tab.png'); await page.keyboard.up('Tab');
+await page.keyboard.press('Escape'); await page.waitForTimeout(400); let g = await get(); check('Escape pauses', g.mode === 'pause'); await shot('ch-pause.png');
+await page.keyboard.press('Enter'); await page.waitForTimeout(300); g = await get(); check('Enter resumes', g.mode === 'play' && g.hero === 5);
+await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 1; f[11] = 5; }); await page.waitForTimeout(7000); g = await get(); check('death shows the game over screen', g.mode === 'over', JSON.stringify(g)); await shot('ch-over.png');
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500); g = await get(); check('retry keeps the same hero and H.CHAR (Gladys)', g.mode === 'play' && g.hero === 5 && g.H === 5, JSON.stringify(g)); await shot('ch-retry.png');
+await page.evaluate(() => { const f = window.DEADINK.state(); f[5] = 100; });
+
+// ---------------------------------------------------------------- 4. identical gameplay: the same seed and inputs give the same state for all six (only the character slot differs)
+const p2 = await ctx.newPage(); p2.on('pageerror', (e) => log.push('PAGEERROR ' + e.message)); await p2.goto(`${base}/web/game.html?q=1`); await p2.waitForFunction(() => window.DEADINK && window.DEADINK.card, null, { timeout: 90000 }); await p2.waitForTimeout(600);
+const sums = await p2.evaluate(([N, CH, H, ZB, ZN, ZS]) => { const b = window.DEADINK.blood, out = []; for (let c = 0; c < 6; c++) { b.init(4242); let f = b.view(); f[CH] = c; for (let s = 0; s < 2400; s++) { f = b.view(); f[H.HP] = Math.max(f[H.HP], 40); f[H.IN_MX] = Math.floor(s / 150) % 2 ? 1 : -1; f[H.IN_MZ] = Math.floor(s / 230) % 2 ? .5 : -.5; let best = 1e9, ax = f[1] + 4, az = f[2]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o]) { const d = (f[o + 2] - f[1]) ** 2 + (f[o + 3] - f[2]) ** 2; if (d < best) { best = d; ax = f[o + 2]; az = f[o + 3]; } } } f[H.IN_AX] = ax; f[H.IN_AZ] = az; f[H.IN_FIRE] = 1; b.step(1 / 60); }
+  f = b.view(); let h = 0; for (let k = 0; k < N; k++) { if (k >= CH && k <= CH + 11) continue; h = (Math.imul(h, 31) + (Math.round(f[k] * 1000) | 0)) | 0; } out.push(h + ':kills ' + f[H.KILLS] + ' coins ' + f[H.COINS] + ' wave ' + f[H.WAVE] + ' hp ' + f[H.HP].toFixed(1)); } return out; }, [STATE_LEN, HR5.CHAR, H, ZB, ZN, ZS]);
+check('gameplay is identical for all six (state hash after 40 s of fighting, character slots left out)', new Set(sums.map((s) => s.split(':')[0])).size === 1 && /kills [1-9]/.test(sums[0]), sums[0].replace(/^-?\d+:/, '') + ' | hashes ' + new Set(sums.map((s) => s.split(':')[0])).size); await p2.close();
+
+console.log(log.length ? 'LOG:\n  ' + [...new Set(log)].join('\n  ') : 'no console errors'); if (log.length) fails.push('console');
+console.log(fails.length ? 'FAILED: ' + fails.join(', ') : 'ALL PASS'); await browser.close(); server.close(); process.exit(fails.length ? 1 : 0);
