@@ -35,13 +35,14 @@ function segDist(ax, az, bx, bz, cx, cz, dx, dz) {
 }
 export function createCorpseLayer({ scene, stage, shadows, state, decals, freeRig, rr, crowd, land }) {
   let warm = 0; const shared = new Map(), sets = new Map(), setList = [], list = [], stats = { made: 0, faded: 0, stacked: 0, moved: 0, far: 0, capped: 0, ragdolls: 0, ragSkipped: 0, drawn: 0, culled: 0, removed: 0, handErr: 0, handN: 0 }; let serial = 0, live = 0;
+  if (stage && stage.cam) stage.cam.layers.enable(1);
   const rag = createRagdolls({ crowd, max: RAG_MAX, land: (c, x, z, sp) => { if (land) land(x, z, sp, c.kind); },
     shadow: (x, z, rot, len, hop) => { const k = 1 / (1 + hop * 1.3); shadows.body(x, z, rot, BODY * 1.1 * len * k, .85 * k); } });   // a flying body keeps its shadow on the ground, smaller and fainter the higher it is
   function setOf(rig) {
     const key = rig.kind + ':' + ((rig.variant | 0) % 6); let s = sets.get(key); if (s !== undefined) return s;
     const proto = protoOf(rig); if (!proto) { sets.set(key, null); return null; }
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 16), 16), fade = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1); attr.setUsage(THREE.DynamicDrawUsage); fade.setUsage(THREE.DynamicDrawUsage);
-    const meshes = proto.groups.map((g) => { let mt = shared.get(g.key); if (!mt) shared.set(g.key, mt = patchFade(g.material())); g.corpse.setAttribute('iFade', fade); const m = new THREE.InstancedMesh(g.corpse, mt, CAP); m.instanceMatrix = attr; m.count = 0; m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
+    const meshes = proto.groups.map((g) => { let mt = shared.get(g.key); if (!mt) shared.set(g.key, mt = patchFade(g.material())); g.corpse.setAttribute('iFade', fade); const m = new THREE.InstancedMesh(g.corpse, mt, CAP); m.instanceMatrix = attr; m.count = 0; m.visible = false; m.frustumCulled = false; m.layers.set(1); scene.add(m); return m; });   // layer 1: the main camera draws it, the mirror camera does not (a body lies a hand high: its reflection is a few pixels, and it was half of the corpse draw calls)
     s = { key, attr, fade, meshes, owners: [] }; sets.set(key, s); setList.push(s); return s;
   }
   // can a point of a body lie here? props come from the sim's own table, so every package's props count; so does the arena edge and the next closed gate
