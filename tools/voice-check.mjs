@@ -195,7 +195,9 @@ const log0 = log.length;
   // the tuning, then transmission 0 played through the chain
   const duckAt = () => page.evaluate(() => window.DEADINK.sound.duckBus.gain.value);
   await evAt(page, 101, 0); await page.waitForFunction(() => window.__voice.debug().radio.cached.includes(0), null, { timeout: 8000 }).catch(() => { });
-  let rd = await page.evaluate(() => window.__voice.debug().radio); ok(rd.cached.includes(0) && rd.tunes === 1 && !rd.loop, `E_RTUNE loads the next transmission (cached: ${rd.cached}), plays the tuning flourish (${rd.tunes}) and the cruiser's loop is off (${!rd.loop})`);
+  let rd = await page.evaluate(() => window.__voice.debug().radio); const hasTuneFx = await page.evaluate(() => !!(window.DEADINK.sound.bufs && window.DEADINK.sound.bufs.radio_tune));
+  // with the round 6 effects (radio_tune from sfx3) the flourish is the effect, played by lego.js, so voice.js stays out of its way and plays none of its own (voice.js: `sound.bufs.radio_tune` -> return)
+  ok(rd.cached.includes(0) && rd.tunes === (hasTuneFx ? 0 : 1) && !rd.loop, `E_RTUNE loads the next transmission (cached: ${rd.cached}), the tuning flourish is ${hasTuneFx ? 'the radio_tune effect (the voice plays none: ' + rd.tunes + ')' : 'the voice\'s own (' + rd.tunes + ')'} and the cruiser's loop is off (${!rd.loop})`);
   await page.waitForTimeout(1800); const secs0 = rx.tx[0].d + 1.0;
   await evAt(page, 100, 0, 0, Math.ceil(secs0 * 2) / 2); await page.waitForFunction(() => window.__voice.radioPlaying(), null, { timeout: 4000 }).catch(() => { });
   const run = await page.evaluate(async (limit) => {
