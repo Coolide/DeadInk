@@ -76,14 +76,38 @@ vec4 snapPos(vec4 p, vec3 v, vec3 n){
 // how far (in pixels) snapPos moved the vertex over the screen: the fragment shader moves the texture lookup back by the same amount (first order, through the screen derivatives), so the picture on a
 // surface stays glued to the real surface while its outline still snaps (no texture swim: a texel under a pixel used to change whenever a neighbouring vertex hopped to the next pixel)
 vec2 snapD(vec4 p){ if (p.w <= 0. || uSnap.x > 8192.) return vec2(0.); vec2 t = p.xy / p.w * uSnap; return floor(t + .5) - t; }\n`;
+// DEADINK (render2, round 5): sharp texels. A nearest-neighbour lookup makes a texel change from one frame to the next as soon as the sample point of a pixel crosses a texel edge, and a bright or dark texel that the point
+// only grazes (a corner) shows for ONE frame: that is the sparkle of every painted texture while the camera moves, whatever the snapping does. sharpTex keeps the chunky texels but blends them across a seam that is
+// SHK (0.7) pixels wide (the texel's own edge, widened to the pixel footprint: the 'sharp bilinear' filter), so a texel fades in and out over a few frames instead of popping. It picks the same mip level as NearestMipmapNearest.
+// A texture without mips (SHNOMIP) is read at level 0.
+const SHARP = `#ifndef SHK
+#define SHK .7
+#endif
+vec4 sharpTex(sampler2D m, vec2 uv){
+  vec2 s0 = vec2(textureSize(m, 0)); vec2 gx = dFdx(uv) * s0, gy = dFdy(uv) * s0; float rho = max(length(gx), length(gy)), lv = 0.;
+  #ifndef SHNOMIP
+  lv = clamp(floor(log2(max(rho, 1e-6)) + .5), 0., floor(log2(max(s0.x, s0.y))));
+  #endif
+  vec2 sz = vec2(textureSize(m, int(lv))); vec2 t = uv * sz; float fw = max(rho / exp2(lv), 1e-3) * SHK; vec2 g = floor(t + .5), q = g + clamp((t - g) / fw, -.5, .5) - .5, i0 = floor(q), w = q - i0;
+  ivec2 a = ivec2(mod(i0, sz)), b = ivec2(mod(i0 + 1., sz)); int L = int(lv);
+  return mix(mix(texelFetch(m, ivec2(a.x, a.y), L), texelFetch(m, ivec2(b.x, a.y), L), w.x), mix(texelFetch(m, ivec2(a.x, b.y), L), texelFetch(m, ivec2(b.x, b.y), L), w.x), w.y);
+}
+#ifdef SHARP
+#define TEX(m, u) sharpTex(m, u)
+#else
+#define TEX(m, u) texture2D(m, u)
+#endif
+`;
 const LIGHT = SNAP + `uniform vec3 uAmbT,uAmbB,uKeyD,uKeyC,uFill,uEye; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}]; uniform vec4 uDP[${ND}]; uniform vec3 uDC[${ND}];
 vec3 pt(vec4 P, vec3 C, vec3 w, vec3 n){ vec3 d = P.xyz - w; float r = length(d) + .001, a = max(0., 1. - r / P.w); return C * a * a * (.28 + .72 * max(0., dot(n, d / r))); }
 vec3 flash(vec3 w, vec3 n){ vec3 L = vec3(0.); for (int i = 0; i < ${ND}; i++) L += pt(uDP[i], uDC[i], w, n); return L; }\n`;
 const CAP = [.30, .30, .52], CAB = [.17, .12, .26];
+// the defines that switch sharpTex on for a texture: only chunky (nearest) textures, and SHNOMIP when it has no mip chain
+const sharpDefs = (t) => t && t.magFilter === THREE.NearestFilter ? { SHARP: 1, ...(t.generateMipmaps && t.minFilter === THREE.NearestMipmapNearestFilter ? {} : { SHNOMIP: 1 }) } : {};
 // opts: map, glowMap (adds its own light), tint, glow (0-1 self lit), unlit (signs: ignores the lights), env (0-1 chrome), alpha 'cut' | 'blend' | 'add', baked (static light), nofog
 function mat(o = {}) {
   const m = new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: o.alpha === 'blend' || o.alpha === 'add', depthWrite: !(o.alpha === 'blend' || o.alpha === 'add'),
-    blending: o.alpha === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending, defines: { ...(o.baked ? { BAKED: 1 } : {}), ...(o.unlit ? { UNLIT: 1 } : {}), ...(o.env ? { ENV: 1 } : {}), ...(o.alpha === 'cut' ? { CUT: 1 } : {}), ...(o.alpha === 'add' ? { ADDF: 1 } : {}) },
+    blending: o.alpha === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending, defines: { ...(o.baked ? { BAKED: 1 } : {}), ...(o.unlit ? { UNLIT: 1 } : {}), ...(o.env ? { ENV: 1 } : {}), ...(o.alpha === 'cut' ? { CUT: 1 } : {}), ...(o.alpha === 'add' ? { ADDF: 1 } : {}), ...sharpDefs(o.map) },
     uniforms: { ...G, map: { value: o.map || WHITE }, uGlowM: { value: o.glowMap || null }, uTint: { value: new V3(...(o.tint !== undefined ? hex(o.tint) : [1, 1, 1])) }, uGlow: { value: o.glow || 0 }, uEnvK: { value: o.env || 0 }, uEnvO: { value: 0 }, uOp: { value: o.opacity ?? 1 }, uNoFog: { value: o.nofog ? 1 : 0 }, uUvO: { value: new THREE.Vector2() } },
     vertexShader: LIGHT + `uniform vec3 uTint; uniform vec2 uUvO; varying vec2 vUv, vSD; varying vec3 vL, vC, vN, vV; varying float vD;
       #ifdef BAKED
@@ -109,9 +133,9 @@ function mat(o = {}) {
         vC *= instanceColor;
         #endif
         vL = L / (1. + .22 * L * L); vUv = uv + uUvO; vec4 v = viewMatrix * w; vV = v.xyz; vN = mat3(viewMatrix) * n; vD = -v.z; vSD = snapD(projectionMatrix * v); gl_Position = snapPos(projectionMatrix * v, v.xyz, normalize(vN)); }`,
-    fragmentShader: `uniform sampler2D map, uEnv; uniform float uGlow, uEnvK, uEnvO, uOp, uNoFog; uniform vec3 uFogC; uniform vec2 uFogR; varying vec2 vUv, vSD; varying vec3 vL, vC, vN, vV; varying float vD;
+    fragmentShader: SHARP + `uniform sampler2D map, uEnv; uniform float uGlow, uEnvK, uEnvO, uOp, uNoFog; uniform vec3 uFogC; uniform vec2 uFogR; varying vec2 vUv, vSD; varying vec3 vL, vC, vN, vV; varying float vD;
       ${o.glowMap ? 'uniform sampler2D uGlowM;' : ''}
-      void main(){ vec2 uv = vUv + dFdx(vUv) * vSD.x + dFdy(vUv) * vSD.y; vec4 t = texture2D(map, uv);
+      void main(){ vec2 uv = vUv + dFdx(vUv) * vSD.x + dFdy(vUv) * vSD.y; vec4 t = TEX(map, uv);
         #ifdef CUT
         if (t.a < .5) discard;
         #endif
@@ -260,11 +284,11 @@ class Stage {
 }
 // wet ground for a Stage: give it a painted texture (in metres) and it mirrors whatever stands on it, smeared down the screen, strongest in the puddles
 function wetMat(stage, map, o = {}) {
-  return new THREE.ShaderMaterial({ vertexColors: true, uniforms: { ...G, ...stage.mirror, map: { value: map }, uM: { value: o.metres || 8 }, uWet: { value: o.wet ?? .75 } },
+  return new THREE.ShaderMaterial({ vertexColors: true, defines: sharpDefs(map), uniforms: { ...G, ...stage.mirror, map: { value: map }, uM: { value: o.metres || 8 }, uWet: { value: o.wet ?? .75 } },
     vertexShader: LIGHT + `attribute vec3 bake; uniform mat4 uTM; varying vec4 vR; varying vec2 vSD, vP; varying vec3 vL, vW, vC; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vC = color; vL = bake + flash(w.xyz, vec3(0., 1., 0.)); vL = vL / (1. + .22 * vL * vL); vR = uTM * w; vec4 v = viewMatrix * w; vD = -v.z; vSD = snapD(projectionMatrix * v); vP = vec2(projectionMatrix[0][0], projectionMatrix[1][1]); gl_Position = snapPos(projectionMatrix * v, v.xyz, normalize(mat3(viewMatrix) * vec3(0., 1., 0.))); }`,
-    fragmentShader: `uniform sampler2D map, tM; uniform vec2 uSnap; uniform float uM, uWet; uniform vec3 uFogC, uEye; uniform vec2 uFogR; varying vec4 vR; varying vec2 vSD, vP; varying vec3 vL, vW, vC; varying float vD;
+    fragmentShader: SHARP + `uniform sampler2D map, tM; uniform vec2 uSnap; uniform float uM, uWet; uniform vec3 uFogC, uEye; uniform vec2 uFogR; varying vec4 vR; varying vec2 vSD, vP; varying vec3 vL, vW, vC; varying float vD;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      void main(){ vec2 nd = gl_FragCoord.xy / (uSnap * 2.) * 2. - 1.; vec3 rd = transpose(mat3(viewMatrix)) * vec3(nd.x / vP.x, nd.y / vP.y, -1.); vec3 vW = cameraPosition + rd * ((vW.y - cameraPosition.y) / rd.y); vec3 c = texture2D(map, vW.xz / uM).rgb * vC * vL; float pud = smoothstep(.50, .74, n(vW.xz * .42) * .7 + n(vW.xz * 1.3 + 9.) * .3), gr = 1. - abs(normalize(uEye - vW).y), k = uWet * (.20 + .80 * gr * gr) * mix(.55, 1.1, pud);
+      void main(){ vec2 nd = gl_FragCoord.xy / (uSnap * 2.) * 2. - 1.; vec3 rd = transpose(mat3(viewMatrix)) * vec3(nd.x / vP.x, nd.y / vP.y, -1.); vec3 vW = cameraPosition + rd * ((vW.y - cameraPosition.y) / rd.y); vec3 c = TEX(map, vW.xz / uM).rgb * vC * vL; float pud = smoothstep(.50, .74, n(vW.xz * .42) * .7 + n(vW.xz * 1.3 + 9.) * .3), gr = 1. - abs(normalize(uEye - vW).y), k = uWet * (.20 + .80 * gr * gr) * mix(.55, 1.1, pud);
         vec2 r = vR.xy / vR.w; r += dFdx(r) * vSD.x + dFdy(r) * vSD.y; float s = mix(.030, .010, pud), j = (n(vec2(vW.x * 1.5, vW.z * 9.)) - .5) * mix(.020, .006, pud) + (n(vW.zx * vec2(1.5, 9.)) - .5) * mix(.014, .004, pud); vec3 q = vec3(0.); for (int i = 0; i < 7; i++) { float f = (float(i) - 3.) / 3.; q += texture2D(tM, r + vec2(j * (1. + .5 * f), f * s)).rgb; }
         c = c * (1. - .45 * k) * mix(1., .72, pud) + q / 7. * k; gl_FragColor = vec4(mix(c, uFogC, clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0., 1.)), 1.); }` });
 }

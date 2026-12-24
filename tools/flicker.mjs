@@ -29,27 +29,51 @@ const B = await boot({ init: INIT, kit: KIT, query: 'q=1&px=2' });   // px=2 pin
 const { page, set, kill, calm, goto, log } = B;
 await page.evaluate(() => {
   const cv = document.getElementById('c'), c2 = document.createElement('canvas'), x2 = c2.getContext('2d', { willReadFrequently: true }), raf = window.requestAnimationFrame.bind(window), fl = window.__fl = { frames: [], rgb: null, W: cv.width, H: cv.height };
-  const grab = () => { const W = cv.width, H = cv.height; if (c2.width !== W || c2.height !== H) { c2.width = W; c2.height = H; } x2.drawImage(cv, 0, 0); const d = x2.getImageData(0, 0, W, H).data, L = new Uint8Array(W * H); for (let i = 0, j = 0; i < L.length; i++, j += 4) L[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; fl.W = W; fl.H = H; fl.rgb = d; return L; };
+  const grab = () => { const W = cv.width, H = cv.height; if (c2.width !== W || c2.height !== H) { c2.width = W; c2.height = H; } x2.drawImage(cv, 0, 0); const d = x2.getImageData(0, 0, W, H).data, L = new Uint8Array(W * H); for (let i = 0, j = 0; i < L.length; i++, j += 4) L[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; fl.W = W; fl.H = H; fl.rgb = d; if (fl.crop) { const [cx, cy, cw, ch] = fl.crop, o = new Uint8ClampedArray(cw * ch * 4); for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const a = ((cy + y) * W + cx + x) * 4, b = (y * cw + x) * 4; o[b] = d[a]; o[b + 1] = d[a + 1]; o[b + 2] = d[a + 2]; o[b + 3] = 255; } fl.crops.push(o); } return L; };
 
   // ---- identity buffer: the same scene drawn again with every mesh painted with (object id, vertex index of the triangle) through the same snapping vertex shader, the same side, depth test and polygon offset.
   // A pixel whose identity goes A, B, A is a surface that wins the depth test on one frame and loses it on the next: a z-fight, however similar the two colours are.
   // the vertex shader is the kit's own snapPos (LIGHT starts with it), so the identity pass snaps exactly like the picture
   let IDV = '';
-  const mkIDV = (LIGHT) => LIGHT + `uniform vec2 uUvO; uniform float uGround; varying vec2 vUv; flat varying float vVid;
+  const mkIDV = (LIGHT) => LIGHT + `uniform vec2 uUvO; uniform float uGround; varying vec2 vUv, vSD; flat varying float vVid;
     void main(){ vec4 p = vec4(position, 1.); vec3 n = normal;
     #ifdef USE_INSTANCING
     p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
     #endif
-    vec4 w = modelMatrix * p; n = normalize(mat3(viewMatrix) * normalize(mat3(modelMatrix) * n)); if (uGround > 0.) n = normalize(mat3(viewMatrix) * vec3(0., 1., 0.)); vec4 v = viewMatrix * w; vUv = uv + uUvO; vVid = float(gl_VertexID); gl_Position = SNAPCALL; }`.replace('SNAPCALL', LIGHT.includes('vec3 v, vec3 n') ? 'snapPos(projectionMatrix * v, v.xyz, n)' : 'snapPos(projectionMatrix * v)');
-  const IDF = `uniform sampler2D map; uniform float uId, uOp, uCut; varying vec2 vUv; flat varying float vVid;
+    vec4 w = modelMatrix * p; n = normalize(mat3(viewMatrix) * normalize(mat3(modelMatrix) * n)); if (uGround > 0.) n = normalize(mat3(viewMatrix) * vec3(0., 1., 0.)); vec4 v = viewMatrix * w; vUv = uv + uUvO; vSD = snapD(projectionMatrix * v); vVid = float(gl_VertexID); 
+    #ifdef NONIDX
+    vVid = floor(float(gl_VertexID) / 3.);
+    #endif
+    gl_Position = SNAPCALL; }`.replace('SNAPCALL', LIGHT.includes('vec3 v, vec3 n') ? 'snapPos(projectionMatrix * v, v.xyz, n)' : 'snapPos(projectionMatrix * v)');
+    const IDF = `uniform sampler2D map; uniform float uId, uOp, uCut; varying vec2 vUv, vSD; flat varying float vVid;
     void main(){ if (uCut > 0. && texture2D(map, vUv).a * uOp < uCut) discard; float v = mod(vVid, 65536.); gl_FragColor = vec4(floor(uId / 256.), mod(uId, 256.), floor(v / 256.), mod(v, 256.)) / 255.; }`;
+  // the texel a pixel samples: the same compensated uv as the kit's fragment shader, times the texture size, and the mip level the hardware would pick
+  const IDU = `uniform sampler2D map; uniform float uCut, uOp; uniform vec2 uTS; varying vec2 vUv, vSD; flat varying float vVid;
+    void main(){ vec2 uv = vUv + dFdx(vUv) * vSD.x + dFdy(vUv) * vSD.y; if (uCut > 0. && texture2D(map, vUv).a * uOp < uCut) discard; vec2 g = dFdx(vUv * uTS), h = dFdy(vUv * uTS); gl_FragColor = vec4(uv * uTS, log2(max(length(g), length(h))), vSD.x * 1000. + vSD.y); }`;
+  const uvMats = new WeakMap(); const uvMat = (o) => { let m = uvMats.get(o); if (m) return m; const b = idMat(o); if (!b) { uvMats.set(o, null); return null; } const u = b.uniforms, img = u.map.value && u.map.value.image;
+    m = new THREE.ShaderMaterial({ vertexShader: b.vertexShader, fragmentShader: IDU, uniforms: { uSnap: u.uSnap, uGround: u.uGround, uUvO: u.uUvO, map: u.map, uOp: u.uOp, uCut: u.uCut, uTS: { value: new THREE.Vector2(img ? img.width : 1, img ? img.height : 1) } }, side: b.side, depthTest: true, depthWrite: b.depthWrite, transparent: b.transparent, blending: THREE.NoBlending, defines: b.defines, polygonOffset: b.polygonOffset, polygonOffsetFactor: b.polygonOffsetFactor, polygonOffsetUnits: b.polygonOffsetUnits, depthFunc: b.depthFunc });
+    uvMats.set(o, m); return m; };
+  let uvRT = null, uvBuf = null;
+  fl.uvGrab = (pts) => {   // pts: [[x, y]...] -> [[texel x, texel y, lod, hop]...] of the pixels (window pixels, y down)
+    const D = window.DEADINK, st = D.stage, R = st.r, S = D.scene, W = fl.W, H = fl.H;
+    if (!uvRT || uvRT.width !== W || uvRT.height !== H) { uvRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false }); uvBuf = new Float32Array(W * H * 4); }
+    const swap = [], hide = [];
+    S.traverse((o) => { if (!o.isMesh || !o.visible) return; if (o.isSkinnedMesh || o.isSprite) { hide.push(o); return; } const m = uvMat(o); if (!m) { hide.push(o); return; } swap.push([o, o.material]); o.material = m; });
+    for (const o of hide) o.visible = false;
+    const bg = S.background, fog = S.fog, cc = new THREE.Color(), ca = R.getClearAlpha(), keep = R.getRenderTarget(); R.getClearColor(cc); S.background = null; S.fog = null; R.setClearColor(0, 0);
+    R.setRenderTarget(uvRT); R.render(S, st.cam); R.readRenderTargetPixels(uvRT, 0, 0, W, H, uvBuf); R.setRenderTarget(keep); R.setClearColor(cc, ca); S.background = bg; S.fog = fog;
+    for (const [o, m] of swap) o.material = m; for (const o of hide) o.visible = true;
+    return pts.map(([x, y]) => { const j = ((H - 1 - y) * W + x) * 4; return [uvBuf[j], uvBuf[j + 1], uvBuf[j + 2], uvBuf[j + 3]]; });
+  };
   const idMats = new WeakMap(); let idRT = null, idBuf = null;
+  // The identity pass draws each layer the way the picture does (same depth write, same opaque/blended list and order): blended decals (no depth write) are drawn in a fixed order, so the last one drawn is the one on top and two of them
+  // on one plane do not fight. --idold draws everything opaque with depth writes (the first version of this pass, which reported those pairs as z-fights although the picture is steady).
   const idMat = (o) => {   // one per object (its own id), program shared by three.js
     let m = idMats.get(o); if (m) return m; const q = o.material, u = q.uniforms || {};
     if (!q.isShaderMaterial || !q.vertexShader || !/snapPos\(projectionMatrix \* v/.test(q.vertexShader) || q.depthTest === false) { idMats.set(o, null); return null; }
     const cut = q.defines && q.defines.CUT ? .5 : q.transparent ? .12 : 0;
     m = new THREE.ShaderMaterial({ vertexShader: IDV, fragmentShader: IDF, uniforms: { uSnap: u.uSnap, uGround: { value: /mat3\(viewMatrix\) \* vec3\(0\., 1\., 0\.\)/.test(q.vertexShader) ? 1 : 0 }, uUvO: u.uUvO || { value: new THREE.Vector2() }, map: u.map || { value: null }, uOp: u.uOp || { value: 1 }, uId: { value: o.id }, uCut: { value: u.map && u.map.value ? cut : 0 } },
-      side: q.side, depthTest: true, depthWrite: true, transparent: false, blending: THREE.NoBlending, polygonOffset: q.polygonOffset, polygonOffsetFactor: q.polygonOffsetFactor, polygonOffsetUnits: q.polygonOffsetUnits, depthFunc: q.depthFunc });
+      side: q.side, depthTest: true, depthWrite: fl.idOld ? true : q.depthWrite, transparent: fl.idOld ? false : q.transparent, blending: THREE.NoBlending, defines: o.geometry.index ? {} : { NONIDX: 1 }, polygonOffset: q.polygonOffset, polygonOffsetFactor: q.polygonOffsetFactor, polygonOffsetUnits: q.polygonOffsetUnits, depthFunc: q.depthFunc });
     idMats.set(o, m); return m;
   };
   let THREE = null; fl.idInit = async () => { THREE = await import('three'); const K = await import('/web/kit/ps2.js'); IDV = mkIDV(K.LIGHT); };
@@ -68,8 +92,8 @@ await page.evaluate(() => {
   fl.freeze = (on) => { window.__fts = on ? window.__lastTs : null; };
   // capture n frames; the camera (if given) starts at cam and moves by (dx, dz) metres per frame
   fl.run = (n, cam, dx, dz, dtMs = 0) => new Promise((res) => {
-    fl.frames = []; fl.ids = []; fl.cams = []; let i = 0; const D = window.DEADINK, put = (k) => { if (cam) D.camera({ pos: [cam.pos[0] + dx * k, cam.pos[1], cam.pos[2] + dz * k], look: [cam.look[0] + dx * k, cam.look[1], cam.look[2] + dz * k], fov: cam.fov }); };
-    put(0); const cb = () => { if (dtMs && window.__fts != null) window.__fts += dtMs; fl.cams.push(window.DEADINK.stage.cam.position.x); fl.frames.push(grab()); if (fl.useIds) fl.ids.push(fl.idGrab()); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
+    fl.frames = []; fl.ids = []; fl.cams = []; fl.uvs = []; fl.crops = []; let i = 0; const D = window.DEADINK, put = (k) => { if (cam) D.camera({ pos: [cam.pos[0] + dx * k, cam.pos[1], cam.pos[2] + dz * k], look: [cam.look[0] + dx * k, cam.look[1], cam.look[2] + dz * k], fov: cam.fov }); };
+    put(0); const cb = () => { if (dtMs && window.__fts != null) window.__fts += dtMs; fl.cams.push(window.DEADINK.stage.cam.position.x); fl.frames.push(grab()); if (fl.useIds) fl.ids.push(fl.idGrab()); if (fl.probe) fl.uvs.push(fl.uvGrab(fl.probe)); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
   });
   fl.analyse = (T, tile = 16) => {
     const F = fl.frames, n = F.length, W = fl.W, H = fl.H, N = W * H, spikes = new Uint16Array(N), diffs = new Uint16Array(N);
@@ -90,6 +114,8 @@ await page.evaluate(() => {
     const hm = document.createElement('canvas'); hm.width = W * 2; hm.height = H * 2; const hx = hm.getContext('2d'), src = new ImageData(new Uint8ClampedArray(fl.rgb), W, H); const base = document.createElement('canvas'); base.width = W; base.height = H; const bx = base.getContext('2d'); bx.putImageData(src, 0, 0);
     hx.imageSmoothingEnabled = false; hx.drawImage(base, 0, 0, W * 2, H * 2); hx.fillStyle = 'rgba(0,0,0,.55)'; hx.fillRect(0, 0, W * 2, H * 2);
     for (let i = 0; i < N; i++) if (spikes[i] || idf[i]) { const a = Math.min(1, .45 + (spikes[i] + idf[i]) * .2); hx.fillStyle = spikes[i] && idf[i] ? `rgba(255,0,200,${a})` : spikes[i] ? `rgba(0,230,255,${a})` : `rgba(255,220,0,${a * .6})`; hx.fillRect((i % W) * 2, ((i / W) | 0) * 2, 2, 2); }   // magenta: the surface on top flips and the colour toggles; cyan: same surface, colour toggles (texture swim); yellow: flips but looks the same
+    // --by: which triangles the toggling pixels belong to (the identity on top in the middle frame), grouped by mesh and 1.5 m cell of the triangle's centre
+    fl.byData = null; if (fl.by && fl.ids.length === n) { const mid = fl.ids[(n / 2) | 0], m = new Map(); for (let i = 0; i < N; i++) if (spikes[i]) { const e = m.get(mid[i]) || [0, 0]; if (idf[i]) e[1]++; else e[0]++; m.set(mid[i], e); } fl.byData = [...m.entries()].sort((p, q) => q[1][0] + q[1][1] - p[1][0] - p[1][1]).slice(0, 500).map(([id, e]) => ({ obj: id >>> 16, vid: id & 65535, swim: e[0], flip: e[1] })); }
     fl.spikes = spikes; const swimTop = [...swimBy.entries()].sort((p, q) => q[1] - p[1]).slice(0, 6).map(([id, n]) => ({ id, n })); const pl = [...pairs.values()].sort((p, q) => q.vis - p.vis || q.n - p.n).slice(0, 60); return { W, H, frames: n, toggling, events, changing, flips, vis, swim, swimTop, pairs: pl, top: top.slice(0, 12), heat: hm.toDataURL('image/png') };
   };
   // what the ray through a pixel hits, nearest first (visible meshes only): two hits a few centimetres apart are a z-fight
@@ -109,11 +135,16 @@ await page.evaluate(() => {
       const a = h[0], y = a.at[1], lvl = y < .005 ? 'y0' : y < .08 ? 'decal' : y < 3 ? 'low' : 'high', key = `#${a.id} ${lvl}`; let g = groups.get(key); if (!g) groups.set(key, g = { n: 0, id: a.id, lvl, mat: a.mat, tris: a.tris, box: a.box, batched: a.batched, inst: a.inst, second: h[1] ? `#${h[1].id} d+${(h[1].d - a.d).toFixed(3)} y=${h[1].at[1]}` : '' }); g.n++; }
     return { sampled: pick.length, of: idx.length, groups: [...groups.values()].sort((p, q) => q.n - p.n).slice(0, 10) };
   };
+  fl.byReport = (top = 14) => { const g = new Map(); let all = 0; for (const e of fl.byData || []) { const t = fl.tri(e.obj, e.vid); all += e.swim + e.flip; const cx = t ? (t.x[0] + t.x[1]) / 2 : 0, cz = t ? (t.z[0] + t.z[1]) / 2 : 0, cy = t ? Math.max(...t.y) : 0, key = e.obj + '|' + Math.floor(cx / 1.5) + '|' + Math.floor(cz / 1.5) + '|' + (cy > .3 ? 'hi' : 'lo');
+      let r = g.get(key); if (!r) g.set(key, r = { obj: e.obj, x: +cx.toFixed(1), z: +cz.toFixed(1), y: +cy.toFixed(2), swim: 0, flip: 0, n: 0, area: 0, minArea: 9 }); r.swim += e.swim; r.flip += e.flip; r.n++; if (t) { r.area += t.area; r.minArea = Math.min(r.minArea, t.area); } }
+    return { shown: all, groups: [...g.values()].sort((p, q) => q.swim + q.flip - p.swim - p.flip).slice(0, top).map((r) => ({ ...r, desc: fl.describe(r.obj) })) }; };
+  fl.sheet = (from, count, zoom) => { const [cx, cy, cw, ch] = fl.crop, cv = document.createElement('canvas'), cols = Math.min(count, 8), rows = Math.ceil(count / cols); cv.width = cols * (cw * zoom + 4); cv.height = rows * (ch * zoom + 4); const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#f0f'; g.fillRect(0, 0, cv.width, cv.height);
+    for (let k = 0; k < count && from + k < fl.crops.length; k++) { const t = document.createElement('canvas'); t.width = cw; t.height = ch; t.getContext('2d').putImageData(new ImageData(fl.crops[from + k], cw, ch), 0, 0); g.drawImage(t, (k % cols) * (cw * zoom + 4), ((k / cols) | 0) * (ch * zoom + 4), cw * zoom, ch * zoom); } return cv.toDataURL('image/png'); };
   fl.describe = (id) => { const D = window.DEADINK, o = D.scene.getObjectById(id); if (!o) return '#' + id + ' (gone)'; const g = o.geometry, m = o.material || {}; if (g && !g.boundingBox) g.computeBoundingBox(); const bb = g && g.boundingBox ? g.boundingBox.clone().applyMatrix4(o.matrixWorld) : null;
     return `#${id}${o.name ? ' ' + o.name : ''} ${o.isInstancedMesh ? 'instanced ' : ''}${o.userData.batched ? 'batched ' : ''}${m.transparent ? 'blend ' : ''}${m.depthWrite === false ? 'nodepthwrite ' : ''}${m.polygonOffset ? 'offset(' + m.polygonOffsetFactor + ',' + m.polygonOffsetUnits + ') ' : ''}ro=${o.renderOrder} ${g ? ((g.index ? g.index.count : g.attributes.position.count) / 3) | 0 : 0}tris ${bb ? [bb.min, bb.max].map((v) => v.toArray().map((q) => +q.toFixed(1)).join(',')).join(' to ') : ''}`; };
   // the triangle a vertex index (the last vertex of the triangle, GL's provoking vertex) belongs to, in world space: corners, normal, extent
   fl.tri = (id, vid) => { const o = window.DEADINK.scene.getObjectById(id); if (!o || !o.geometry) return null; const g = o.geometry, P = g.attributes.position, I = g.index, n = (I ? I.count : P.count) / 3, e = o.matrixWorld.elements;
-    for (let t = 0; t < n; t++) { const ix = [0, 1, 2].map((k) => I ? I.getX(t * 3 + k) : t * 3 + k); if ((ix[2] & 65535) !== vid) continue; const c = ix.map((i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]; });
+    for (let t = 0; t < n; t++) { const ix = [0, 1, 2].map((k) => I ? I.getX(t * 3 + k) : t * 3 + k); if (((I ? ix[2] : t) & 65535) !== vid) continue; const c = ix.map((i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]; });
       const u = [0, 1, 2].map((k) => c[1][k] - c[0][k]), v = [0, 1, 2].map((k) => c[2][k] - c[0][k]), nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...nn) || 1;
       return { c, y: c.map((q) => +q[1].toFixed(3)), x: [Math.min(...c.map((q) => q[0])), Math.max(...c.map((q) => q[0]))].map((q) => +q.toFixed(2)), z: [Math.min(...c.map((q) => q[2])), Math.max(...c.map((q) => q[2]))].map((q) => +q.toFixed(2)), ny: +(nn[1] / l).toFixed(2), area: +(l / 2).toFixed(3) }; } return null; };
   // luminance and identity of one pixel over the captured frames (what a toggling pixel does, frame by frame)
@@ -128,7 +159,7 @@ await page.evaluate(() => {
     if (thin(A) || thin(B)) return 'thin'; if (shared >= 2) return 'seam'; if (dot > .99 && sep < .012) return 'coincident'; if (dot > .99 && sep < .12) return 'coplanar'; return 'silhouette'; };
   fl.groundAt = (px, py, raw) => { const D = window.DEADINK, cam = D.stage.cam; const e = cam.matrixWorld.elements, p = cam.projectionMatrixInverse.elements; const nx = (px + .5) / fl.W * 2 - 1, ny = -((py + .5) / fl.H * 2 - 1); const v = [nx, ny, 1, 1]; const w = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) w[r] = p[r] * v[0] + p[r + 4] * v[1] + p[r + 8] * v[2] + p[r + 12] * v[3]; const dir = [w[0] / w[3], w[1] / w[3], w[2] / w[3]]; const wd = [e[0] * dir[0] + e[4] * dir[1] + e[8] * dir[2], e[1] * dir[0] + e[5] * dir[1] + e[9] * dir[2], e[2] * dir[0] + e[6] * dir[1] + e[10] * dir[2]]; const o = [e[12], e[13], e[14]]; const t = -o[1] / wd[1]; return [o[0] + wd[0] * t, o[2] + wd[2] * t].map((v) => raw ? v : +v.toFixed(1)); };
 });
-await page.evaluate(async (ids) => { await window.__fl.idInit(); window.__fl.useIds = ids; }, !process.argv.includes('--noids'));
+await page.evaluate(async ([ids, old, by]) => { await window.__fl.idInit(); window.__fl.useIds = ids; window.__fl.idOld = old; window.__fl.by = by; }, [!process.argv.includes('--noids'), process.argv.includes('--idold'), process.argv.includes('--by')]);
 // ablations (--ablate snap,dither,ghost,blood,mip,linear,fog): switch one mechanism off and see how many pixels still toggle; this is how the causes were told apart
 const ABL = String(arg('ablate', process.argv.includes('--nosnap') ? 'snap' : '')).split(',').filter(Boolean);
 if (ABL.length) await page.evaluate((ABL) => {
@@ -142,6 +173,9 @@ if (ABL.length) await page.evaluate((ABL) => {
   if (ABL.includes('near')) { st.cam.near = 4; st.cam.updateProjectionMatrix(); const f = st.cam.updateProjectionMatrix.bind(st.cam); }
   if (ABL.includes('cutbias')) for (const m of mats) if (m.defines && m.defines.CUT) { m.fragmentShader = m.fragmentShader.replace('texture2D(map, uv)', 'texture2D(map, uv, -1.5)'); m.needsUpdate = true; }
   if (ABL.includes('cutblend')) for (const m of mats) if (m.defines && m.defines.CUT && m.uniforms.map.value && m.uniforms.map.value.minFilter === 1004) { delete m.defines.CUT; m.transparent = true; m.depthWrite = false; m.needsUpdate = true; }
+  if (ABL.includes('nocomp')) for (const m of mats) if (m.fragmentShader && m.fragmentShader.includes('dFdx(vUv) * vSD.x')) { m.fragmentShader = m.fragmentShader.replace('vec2 uv = vUv + dFdx(vUv) * vSD.x + dFdy(vUv) * vSD.y;', 'vec2 uv = vUv;'); m.needsUpdate = true; }   // texture lookups without the snap compensation
+  if (ABL.includes('notex')) { const w = [...texs].find((t) => t.image && t.image.width === 4 && t.image.height === 4); if (w) for (const m of mats) if (m.uniforms && m.uniforms.map && !(m.uniforms.uWet)) m.uniforms.map.value = w; }   // every prop and decal without its painted texture (the 4 x 4 white one)
+  if (ABL.includes('lodbias')) for (const m of mats) if (m.fragmentShader && m.fragmentShader.includes('texture2D(map, uv)')) { m.fragmentShader = m.fragmentShader.replace('texture2D(map, uv)', 'texture2D(map, uv, 1.)'); m.needsUpdate = true; }   // one mip level blurrier
   if (ABL.includes('wet')) for (const m of mats) if (m.uniforms && m.uniforms.uWet) m.uniforms.uWet.value = 0;
   if (ABL.includes('onlyground')) S.traverse((o) => { if (o.isMesh && !(o.material && o.material.uniforms && o.material.uniforms.uWet)) o.visible = false; });
   if (ABL.includes('nodecal')) S.traverse((o) => { if (o.isMesh && o.material && o.material.transparent) o.visible = false; });
@@ -183,6 +217,19 @@ for (const [k, name, x] of ZONES.flatMap((z) => Array(+arg('repeat', 1)).fill(z)
     if (o === 0) { heat = pan.heat; hot = []; for (const t of pan.top.slice(0, 6)) { const hits = await page.evaluate(([x, y]) => window.__fl.rayAt(x, y, 3), [t.px, t.py]); const ground = await page.evaluate(([x, y]) => window.__fl.groundAt(x, y), [t.px, t.py]); hot.push({ ...t, ground, hits }); }
       if (process.argv.includes('--why')) { const w = await page.evaluate(() => window.__fl.why(300)); console.log(`   why: ${w.sampled} of ${w.of} toggling pixels attributed:`); for (const g of w.groups) console.log(`     ${String(g.n).padStart(4)}  #${g.id} ${g.lvl}  ${g.mat}${g.batched ? ' batched' : ''}${g.inst ? ' instanced' : ''} ${g.tris} tris  ${g.box}  next: ${g.second}`); }
       if (arg('probe', '')) for (const t of String(arg('probe', '')).split(',')) { const [i, v] = t.split(':').map(Number); console.log('   probe ' + t + ': ' + await page.evaluate((i) => window.__fl.describe(i), i) + '  ' + JSON.stringify(await page.evaluate(([i, v]) => window.__fl.tri(i, v), [i, v]))); }
+      if (process.argv.includes('--by')) { const w = await page.evaluate((n) => window.__fl.byReport(n), +arg('bytop', 14)); console.log(`   by mesh and place (start 0; ${w.shown} px of the ${per[0].tog} toggling listed; swim = same triangle changes colour, flip = the triangle on top changes):`); for (const r of w.groups) console.log(`     ${String(r.swim + r.flip).padStart(4)} (swim ${r.swim}, flip ${r.flip}) near ${r.x},${r.z} y ${r.y} ${r.n} tris, mean area ${(r.area / r.n).toFixed(3)}  ${r.desc}`); }
+      if (arg('crop', '')) {   // --crop x,y[,w,h[,from,count,zoom]]: the same pan again, a strip of consecutive frames around a pixel (shots/fl-crop-<zone>.png): look at what a toggling place really does
+        const q = String(arg('crop', '')).split(',').map(Number), cr = [Math.max(0, q[0] - ((q[2] || 24) >> 1)), Math.max(0, q[1] - ((q[3] || 16) >> 1)), q[2] || 24, q[3] || 16];
+        await page.evaluate(([c]) => { window.__fl.crop = c; }, [cr]); await page.evaluate(([n, cam, dx, dz]) => window.__fl.run(n, cam, dx, dz), [NF, c2, step * .8, step * .6]);
+        const png = await page.evaluate(([a, b, z]) => window.__fl.sheet(a, b, z), [q[4] || 0, q[5] || 16, q[6] || 6]); await page.evaluate(() => { window.__fl.crop = null; });
+        writeFileSync(join(B.root, 'shots', `fl-crop-${k}.png`), Buffer.from(png.split(',')[1], 'base64'));
+      }
+      if (process.argv.includes('--uv')) {   // run the same pan again and, for toggling pixels whose triangle stays the same, log the frames around the spike: grey level, triangle, texel (x y), mip level
+        const pick = await page.evaluate(() => { const f = window.__fl, sp = f.spikes, F = f.frames, W = f.W, out = [], n = F.length, T = 22; for (let i = 0; i < sp.length && out.length < +(window.__fl.uvN || 10); i += 53) if (sp[i] && !f.idf[i]) { for (let t = 1; t < n - 1; t++) { const a = F[t - 1][i], b = F[t][i], c = F[t + 1][i]; if (Math.abs(b - a) > T && Math.abs(c - b) > T && Math.abs(c - a) <= T / 2 && f.ids[t - 1][i] === f.ids[t + 1][i] && f.ids[t][i] === f.ids[t - 1][i]) { out.push([i % W, (i / W) | 0, t]); break; } } } return out; });
+        await page.evaluate(([pts]) => { window.__fl.probe = pts.map((q) => [q[0], q[1]]); }, [pick]); await page.evaluate(([n, cam, dx, dz]) => window.__fl.run(n, cam, dx, dz), [NF, c2, step * .8, step * .6]);
+        const log = await page.evaluate(([pts]) => { const f = window.__fl; return pts.map((p, k) => { const t = p[2], r = []; for (let u = Math.max(0, t - 3); u <= Math.min(f.frames.length - 1, t + 3); u++) r.push({ u, lum: f.frames[u][p[1] * f.W + p[0]], id: f.ids[u][p[1] * f.W + p[0]] >>> 16, tri: f.ids[u][p[1] * f.W + p[0]] & 65535, uv: f.uvs[u][k] }); return { p, r }; }); }, [pick]); await page.evaluate(() => { window.__fl.probe = null; });
+        for (const q of log) { const o = q.r[0].id; console.log(`   uv probe px ${q.p[0]},${q.p[1]} spike at frame ${q.p[2]}: ${await page.evaluate((i) => window.__fl.describe(i), o)}\n     lum ${q.r.map((r) => r.lum).join(' ')}   tri ${q.r.map((r) => r.tri).join(' ')}\n     texel ${q.r.map((r) => r.uv[0].toFixed(2) + ',' + r.uv[1].toFixed(2)).join('  ')}   lod ${q.r.map((r) => r.uv[2].toFixed(2)).join(' ')}   hop ${q.r.map((r) => (r.uv[3] / 1000).toFixed(2)).join(' ')}`); }
+      }
       if (process.argv.includes('--series')) { const pick = await page.evaluate(() => { const sp = window.__fl.spikes, out = []; for (let i = 0; i < sp.length && out.length < 8; i += 331) if (sp[i] && !window.__fl.idf[i]) out.push([i % window.__fl.W, (i / window.__fl.W) | 0]); return out; }); for (const [x, y] of pick) { const q = await page.evaluate(([x, y]) => window.__fl.series(x, y), [x, y]); console.log(`   series px ${x},${y}\n     lum ${q.lum}\n     id  ${q.id}`); } }
       writeFileSync(join(B.root, 'shots', `fl-${k}-${name}-heat.png`), Buffer.from(pan.heat.split(',')[1], 'base64')); if (+arg('repeat', 1) > 1) writeFileSync(join(B.root, 'shots', `fl-${k}-${name}-heat-r${results.length}.png`), Buffer.from(pan.heat.split(',')[1], 'base64'));
       await page.screenshot({ path: join(B.root, 'shots', `fl-${k}-${name}.png`) });
