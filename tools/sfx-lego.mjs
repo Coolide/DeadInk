@@ -49,7 +49,7 @@ ids.forEach((id, i) => { if (id !== 60 + i) fails.push(`SFX2 ids are not 60..${5
 for (const n of names) if (VOL2[variantOf[n] ?? n] === undefined) fails.push(`${n}: no VOL2 entry (play() would use .5)`);
 for (const [base, list] of Object.entries(VARIANTS2)) for (const v of list) if (!(v in SFX2)) fails.push(`VARIANTS2 ${base}: ${v} is not in SFX2`);
 for (const [tbl, nm] of [[VOL2, 'VOL2'], [GAP2, 'GAP2'], [VARIANTS2, 'VARIANTS2']]) for (const k of Object.keys(tbl)) if (!(k in SFX2)) fails.push(`${nm} has "${k}", which is not an effect`);
-const SLOW = new Set(['lg_pap1', 'lg_pap2', 'lg_pap3', 'lg_rageup', 'lg_reload_in', 'lg_tload', 'lg_tload2', 'lg_special', 'lg_powered_ta']);   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
+const SLOW = new Set(['lg_pap1', 'lg_pap2', 'lg_pap3', 'lg_rageup', 'lg_reload_in', 'lg_reload_in2', 'lg_tload', 'lg_tload2', 'lg_special', 'lg_powered_ta']);   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
 for (const n of names) {
   const s = stat[n];
   if (!(s.peak > .3 && s.peak <= .81)) fails.push(`${n}: peak ${s.peak.toFixed(2)} is outside 0.3 to 0.81`);

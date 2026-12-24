@@ -14,7 +14,7 @@ export const SFX2 = {   // name: id
   lg_scrap: 114, lg_scrap2: 115, lg_scrap3: 116, lg_upgrade: 117, lg_special: 118, lg_cycle: 119,
   lg_discard: 120, lg_place: 121, lg_wire: 122, lg_tload: 123, lg_tload2: 124, lg_gbuild: 125,
   lg_ginstall: 126, lg_gfix: 127, lg_part: 128, lg_part2: 129, lg_partdrop: 130, lg_kit: 131,
-  lg_crate: 132, lg_scatter: 133, lg_scatter2: 134,
+  lg_crate: 132, lg_scatter: 133, lg_scatter2: 134, lg_reload_out2: 135, lg_reload_in2: 136, lg_cycle2: 137, lg_partdrop2: 138, lg_heal2: 139, lg_hold_hit2: 140, lg_hold_cancel2: 141,
 };
 export const VOL2 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
   lg_tick0: 0.5, lg_tick1: 0.5, lg_tick2: 0.5, lg_tick3: 0.5, lg_tick4: 0.5, lg_tick5: 0.5,
@@ -55,4 +55,6 @@ export const VARIANTS2 = {
   lg_tload: ['lg_tload', 'lg_tload2'],
   lg_part: ['lg_part', 'lg_part2'],
   lg_scatter: ['lg_scatter', 'lg_scatter2'],
+  lg_reload_out: ['lg_reload_out', 'lg_reload_out2'], lg_reload_in: ['lg_reload_in', 'lg_reload_in2'], lg_cycle: ['lg_cycle', 'lg_cycle2'], lg_partdrop: ['lg_partdrop', 'lg_partdrop2'],
+  lg_heal: ['lg_heal', 'lg_heal2'], lg_hold_hit: ['lg_hold_hit', 'lg_hold_hit2'], lg_hold_cancel: ['lg_hold_cancel', 'lg_hold_cancel2'],
 };
