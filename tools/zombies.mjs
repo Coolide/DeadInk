@@ -218,5 +218,10 @@ if (want('looks') || want('fx')) {
   ok(!B.log.some((l) => /PAGEERROR|error/i.test(l)), 'no console errors');
   await B.done(fails ? 1 : 0);
 }
+// ---------------------------------------------------------------- the frame times: 40 hounds, and 100 dead of which 65 percent are the new kinds (tools/stress.mjs --mix hounds | new)
+if (has('stress')) {
+  const { spawnSync } = await import('node:child_process'), tag = (argv.includes('--stress-tag') ? argv[argv.indexOf('--stress-tag') + 1] : 'z'), common = ['--uncapped', '--throttle', '4', '--warm', '20', '--secs', '8', '--windows', '3'];
+  for (const [name, extra] of [['40 hounds', ['--mix', 'hounds', '--zombies', '40']], ['100 dead, 65 percent new', ['--mix', 'new']], ['100 old dead (the yardstick)', []]]) { console.log(`stress: ${name}`); const r = spawnSync('node', [new URL('./stress.mjs', import.meta.url).pathname, '--tag', `${tag}-${name.replace(/\W+/g, '-')}`, ...extra, ...common], { stdio: 'inherit' }); if (r.status) { console.log(`FAIL stress ${name} exited with ${r.status}`); fails++; } }
+}
 if (fails) console.log(`${fails} failed`);
 process.exit(fails ? 1 : 0);
