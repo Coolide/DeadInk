@@ -349,7 +349,7 @@ priv fn m2_brass(mut out: [f32], mut bus: [f32], start: u64, midi: f32, len: u64
         bandr += fc * hr
         lowr += fc * bandr
         let r: f32 = if k > len { 1.0 - (k - len).to_f32() / rel.to_f32() } else { 1.0 }
-        let env: f32 = e * r * r * vel * 0.2
+        let env: f32 = e * r * r * vel * 0.3
         put(mut out, mut bus, start + k, (lowl * 1.2).tanh() * env * gl, (lowr * 1.2).tanh() * env * gr, send)
         k += 1
     }
@@ -844,6 +844,141 @@ priv fn track_edition(mut out: [f32], mut bus: [f32], six: u64, stem: u64) {
     }
 }
 
+// ---------------------------------------------------------------- 11 First Light
+// D major, 125 BPM, 22 bars of 1.92 s (42.24 s). D, A, Bm, G over and over (I V vi IV). Bars 0-3: a string ostinato that rises through two octaves every bar (eight eighths: root,
+// fifth, octave, tenth, twelfth, double octave, then back down two steps) over a soft timpani; 4-7: more strings, bass, a horn call; 8-11: the brass fanfare theme, timpani on every beat,
+// the choir comes in; 12-15: a build (the ostinato three octaves deep, taiko, a Shepard riser, a snare roll); 16-19: the TUTTI, the theme higher with the whole orchestra, crash and
+// timpani; 20-21: G to D, a long brass chord that rings out. The tutti starts exactly on bar 16 (30.72 s): audio.js starts this track there after a boss dies.
+priv fn m2_f_ci(bar: u64) -> u64 { if bar < 20 { bar % 4 } else if bar == 20 { 3 } else { 0 } }
+/// the chord tones of D, A, Bm, G (midi, mid-high register) for brass and choir
+priv fn m2_f_ch(ci: u64, k: u64) -> f32 {
+    if ci == 0 { pick4(k, 62.0, 66.0, 69.0, 74.0) } else if ci == 1 { pick4(k, 61.0, 64.0, 69.0, 73.0) } else if ci == 2 { pick4(k, 62.0, 66.0, 71.0, 74.0) } else { pick4(k, 62.0, 67.0, 71.0, 74.0) }
+}
+/// the theme, a bar of sixteenths each; base note D4 = 62 (a = D4, e = F#4, h = A4, j = B4, l = C#5, m = D5, o = E5, q = F#5, r = G5, t = A5, v = B5)
+priv fn m2_f_mel(bar: u64) -> str {
+    if bar == 8 { "e---h---m---h-e-" } else if bar == 9 { "l---o---m---l---" } else if bar == 10 { "m---q---o---m-j-" } else if bar == 11 { "j-m-o---m-------" }
+    else if bar == 6 { "h-------m-------" } else if bar == 7 { "q-------o-------" }
+    else if bar == 16 { "m---q---t---q---" } else if bar == 17 { "o---t---q---o---" } else if bar == 18 { "m---q---t---v---" } else if bar == 19 { "t-------r-------" }
+    else if bar == 20 { "r-------q-------" } else if bar == 21 { "m---------------" } else { "................" }
+}
+/// plays a theme bar with the brass: the line, an octave under it (trombones) and, in the tutti, a third voice an octave up
+priv fn m2_f_play(mut out: [f32], mut bus: [f32], b0: u64, six: u64, pat: str, vel: f32, tutti: bool, seed: u64) {
+    for st in 0..16 {
+        let c: u8 = pat.byte(st)
+        let off: f32 = m2_ln(c)
+        if off >= 0.0 {
+            let n: u64 = m2_span(pat, st)
+            let at: u64 = (b0 + st) * six
+            let ln: u64 = n * six - 1500
+            m2_brass(mut out, mut bus, at, 62.0 + off, ln, 9000, 2400, vel, 3200.0, -0.2, 0.35, seed + st * 3)
+            m2_brass(mut out, mut bus, at, 50.0 + off, ln, 9000, 3000, vel * 0.7, 2000.0, 0.25, 0.3, seed + st * 3 + 1)
+            if tutti { m2_brass(mut out, mut bus, at, 74.0 + off, ln, 9000, 2400, vel * 0.5, 4200.0, 0.0, 0.4, seed + st * 3 + 2) }
+        }
+    }
+}
+/// stem groups of track 11: 0 drums, timpani and crashes, 1 ostinato strings, 2 brass, 3 low brass and basses, 4 choir, 5 melody strings, 6 risers
+priv fn track_firstlight(mut out: [f32], mut bus: [f32], six: u64, stem: u64) {
+    let bar_f: u64 = 16 * six
+    let frames: u64 = 22 * bar_f
+    for bar in 0..22 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let bf: f32 = bar.to_f32()
+        let sd: u64 = 63000 + bar * 80
+        let ci: u64 = m2_f_ci(bar)
+        let rt: f32 = pick4(ci, 38.0, 45.0, 47.0, 43.0)
+        let tt: f32 = if ci == 2 { 3.0 } else { 4.0 }
+        let tutti: bool = bar >= 16 && bar < 20
+        let build: bool = bar >= 12 && bar < 16
+        let ending: bool = bar >= 20
+        // ---- the rising ostinato, eight eighths a bar
+        if m2_on(stem, 1) && !ending {
+            let v1: f32 = if bar < 4 { 0.42 } else if bar < 8 { 0.48 } else if bar < 16 { 0.46 } else { 0.7 }
+            for j in 0..8 {
+                let off: f32 = pick4(j % 4, 0.0, 7.0, 12.0, 12.0 + tt)
+                let hi: f32 = if j >= 4 { pick4(j - 4, 19.0, 24.0, 19.0, 12.0 + tt) } else { off }
+                let nm: f32 = rt + 12.0 + hi
+                let at: u64 = (b0 + 2 * j) * six
+                let acc: f32 = if j % 2 == 0 { 1.0 } else { 0.72 }
+                let ln: u64 = 2 * six * 3 / 4
+                strn(mut out, mut bus, at, nm, ln, v1 * acc, 0.3 + 0.015 * bf, 500, 0, 0.3, sd + j * 3)
+                if bar >= 6 { strn(mut out, mut bus, at, nm + 12.0, ln, v1 * acc * 0.6, 0.6, 500, 1, 0.35, sd + j * 3 + 1) }
+                if build || tutti { strn(mut out, mut bus, at, nm - 12.0, ln, v1 * acc * 0.7, 0.2, 500, 0, 0.25, sd + j * 3 + 2) }
+            }
+        }
+        // ---- bass and low brass
+        if m2_on(stem, 3) {
+            if bar >= 4 && !ending { strn(mut out, mut bus, at0, rt, bar_f + 6000, 0.45, 0.15, 25000, 1, 0.3, sd + 40) }
+            if bar >= 12 && !ending {
+                braam(mut out, mut bus, at0, rt, bar_f, 30000, 5000, if tutti { 0.75 } else { 0.32 }, 2.2, 2400.0, 9, 0.3, sd + 41)
+                sub(mut out, at0, rt, bar_f - 2000, 0.1)
+            }
+            if bar == 20 || bar == 21 {
+                braam(mut out, mut bus, at0, rt, bar_f, if bar == 21 { 70000 } else { 30000 }, 3000, if bar == 21 { 0.9 } else { 0.6 }, 2.2, 2600.0, 9, 0.35, sd + 42)
+                sub(mut out, at0, rt, bar_f - 2000, if bar == 21 { 0.2 } else { 0.12 })
+            }
+        }
+        // ---- brass: a horn call in bars 6-7, the theme in 8-11 and in the tutti, held chords under it
+        if m2_on(stem, 2) {
+            let ml: str = m2_f_mel(bar)
+            if bar == 6 || bar == 7 { m2_f_play(mut out, mut bus, b0, six, ml, 0.5, false, sd + 50) }
+            if bar >= 8 && bar < 12 { m2_f_play(mut out, mut bus, b0, six, ml, 0.8, false, sd + 50) }
+            if tutti || ending { m2_f_play(mut out, mut bus, b0, six, ml, if bar == 21 { 1.1 } else { 1.05 }, true, sd + 50) }
+            if bar >= 12 && bar < 16 { for k in 0..3 { m2_brass(mut out, mut bus, at0, m2_f_ch(ci, k) - 12.0, bar_f - 3000, 12000, 20000, 0.36, 2400.0, 0.0, 0.35, sd + 60 + k) } }
+            if tutti || ending { for k in 0..3 { m2_brass(mut out, mut bus, at0 + 0, m2_f_ch(ci, k) - 12.0, bar_f - 1500 + (if bar == 21 { 0 } else { 0 }), if bar == 21 { 60000 } else { 9000 }, 1800, 0.62, 3000.0, 0.0, 0.4, sd + 70 + k) } }
+        }
+        // ---- choir
+        if m2_on(stem, 4) && bar >= 10 && !(bar >= 12 && bar < 14) {
+            let cv: f32 = if tutti { 0.5 } else if bar == 21 { 0.55 } else { 0.35 }
+            let rl: u64 = if bar == 21 { 80000 } else { 14000 }
+            for k in 0..3 { choir(mut out, mut bus, at0, m2_f_ch(ci, k + 1), bar_f - 2000, rl, cv * (1.0 - 0.12 * k.to_f32()), 0.1, 1.0, 0.6, sd + 80 + k) }
+        }
+        // ---- high strings carry the line in the tutti
+        if m2_on(stem, 5) && (tutti || bar == 20 || bar == 21 || (bar >= 8 && bar < 12)) {
+            let ml: str = m2_f_mel(bar)
+            for st in 0..16 {
+                let c: u8 = ml.byte(st)
+                let off: f32 = m2_ln(c)
+                if off >= 0.0 {
+                    let n: u64 = m2_span(ml, st)
+                    strn(mut out, mut bus, (b0 + st) * six, 74.0 + off, n * six - 800, if tutti { 0.85 } else { 0.55 }, 0.55, 4000, 1, 0.5, sd + 100 + st)
+                }
+            }
+        }
+        // ---- timpani, taiko and crashes
+        if m2_on(stem, 0) {
+            let tp: f32 = if ci == 1 { 45.0 } else { 38.0 }
+            if bar >= 2 && bar < 4 { m2_timp(mut out, mut bus, at0, tp, 0.25, 0.0, 2.6, 0.45) }
+            if bar >= 4 && bar < 8 {
+                m2_timp(mut out, mut bus, at0, tp, 0.32, 0.0, 2.6, 0.45)
+                m2_timp(mut out, mut bus, at0 + 8 * six, tp, 0.26, 0.0, 2.6, 0.45)
+            }
+            if bar >= 8 && bar < 16 {
+                for j in 0..4 { m2_timp(mut out, mut bus, (b0 + 4 * j) * six, tp, 0.3 + 0.015 * bf - (if j % 2 == 1 { 0.08 } else { 0.0 }), 0.0, 2.6, 0.45) }
+            }
+            if build { for j in 0..4 { taiko(mut out, mut bus, (b0 + 2 + 4 * j) * six, 73.4, 0.25 + 0.03 * (bf - 12.0), if j % 2 == 0 { -0.25 } else { 0.25 }, 4.0, 0.35) } }
+            if tutti {
+                for j in 0..8 { m2_timp(mut out, mut bus, (b0 + 2 * j) * six, if j % 4 == 2 { tp + 7.0 } else { tp }, if j % 2 == 0 { 0.42 } else { 0.28 }, 0.0, 2.6, 0.45) }
+                for j in 0..4 { taiko(mut out, mut bus, (b0 + 4 * j) * six, 73.4, 0.38, if j % 2 == 0 { -0.2 } else { 0.2 }, 3.2, 0.4) }
+            }
+            if bar == 16 { crash(mut out, mut bus, at0, 0.8, 1.6, 0.35) }
+            if bar == 20 { crash(mut out, mut bus, at0, 0.6, 1.8, 0.35) }
+            if bar == 21 {
+                crash(mut out, mut bus, at0, 0.9, 1.2, 0.4)
+                m2_timp(mut out, mut bus, at0, 38.0, 0.7, 0.0, 1.8, 0.5)
+                taiko(mut out, mut bus, at0, 55.0, 0.5, 0.0, 2.4, 0.5)
+            }
+            if bar == 15 { for j in 0..8 { snare(mut out, mut bus, (b0 + 8 + j) * six, (0.3 + 0.08 * j.to_f32()) * 0.9, 185.0, 1.0, 17.0, 0.3) } }
+            if bar == 19 { for j in 0..8 { m2_timp(mut out, mut bus, (b0 + 8 + j) * six, 38.0 + (if j % 2 == 0 { 0.0 } else { 7.0 }), 0.25 + 0.05 * j.to_f32(), 0.0, 3.0, 0.4) } }
+        }
+        // ---- the riser into the tutti
+        if m2_on(stem, 6) && (bar == 14 || bar == 15) {
+            if bar == 14 { shepard(mut out, mut bus, at0, 2 * bar_f, 0.9, 55.0, 1.0, 0.4) }
+            swell(mut out, mut bus, at0, bar_f, 0.7, 300.0, 9000.0, 0.4)
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the dispatcher
 /// Renders music track `track` (8 to 12) as interleaved stereo into `out`; returns the frames. It zeroes `out` itself (sound.blood's `music` does that only for 0 to 7).
 /// Ids 1000 and up are for measuring, not for the game: 1000 + 100 * (track - 8) + stem renders that track with only the stem groups of the mask `stem` (0 = all),
@@ -859,14 +994,14 @@ pub fn music2(mut out: [f32], track: u32) -> u32 {
     for i in 0..out.len() { out[i] = 0.0 }
     let bus: Vec<f32> = []
     for i in 0..out.len() { bus.push(0.0) }
-    if t == 8 { track_gravity(mut out, mut bus, six, stem) } else if t == 9 { track_undertow(mut out, mut bus, six, stem) } else if t == 10 { track_edition(mut out, mut bus, six, stem) }
+    if t == 8 { track_gravity(mut out, mut bus, six, stem) } else if t == 9 { track_undertow(mut out, mut bus, six, stem) } else if t == 10 { track_edition(mut out, mut bus, six, stem) } else if t == 11 { track_firstlight(mut out, mut bus, six, stem) }
     fold(mut out, frames)
     fold(mut bus, frames)
     let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
-    if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) } else if t == 9 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else if t == 10 { hall(mut out, bus, frames, 0.6, 0.92, 0.35, 1.2) }
+    if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) } else if t == 9 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) } else if t == 10 { hall(mut out, bus, frames, 0.6, 0.92, 0.35, 1.2) } else if t == 11 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) }
     if !stems {
         m2_edges(mut out, frames)
-        if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) } else if t == 9 { master(mut out, frames, 0.9, 0.25, 1.0, 2.2, 0.58, arc, 0.85) } else if t == 10 { arc = [1.35, 1.15, 1.0, 1.0, 1.0]; master(mut out, frames, 0.12, 0.3, 1.0, 1.5, 0.5, arc, 0.85) }
+        if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) } else if t == 9 { master(mut out, frames, 0.9, 0.25, 1.0, 2.2, 0.58, arc, 0.85) } else if t == 10 { arc = [1.35, 1.15, 1.0, 1.0, 1.0]; master(mut out, frames, 0.12, 0.3, 1.0, 1.5, 0.5, arc, 0.85) } else if t == 11 { arc = [1.5, 1.3, 1.1, 1.0, 1.0]; master(mut out, frames, 0.25, 0.28, 1.0, 1.8, 0.6, arc, 0.85) }
         m2_edges(mut out, frames)
         m2_norm(mut out, frames, 0.85)
     }
