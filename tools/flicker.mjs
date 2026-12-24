@@ -16,6 +16,16 @@
 //   --ablate a,b : switch a mechanism off to see what it costs: snap, dither, mip, linear, wet, blood, near, nodecal, onlyground, gtex, gflat, gnoref, gnopud (ground shader variants)
 //   --kind K --top N : list the top N mesh pairs of one kind    --probe id:vertex : describe a mesh and its triangle    --series : luminance of a few swim pixels frame by frame
 // ?flicker in the game's URL paints the same flips on screen (web/src/flickerdbg.js).
+// Round 5, render2 (second pass, merged tree):
+//  identity pass : each layer is drawn the way the picture draws it (same depth write, same opaque / blended list and order). A blended layer's identity is its triangle and its depth test, not its alpha.
+//                  So two blended layers (decals) never z-fight (when the one on top changes, a layer's edge moved: `silhouette`), and a blended layer over a surface 1.2 cm or more below it passes the depth
+//                  test every time (its flip is an edge or alpha move, not depth). --idold draws everything opaque with depth writes (the first version), --idalpha cuts blended layers at alpha .12 again.
+//  limits        : unchanged (2600 toggling, 300 z-fighting, 0 changing while still). --walk also prints the coincident count of the walk (not part of PASS).
+//  --by [--bytop N]         the triangles the toggling pixels belong to, grouped by mesh and 1.5 m cell (swim = the same triangle changes colour, flip = the triangle on top changes)
+//  --uv [--noids no]        for toggling pixels that keep their triangle: grey level, texel (x y) and mip level frame by frame around the spike (it showed that most swim is one-frame texel sparkle)
+//  --crop x,y[,w,h,from,count,zoom]  contact sheet of consecutive frames around a pixel (shots/fl-crop-<zone>.png), 8 columns
+//  --ablate notex,lodbias,nocomp,...  more ablations (see the code). `--kit file` draws with another web/kit/ps2.js (git show <rev>:web/kit/ps2.js > /tmp/x.js)
+// tools/coplanar.mjs is the static twin: it finds surfaces lying in one plane without any camera.
 import { boot } from './render-lib.mjs';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
