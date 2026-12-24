@@ -50,9 +50,10 @@ export function createStationsFx(ctx, api) {
     const B = ringBricks[i], f = clamp(dp * 8 - i, 0, 1), set = f >= 1, part = f > 0 && f < 1, sn = st.snap[i];
     const c = v.rgb; B.m = f > 0 ? B.solid : B.ghost; if (B.mesh.material !== B.m) B.mesh.material = B.m; const u = B.m.uniforms;
     const lg = 1 - .6 * (.3 * c[0] + .59 * c[1] + .11 * c[2]);   // a light colour (the workbench's amber) blooms into a flat blob at full glow: give it less so the studs still read
+    const dm = 1 - .32 * (.3 * c[0] + .59 * c[1] + .11 * c[2]);
     let sc, glow, op, col;
-    if (set) { sc = 1; glow = .3 + .12 * Math.sin(ck * 5 + i); op = 1; col = c; }
-    else if (part) { sc = .5 + .5 * f; glow = .2 + .3 * f; op = 1; col = c; }
+    if (set) { sc = 1; glow = .3 + .12 * Math.sin(ck * 5 + i); op = 1; col = [c[0] * dm, c[1] * dm, c[2] * dm]; }
+    else if (part) { sc = .5 + .5 * f; glow = .2 + .3 * f; op = 1; col = [c[0] * dm, c[1] * dm, c[2] * dm]; }
     else { sc = .85; glow = .12 + .1 * Math.sin(ck * 3 + i); op = .7; col = [.3 + c[0] * .2, .3 + c[1] * .2, .4 + c[2] * .2]; }
     const k = ringK; sc *= 1.3 * (.3 + .7 * ease(k)) * (1 + .3 * sn);
     const R = v.ringR * (.85 + .15 * ease(k)), x = v.x + Math.cos(a) * R, z = v.z + .15 + Math.sin(a) * R * .92, y = v.ringY + .08 * Math.sin(ck * 2.2 + i * .9) + sn * sn * .9 + (1 - ease(k)) * -.8;
@@ -68,8 +69,8 @@ export function createStationsFx(ctx, api) {
       const u = s / segs, e = s === segs ? 0 : jit * Math.sin(u * Math.PI) * 1.4;
       const nx = A[0] + (B[0] - A[0]) * u + (hs(seed + s * 3.1) - .5) * 2 * e, ny = A[1] + (B[1] - A[1]) * u + (hs(seed + s * 5.7) - .5) * 2 * e, nz = A[2] + (B[2] - A[2]) * u + (hs(seed + s * 7.3) - .5) * 2 * e;
       const mx = (px + nx) / 2, my = (py + ny) / 2, mz = (pz + nz) / 2, vel = [nx - px, ny - py, nz - pz];
-      air.put(2, mx, my, mz, .26, rgb[0], rgb[1], rgb[2], .8 * a, { add: 1, vel });
-      air.put(3, mx, my, mz, .08, 1, 1, .95, a, { add: 1, vel });
+      air.put(2, mx, my, mz, .4, rgb[0], rgb[1], rgb[2], .85 * a, { add: 1, vel });
+      air.put(3, mx, my, mz, .12, 1, 1, .95, a, { add: 1, vel });
       px = nx; py = ny; pz = nz;
     }
   }
@@ -178,8 +179,10 @@ export function createStationsFx(ctx, api) {
         const v = view(hold);
         if (v) {
           const fx = Math.sin(f[H.FACE]), fz = Math.cos(f[H.FACE]), A = [px + fx * .35, 1.25, pz + fz * .35], tx = clamp(px, v.x - .6 * v.k, v.x + .6 * v.k), B = [tx, v.arcY, v.arcZ], seed = Math.floor(ck * 22) * 13.7 + hold;
-          const hi = [clamp(px + (hs(seed + 9) - .5) * 1.6, v.x - .8 * v.k, v.x + .8 * v.k), v.arcY + (v.m ? 1.0 : .5) * v.k, v.arcZ + .1];   // a second bolt up to the sign, over the hero's head
-          arc(air, A, B, v.rgb, .9, seed); arc(air, [A[0], A[1] + .35, A[2]], hi, v.rgb, hs(seed) > .3 ? .85 : .4, seed + 40, 6, .28);
+          // three bolts, so it reads from the game camera (the hero stands close to the panel): into the front, up over the hero's head to the sign, and one that crawls along the ground to the machine's feet
+          const hi = [clamp(px + (hs(seed + 9) - .5) * 1.8, v.x - .8 * v.k, v.x + .8 * v.k), v.top - (v.m ? .35 : .2), v.arcZ + .35];
+          arc(air, A, B, v.rgb, .95, seed, 7, .22); arc(air, [A[0], A[1] + .45, A[2]], hi, v.rgb, hs(seed) > .25 ? .95 : .45, seed + 40, 8, .36);
+          arc(air, [px, .14, pz + .1], [v.x + (hs(seed + 3) - .5) * 1.6 * v.k, .14, v.z + .95 * v.k], v.rgb, hs(seed + 1) > .35 ? .7 : .3, seed + 80, 6, .3);
           air.put(1, B[0], B[1], B[2], 1.1 + .4 * hs(seed + 2), v.rgb[0], v.rgb[1], v.rgb[2], .55, { add: 1 }); air.put(1, A[0], A[1], A[2], .6, v.rgb[0], v.rgb[1], v.rgb[2], .4, { add: 1 });
           if (Math.random() < dt * 40) ctx.emit(3, B[0], B[1], B[2], rr(-2.5, 2.5), rr(1, 4), rr(0, 3), rr(.2, .5), rr(.04, .08), v.rgb[0] * .6 + .4, v.rgb[1] * .6 + .4, v.rgb[2] * .6 + .4, 1, 14);
           if (Math.random() < dt * 12) ctx.emit(0, v.x + rr(-.6, .6) * v.k, v.top, v.z + .2, rr(-.2, .2), rr(.8, 1.5), rr(-.2, .2), rr(.6, 1), .45, .55, .55, .6, 0, -.5);
