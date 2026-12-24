@@ -9,7 +9,7 @@ namespace deadink
 // BURNER (7): smouldering, from wave 8, rare, three alive at most. When it dies it explodes: the hero within the blast takes damage (a melee kill hurts, a ranged one does not), the dead nearby
 //   catch fire, and it leaves a fire pool for 4 s that burns the hero (a small tick, capped by the hero's own hurt cooldown) and every other zombie in it.
 // Events: E_ZSPECIAL x z a b c: a zombie kind, b what, c value.
-//   b 0 spawn (c: 0 plain, 1 torn out of a body, 2 up out of a manhole), 1 howl, 2 explosion (c: radius), 3 fire pool (c: seconds), 4 warning that a crawler is about to appear (c: seconds), 5 max ammo dropped (c: wave), 6 a burner pool singed the hero.
+//   b 0 spawn (c: 0 plain, 1 torn out of a body, 2 up out of a manhole), 1 howl, 2 explosion (c: radius), 3 fire pool (c: seconds), 4 warning that a crawler is about to appear (c: seconds), 5 max ammo dropped (c: wave), 6 a burner pool singed the hero (c: health lost), 7 max ammo taken (c: guns refilled).
 //   E_DOGROUND x z a b: a the wave, b how many hounds.
 const XZ: u64 = 7616
 const E_ZSPECIAL: f32 = 104.0
@@ -350,11 +350,13 @@ fn z2_hound_down(mut s: [f32], x: f32, z: f32) {
 fn z2_max_ammo(mut s: [f32]) {
     let cur: u64 = s[H_SLOT].to_u64()
     let g: f32 = s[H_GUN]
+    let guns: f32 = 0.0
     if g >= 0.0 && g < 64.0 {
         let gi: u64 = g.to_u64()
         s[H_AMMO] = mag_of(gi, s[H_LEVEL])
         s[H_RES] = cap_of(gi, s[H_LEVEL])
         s[H_RELOAD] = 0.0
+        guns += 1.0
     }
     for q in 0..3 {
         let gq: f32 = s[H_SLOTG + q]
@@ -362,8 +364,10 @@ fn z2_max_ammo(mut s: [f32]) {
             let gi: u64 = gq.to_u64()
             s[H_SLOTA + q] = mag_of(gi, s[H_SLOTP + q])
             s[H_SLOTR + q] = cap_of(gi, s[H_SLOTP + q])
+            guns += 1.0
         }
     }
+    emit(mut s, E_ZSPECIAL, s[H_PX], s[H_PZ], 6.0, 7.0, guns)
 }
 /// A shambler that took far more than it had (a shotgun at point blank, the ray gun, a blast) can leave a crawler: from wave 3, 40 percent, never in a dog round, with 14 free slots, and six crawlers at most.
 fn z2_maybe_tear(mut s: [f32], o: u64, x: f32, z: f32) {
@@ -590,6 +594,14 @@ test "max ammo refills the magazine and the reserve of every gun you carry, by P
         if s[o] == E_PICKUP && s[o + 3] == 1.0 && s[o + 4] == 2.0 { told += 1 }
     }
     assert told == 1
+    // and the shell is told that max ammo was taken, with the number of guns it filled
+    assert z2_events(s, 7.0) == 1
+    let e7: u64 = EB
+    for i in 0..s[H_EVN].to_u64() {
+        let o: u64 = EB + i * ES
+        if s[o] == E_ZSPECIAL && s[o + 4] == 7.0 { e7 = o }
+    }
+    assert s[e7 + 5] == 2.0
     // a pistol hero keeps its endless reserve
     s[H_GUN] = 0.0
     s[H_SLOTG] = 0.0
@@ -1007,8 +1019,8 @@ test "the same seed gives the same game through a dog round and the waves around
     for q in 0..2 {
         if q == 0 { load_props(mut a) } else { load_props(mut b) }
     }
-    a[H_WAVE] = 4.0
-    b[H_WAVE] = 4.0
+    a[H_WAVE] = 5.0
+    b[H_WAVE] = 5.0
     a[H_BREAK] = 0.1
     b[H_BREAK] = 0.1
     a[H_ZONES] = 3.0
@@ -1047,5 +1059,7 @@ test "the same seed gives the same game through a dog round and the waves around
     let same: bool = true
     for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
     assert same
-    assert a[H_WAVE] >= 5.0
+    assert a[H_WAVE] >= 6.0
+    assert a[XZ + Z2_DROUNDS] == 1.0
+    assert a[H_KILLS] > 5.0
 }
