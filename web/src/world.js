@@ -158,11 +158,12 @@ export function buildWorld(stage) {
 
   // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.
   // Everything stands on the north wall facing the camera, in front of a shop door or shutter (between the window panes the dead break out of).
-  const interactables = [], shop = [], machines = [];
+  const interactables = [], shop = [], machines = [], stations = [], live = group(scene);   // live: the parts of the machines that change with their power (not batched, see items.js machine())
   function machine(name, color, x, z, rot, id, ic, sub, o = {}) {
-    const g = makeMachine(props, name, color, ic, sub, o); put(g, x, z, rot); const k = o.big || 1;
+    const g = makeMachine(props, name, color, ic, sub, { ...o, live }); put(g, x, z, rot); const L = g.userData.live; put(L.g, x, z, rot); const k = o.big || 1;
     col(x, z, .88 * k, .56 * k, rot); const px = x + Math.sin(rot) * 1.5, pz = z + Math.cos(rot) * 1.5;
-    interactables.push([o.kind || 1, px, pz, id, o.price || 0, 0]); shop.push({ x: px, z: pz, mx: x, mz: z, color, y: 1.9 * k, kind: o.kind || 1 }); machines.push(g); return g;
+    interactables.push([o.kind || 1, px, pz, id, o.price || 0, 0]); const sh = { x: px, z: pz, mx: x, mz: z, color, y: 1.9 * k, kind: o.kind || 1 }; shop.push(sh); machines.push(g);
+    const sid = (o.kind || 1) === 3 ? 4 : id; stations[sid] = { id: sid, name, color, x, z, rot, k, px, pz, g, live: L, shop: sh, base: color }; return g;   // station ids: 0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch (5, the workbench, is in basefx.js)
   }
   machine('JUGGERNOG', '#e0302e', -17.6, -10.4, 0, 1, 'heart', 'MORE HEALTH');
   machine('STAMINA UP', '#3ab45a', -15.2, -10.4, 0, 2, 'bolt', 'RUN FASTER');
@@ -203,7 +204,7 @@ export function buildWorld(stage) {
   // ---- zones 5 and 6 (web/src/zones.js): their props are solid too, the same list the sim tests walk
   colliders.push(...zoneColliders());
   const zones = buildZones(stage, { scene, LAMPS, city, SH, decal });
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, windows, holes, zones, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, stations, live, windows, holes, zones, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced

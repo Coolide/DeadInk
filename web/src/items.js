@@ -63,13 +63,54 @@ function machineFront(name, color, ic, sub) {
     speckle(g, 0, 0, 128, 256, 260, .25, .08, 1); grime(g, 0, 150, 128, 100, 24, .2);
   }, { cap: 256 });
 }
-function marqueeT(name, color, ic) {
-  return tex(128, 40, (g) => { shade(g, 0, 0, 128, 40, css(color, 1.35), css(color, .75)); rect(g, 0, 0, 128, 3, 'rgba(255,255,255,.5)'); rect(g, 2, 2, 124, 36, 'rgba(0,0,0,0)'); g.strokeStyle = '#fff4b0'; g.lineWidth = 2; g.setLineDash([3, 5]); g.strokeRect(5, 5, 118, 30); g.setLineDash([]);
-    icon(g, ic, 18, 20, .55, '#fff8e0'); icon(g, ic, 110, 20, .55, '#fff8e0'); words(g, name, 64, 21, name.length > 10 ? 15 : 20, '#fff8e0', { max: 76, glow: css(color, 1.5) }); }, { cap: 128 });
+/** The lit sign on the machine's marquee, redrawn when the power comes in: `paint(lit, flick)` lights the first `lit` letters (the next one sputters by `flick`, 0 to 1) and warms the plate with them.
+ *  With every letter lit it is the sign the machine always had. Returns { map (a canvas texture), paint, letters }. */
+export function marqueeSign(name, color, ic) {
+  const W = 128, H = 40, size = name.length > 10 ? 15 : 20, n = name.length;
+  const draw = (g, lit, flick) => {
+    const all = lit >= n, k = all ? 1 : .22 + .5 * (lit / n), A = (v) => Math.min(1, v);
+    g.clearRect(0, 0, W, H); shade(g, 0, 0, W, H, css(color, 1.35 * k), css(color, .75 * k)); rect(g, 0, 0, W, 3, `rgba(255,255,255,${.5 * k})`);
+    g.strokeStyle = '#fff4b0'; g.globalAlpha = .25 + .75 * k; g.lineWidth = 2; g.setLineDash([3, 5]); g.strokeRect(5, 5, 118, 30); g.setLineDash([]); g.globalAlpha = 1;
+    g.globalAlpha = all ? 1 : .3 + .3 * k; icon(g, ic, 18, 20, .55, '#fff8e0'); icon(g, ic, 110, 20, .55, '#fff8e0'); g.globalAlpha = 1;
+    g.save(); g.font = `400 ${size}px "Archivo Black"`; g.textBaseline = 'middle'; g.textAlign = 'center';
+    const full = g.measureText(name).width, sc = Math.min(1, 76 / full); let x0 = 64 - full * sc / 2;
+    for (let i = 0; i < n; i++) {
+      const ch = name[i], w = g.measureText(ch).width * sc, adv = g.measureText(name.slice(0, i + 1)).width * sc - g.measureText(name.slice(0, i)).width * sc, mid = x0 + g.measureText(name.slice(0, i)).width * sc + adv / 2;
+      const on = i < lit ? 1 : i === lit ? flick : 0;
+      g.save(); g.translate(mid, 21); g.scale(sc, 1);
+      if (on > .05) { g.shadowColor = css(color, 1.4); g.shadowBlur = size * .42 * on; g.globalAlpha = .9 * on; g.fillStyle = '#fff8e0'; g.fillText(ch, 0, 0); g.shadowBlur = 0; g.globalAlpha = on; g.fillText(ch, 0, 0); g.globalAlpha = 1; }
+      else { g.fillStyle = css(color, .3); g.fillText(ch, 0, 0); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1; g.strokeText(ch, 0, 0); }
+      g.restore();
+    }
+    g.restore();
+  };
+  const map = tex(W, H, (g) => draw(g, n, 0), { cap: 128 });
+  let last = '';
+  return { map, letters: n, paint(lit, flick = 0) { const key = lit + ':' + Math.round(flick * 6); if (key === last) return; last = key; const cv = map.image; draw(cv.getContext('2d'), lit, flick); map.needsUpdate = true; } };
 }
-/** o.big scales it (Pack-a-Punch); returns the group. Faces +z. */
+/** A maintenance tag in yellow and black ("NO POWER", a bolt with a bar across it). About .8 x .5 m, the pivot is at the top middle so it can swing. */
+const tagT = () => memo('noPowerTag', () => tex(128, 80, (g) => {
+  rect(g, 0, 0, 128, 80, '#14101c');
+  g.save(); g.beginPath(); g.rect(0, 0, 128, 80); g.clip(); g.fillStyle = '#e8b82a'; for (let k = -4; k < 12; k++) { g.beginPath(); g.moveTo(k * 16, 0); g.lineTo(k * 16 + 9, 0); g.lineTo(k * 16 - 11, 80); g.lineTo(k * 16 - 20, 80); g.fill(); } g.restore();
+  rect(g, 8, 8, 112, 64, '#1a1424'); rect(g, 8, 8, 112, 3, 'rgba(255,255,255,.2)'); g.strokeStyle = '#05040c'; g.lineWidth = 2; g.strokeRect(8, 8, 112, 64);
+  words(g, 'NO', 36, 26, 20, '#ff5a3a', { max: 40, glow: '#ff2a1a' }); words(g, 'POWER', 64, 54, 24, '#ffd23a', { max: 100, glow: '#ff9a30' });
+  g.save(); g.translate(96, 26); g.fillStyle = '#ffd23a'; g.strokeStyle = '#05040c'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(4, -11); g.lineTo(-8, 3); g.lineTo(-1, 3); g.lineTo(-5, 12); g.lineTo(8, -3); g.lineTo(1, -3); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = '#ff2a1a'; g.lineWidth = 4; g.beginPath(); g.moveTo(-12, -12); g.lineTo(12, 12); g.stroke(); g.restore();
+  rect(g, 4, 36, 4, 4, '#c8c4d4'); rect(g, 120, 36, 4, 4, '#c8c4d4'); speckle(g, 0, 0, 128, 80, 120, .35, .1, 1); grime(g, 0, 0, 128, 80, 8, .25);
+}, { cap: 128 }));
+/** The tag as a group (pivot at the top, hangs down by two short cords). `k` scales it. Returns the group; .userData.mat is its material. */
+export function noPowerTag(parent, k = 1) {
+  const g = group(parent), m = mat({ map: tagT(), glow: .45 }), body = new Build().ink('#ffffff');
+  body.quad([-.4, -.62, .03], [.4, -.62, .03], [.4, -.1, .03], [-.4, -.1, .03]); body.quad([.4, -.62, -.03], [-.4, -.62, -.03], [-.4, -.1, -.03], [.4, -.1, -.03]);
+  body.mesh(m, g); bevel(new Build().ink('#2a2832'), .84, .56, .05, 0, -.36, 0, .03).mesh(memo('tagFrame', () => mat({ env: .3 })), g);
+  const cord = new Build().ink('#14101c').beam([-.28, -.1, 0], [0, .1, 0], .018, .018).beam([.28, -.1, 0], [0, .1, 0], .018, .018); cord.mesh(memo('tagCord', () => mat({})), g);
+  g.scale.setScalar(k); g.userData.mat = m; return g;
+}
+/** o.big scales it (Pack-a-Punch); returns the group. Faces +z.
+ *  o.live: a parent for the parts that change with the power (front, marquee sign, core and ring, the NO POWER tag). It must be placed exactly where `parent`'s machine is (the world does that).
+ *  Everything else is static and gets merged by batch.js. g.userData.live = { front, sign (marqueeSign), mq (the sign's material), bulbs: [[x, y, z]] in machine space, core, ring, tag, k } when o.live is given. */
 export function machine(parent, name, color, ic, sub, o = {}) {
-  const k = o.big || 1, g = group(parent), c = o.body || tint(color, .42), pt = bevel;
+  const k = o.big || 1, g = group(parent), live = o.live ? group(o.live) : g, c = o.body || tint(color, .42), pt = bevel;
   const body = new Build();
   pt(body.ink(c), 1.7 * k, 2.55 * k, 1.05 * k, 0, 1.4 * k, 0, .1 * k);                                                                 // main cabinet
   pt(body.ink('#14121a'), 1.82 * k, .2, 1.18 * k, 0, .1, 0, .04);                                                                       // plinth
@@ -77,17 +118,23 @@ export function machine(parent, name, color, ic, sub, o = {}) {
   for (const sx of [-1, 1]) { body.ink(tint(color, .9)); body.box(.07 * k, 2.3 * k, .06 * k, sx * .88 * k, 1.4 * k, .54 * k); }          // coloured front trim
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) body.ink('#2a2832').box(.16, .12, .16, sx * .74 * k, .02, sz * .4 * k);            // feet
   body.mesh(memo('machBody', () => mat({ env: .35 })), g, { crease: 40 });
-  new Build().ink('#ffffff').quad([-.8 * k, .26 * k, .535 * k], [.8 * k, .26 * k, .535 * k], [.8 * k, 2.52 * k, .535 * k], [-.8 * k, 2.52 * k, .535 * k]).mesh(mat({ map: machineFront(name, color, ic, sub), glow: .8 }), g);   // the painted front
-  // back and sides: the camera sees the top and the +z side of things on the north wall, so give them a sign too
-  new Build().ink('#ffffff').quad([.8 * k, .5 * k, -.535 * k], [-.8 * k, .5 * k, -.535 * k], [-.8 * k, 2.4 * k, -.535 * k], [.8 * k, 2.4 * k, -.535 * k]).mesh(mat({ map: machineFront(name, color, ic, sub), glow: .5 }), g);
+  // the painted front and the sign on its back: one mesh, so one material that the power can dim
+  const frontM = mat({ map: machineFront(name, color, ic, sub), glow: .8 });
+  new Build().ink('#ffffff').quad([-.8 * k, .26 * k, .535 * k], [.8 * k, .26 * k, .535 * k], [.8 * k, 2.52 * k, .535 * k], [-.8 * k, 2.52 * k, .535 * k])
+    .quad([.8 * k, .5 * k, -.535 * k], [-.8 * k, .5 * k, -.535 * k], [-.8 * k, 2.4 * k, -.535 * k], [.8 * k, 2.4 * k, -.535 * k]).mesh(frontM, live);
   const mq = group(g, 0, 2.86 * k, .1 * k); mq.rotation.x = -.62;                                                                      // a lit marquee that leans out towards the camera
   bevel(new Build().ink(tint(color, .55)), 1.78 * k, .62 * k, .22 * k, 0, 0, 0, .05).mesh(memo('mqBody', () => mat({ env: .2 })), mq);
-  new Build().ink('#ffffff').quad([-.82 * k, -.27 * k, .115 * k], [.82 * k, -.27 * k, .115 * k], [.82 * k, .27 * k, .115 * k], [-.82 * k, .27 * k, .115 * k]).mesh(mat({ map: marqueeT(name, color, ic), glow: 1.15 }), mq);
-  const bb = new Build().ink('#fff0a0'); for (let i = 0; i < 6; i++) bb.box(.12 * k, .1 * k, .1 * k, (-.7 + i * .28) * k, 2.66 * k, .6 * k); const bulbs = bb.mesh(mat({ glow: 1.6 }), g);
+  const sign = marqueeSign(name, color, ic), mqM = mat({ map: sign.map, glow: 1.15 }), mqL = o.live ? group(live, 0, 2.86 * k, .1 * k) : mq; if (o.live) mqL.rotation.x = -.62;
+  new Build().ink('#ffffff').quad([-.82 * k, -.27 * k, .115 * k], [.82 * k, -.27 * k, .115 * k], [.82 * k, .27 * k, .115 * k], [-.82 * k, .27 * k, .115 * k]).mesh(mqM, mqL);
+  const bulbPos = [...Array(6)].map((_, i) => [(-.7 + i * .28) * k, 2.66 * k, .6 * k]);
+  const bb = new Build().ink(o.live ? '#8a7648' : '#fff0a0'); for (const [x, y, z] of bulbPos) bb.box(.12 * k, .1 * k, .1 * k, x, y, z); const bulbs = bb.mesh(mat({ glow: o.live ? .1 : 1.6 }), g);   // the bulb sockets; a powered machine lights them with sprites (stationsfx.js)
+  const L = { front: frontM, sign, mq: mqM, bulbs: bulbPos, k, g: live };
   if (o.pap) {                                                                                                                         // Pack-a-Punch: an energy core and a gun slot
-    const core = new Build().ink('#d9b8ff').ball(.28 * k, .28 * k, .28 * k, 8, 5).mesh(mat({ glow: 1.6 }), g); core.position.set(0, 3.95 * k, 0); g.userData.core = core;
-    const r = new Build().ink('#8a4aff'); r.at(0, 0, 0, Math.PI / 2, 0, 0).tube(.5 * k, .5 * k, .05, 16, -.025).at(); const ring = r.mesh(mat({ glow: 1.2 }), g); ring.position.set(0, 3.95 * k, 0); g.userData.ring = ring;
+    const coreM = mat({ glow: 1.6 }), ringM = mat({ glow: 1.2 });
+    const core = new Build().ink('#d9b8ff').ball(.28 * k, .28 * k, .28 * k, 8, 5).mesh(coreM, live); core.position.set(0, 3.95 * k, 0); g.userData.core = core; L.core = core; L.coreM = coreM;
+    const r = new Build().ink('#8a4aff'); r.at(0, 0, 0, Math.PI / 2, 0, 0).tube(.5 * k, .5 * k, .05, 16, -.025).at(); const ring = r.mesh(ringM, live); ring.position.set(0, 3.95 * k, 0); g.userData.ring = ring; L.ring = ring; L.ringM = ringM;
   }
+  if (o.live) { const tag = noPowerTag(live, 1.5 * k); tag.position.set(.02 * k, 2.22 * k, .64 * k); tag.rotation.x = .12; L.tag = tag; g.userData.live = L; }
   g.userData.bulbs = bulbs; return g;
 }
 

@@ -3,12 +3,13 @@
 // ctx: same as combatfx.js
 import { THREE, V3, Sprites, group, clamp, mat } from '../kit/ps2.js';
 import { decal } from './world.js';
-import { H, HB, HC, TB, TN, TS, PB, PN, PS, ZB, ZN, ZS } from './layout.js';
+import { H, HB, HC, HR5, TB, TN, TS, PB, PN, PS, ZB, ZN, ZS } from './layout.js';
 import { makeTurret, makeGenerator, makeWorkbench, makeDispenser, makeAmmoKiosk, partModel, makeCable, padTexture, ringTexture, reachTexture, partGlyph, PART_NAMES, PART_COLORS } from './base_art.js';
+import { createStationsFx } from './stationsfx.js';
 
-// where things stand: the kiosks and the workbench on the south wall of zones 1 and 2 (their backs face the camera), the generator pad in zone 2
+// where things stand: the kiosks and the workbench on the south wall (their backs face the camera): the workbench and the ammo kiosk in zone 2, the turret dispenser in zone 3, the generator pad in zone 2
 // the same numbers are in the interactable list below, which is what the sim reads
-export const SPOT = { bench: [-12.0, 9.35], dispenser: [-15.0, 9.35], crate: [2.0, 9.35], pad: [7.2, 6.3] };
+export const SPOT = { bench: [15.8, 9.35], dispenser: [34.4, 9.35], crate: [2.0, 9.35], pad: [7.2, 6.3] };
 const TAU = Math.PI * 2, rr = (a, b) => a + Math.random() * (b - a), angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const hideD = (d) => { d.position.y = -60; };   // decals are in stage.dry, which the mirror pass forces visible: sink them instead, as game.js does for its pads
 const REASON = { 1: 'NO TURRET KIT', 2: 'TOO FAR', 3: 'SOMETHING IS IN THE WAY', 4: 'OUTSIDE THE OPEN ZONES', 5: 'TOO CLOSE TO ANOTHER TURRET', 6: 'TOO CLOSE TO YOU', 7: 'KEEP THE PAD CLEAR' };
@@ -83,6 +84,8 @@ export function createBaseFx(ctx) {
   const shake = (k) => { shakeT = Math.max(shakeT, k); };
   const genPos = () => SPOT.pad;
   const toScreen = (x, y, z) => { const v = new V3(x, y, z).project(ctx.stage.cam); return [(v.x * .5 + .5) * 1600, (-v.y * .5 + .5) * 900]; };
+  // the hold-to-power look of the workbench and the five machines (stationsfx.js); the rules are in blood/stations.blood
+  const stn = createStationsFx(ctx, { bench: () => (ensureStatic(), bench.m), benchSpot: SPOT.bench, benchStand: [SPOT.bench[0], SPOT.bench[1] - 1.5], shake: (k) => shake(k), sparks: (...a) => sparks(...a) });
 
   return {
     // Walls and kiosks the hero bumps into: [x, z, half width, half depth (-1 = circle), turn]. The generator and the turrets get their colliders from the sim when they appear.
@@ -91,6 +94,7 @@ export function createBaseFx(ctx) {
     interactables: [[6, SPOT.dispenser[0], 7.85, 0, 0, 0], [7, SPOT.crate[0], 7.85, 0, 0, 0], [8, SPOT.bench[0], 7.85, 0, 0, 0], [9, SPOT.pad[0], SPOT.pad[1], 0, 0, 0]],
 
     event(tt, x, z, a, b, c) {
+      if (tt >= 60 && tt <= 64) return stn.event(tt, x, z, a, b, c);
       if (tt < 40 || tt > 59) return false;
       ensureStatic(); const f = ctx.f, px = f[H.PX], pz = f[H.PZ], pn = clamp((x - px - 3) / 16, -1, 1);
       if (tt === 40) { ensureTurret(a | 0); snd('place', { pan: pn }); dust(x, z, 18); shake(.35); turrets[a | 0].m.g.position.y = 1.4; turrets[a | 0].drop = 1; ctx.pop('TURRET', x, 2.4, z, '#9fffb0', 28); }
@@ -120,10 +124,10 @@ export function createBaseFx(ctx) {
       ensureStatic(); t += dt; const air = begin(), ck = ctx.clock();
       const gstate = f[HB.GEN] | 0, mask = f[HB.PARTS] | 0, nparts = popcount(mask), [gx, gz] = genPos();
       // ---- the workbench: the sign counts the parts, the rack on the bench shows the ones you carry, and it glows when the set is whole
-      const ready = nparts === 4 && gstate === 0;
-      bench.m.sign.update(gstate > 0 ? 15 : mask, gstate > 0 ? 2 : ready ? 1 : 0, nparts);
+      const benchOn = f[HR5.POW0 + 5] >= 1, ready = nparts === 4 && gstate === 0 && benchOn;
+      if (benchOn) bench.m.sign.update(gstate > 0 ? 15 : mask, gstate > 0 ? 2 : ready ? 1 : 0, nparts); else bench.m.sign.update(0, 3, 0, stn.benchProgress());   // no power yet: the sign shows the power bars
       for (let i = 0; i < 4; i++) { bench.m.rack[i].visible = gstate === 0 && ((mask >> i) & 1) === 1; bench.m.rack[i].userData.inner.rotation.y = ck * 1.2 + i; }
-      bench.m.lamp.uniforms.uGlow.value = ready ? 1.5 + .5 * Math.sin(ck * 9) : 1.1;
+      bench.m.lamp.uniforms.uGlow.value = (ready ? 1.5 + .5 * Math.sin(ck * 9) : 1.1) * stn.benchLamp();
       if (ready) { air.put(1, SPOT.bench[0], 1.5, SPOT.bench[1] - .3, 2.6 + .4 * Math.sin(ck * 6), 1, .7, .25, .35, { add: 1 }); if (Math.random() < .3) ctx.emit(3, SPOT.bench[0] + rr(-.6, .6), 1.2, SPOT.bench[1] - .3, rr(-2, 2), rr(1, 3), rr(-2, 2), rr(.3, .5), .07, 1, .8, .3, 1, 12); }
       // ---- the pad: a plain plate before there is a generator, a pulsing yellow call while you carry it, green when it runs, red when it is down
       const pu = .5 + .5 * Math.sin(ck * 5), pm = pad.ring.material.uniforms;
@@ -217,6 +221,7 @@ export function createBaseFx(ctx) {
         air.put(1, ax, .15, az, 2.4, ok ? .4 : 1, ok ? 1 : .3, ok ? .5 : .25, .6, { add: 1 }); air.put(1, ax, 1.2, az, 1.6, ok ? .4 : 1, ok ? 1 : .3, ok ? .5 : .25, .35, { add: 1 });
       } else if (ghost.m) { ghost.m.g.visible = false; hideD(ghost.reach); hideD(ghost.keep); ghostOk = null; }
       // ---- shake: the canvas moves a few device pixels, whole ones, so the game pixels stay square
+      stn.frame(dt, f, air);
       shakeT = Math.max(0, shakeT - dt * 3.2); canvasEl ||= document.getElementById('c');
       if (canvasEl) { if (shakeT > .02) { const k = shakeT * shakeT * 14; canvasEl.style.transform = `translate(${Math.round((Math.random() - .5) * k)}px,${Math.round((Math.random() - .5) * k)}px)`; canvasEl._s = 1; } else if (canvasEl._s) { canvasEl.style.transform = ''; canvasEl._s = 0; } }
       air.end();
@@ -239,6 +244,7 @@ export function createBaseFx(ctx) {
       if (kind === 8) return { name: id >= 4 ? 'BUILD GENERATOR' : 'WORKBENCH ' + id + '/4 PARTS' };
       if (kind === 9) return { name: ['NEEDS A GENERATOR', 'INSTALL GENERATOR', 'REBUILD GENERATOR'][id] || 'GENERATOR' };
       if (kind === 10) return { name: id === 0 ? 'WIRE TURRET' : 'RELOAD TURRET' };
+      if (kind === 11) return { name: 'HOLD E TO POWER' };   // an unpowered machine or workbench (blood/stations.blood); the ring and the percentage are put in by prompt()
       return null;
     },
 
@@ -262,7 +268,7 @@ export function createBaseFx(ctx) {
     reset() {
       for (const q of turrets) if (q) q.m.g.visible = false; for (let i = 0; i < TN; i++) if (cables[i]) { cables[i].parent.remove(cables[i]); cables[i] = null; }
       for (const p of parts) if (p) p.visible = false; if (gen.m) { gen.m.g.visible = false; gen.drop = 0; } if (ghost.m) { ghost.m.g.visible = false; hideD(ghost.reach); hideD(ghost.keep); }
-      shakeT = 0; hudReset();
+      shakeT = 0; stn.reset(); hudReset();
     },
   };
 
@@ -311,7 +317,8 @@ export function createBaseFx(ctx) {
   }
   // the buy prompt shows coins by default; for parts, scrap and crates it says what the thing really costs
   function patchPrompt(f) {
-    const near = f[H.NEAR] | 0, msg = ctx.el && ctx.el.msg; if (!msg || near < 6 || near > 10) return;
+    const near = f[H.NEAR] | 0, msg = ctx.el && ctx.el.msg; if (!msg || near < 6 || near > 11) return;
+    if (near === 11) { stn.prompt(msg, f); return; }
     const pp = msg.querySelector('.pp'), id = f[H.NEARID] | 0, fl = f[H.NEARFLAG] | 0;
     if (pp) {
       let html = null;
