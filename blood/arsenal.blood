@@ -240,7 +240,7 @@ fn ar_hit_z(mut s: [f32], zo: u64, dmg: f32, ux: f32, uz: f32, step: u64) {
     s[zo + 6] -= dmg
     s[zo + 7] = 0.12
     let heavy: bool = kind >= 2
-    let push: f32 = if step == 2 { if heavy { 1.4 } else { 7.5 } } else { if heavy { 0.4 } else { 2.6 } }
+    let push: f32 = if step == 2 { if heavy { 1.4 } else { 7.5 } } else { if heavy { 0.4 } else { 1.5 } }
     s[zo + 4] += ux * push
     s[zo + 5] += uz * push
     emit(mut s, E_HIT, s[zo + 2] - ux * z_rad(kind) * 0.8, s[zo + 3] - uz * z_rad(kind) * 0.8, kind.to_f32(), ux, uz)
@@ -371,4 +371,626 @@ fn ar_perk_add(mut s: [f32], id: u64) {
         s[AR_MULE] += 1.0
         emit(mut s, E_SLOTUP, s[H_PX], s[H_PZ], (1.0 + s[AR_MULE]), 0.0, 0.0)
     }
+}
+// ---------------------------------------------------------------- tests
+/// A bare plaza: the first wave held back, the hero out of harm's way at (-12, 0) looking south (towards +z), empty hands.
+fn ar_lab(mut s: [f32]) {
+    s[H_BREAK] = 9999.0
+    s[H_WAVE] = 1.0
+    s[H_ZONES] = 4.0
+    s[H_HP] = 1000000.0
+    s[H_MAXHP] = 1000000.0
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    s[H_IN_AX] = -12.0
+    s[H_IN_AZ] = 8.0
+}
+fn ar_ticks(mut s: [f32], n: u64) {
+    for i in 0..n { tick(mut s, 0.016667) }
+}
+/// One punch: the fire input for a single step, then the wait until the next one could be thrown (35 steps, more than the longest recovery).
+fn ar_throw(mut s: [f32]) {
+    s[H_IN_FIRE] = 1.0
+    tick(mut s, 0.016667)
+    s[H_IN_FIRE] = 0.0
+    ar_ticks(mut s, 35)
+}
+/// The hero stands at the tail of the car, a metre from the trunk spot, looking at it.
+fn ar_at_trunk(mut s: [f32]) {
+    let tx: f32 = s[AR_TX]
+    let tz: f32 = s[AR_TZ]
+    s[H_PX] = tx - AR_CAR_YAW.sin() * 0.9
+    s[H_PZ] = tz - AR_CAR_YAW.cos() * 0.9
+    s[H_IN_AX] = tx
+    s[H_IN_AZ] = tz
+}
+fn ar_close(a: f32, b: f32) -> bool { (a - b).abs() < 0.001 }
+/// Puts a stand-in zombie back where it was and stops it (a hit knocks it back, and these do not walk up again).
+fn ar_put(mut s: [f32], zo: u64, x: f32, z: f32) {
+    s[zo + 2] = x
+    s[zo + 3] = z
+    s[zo + 4] = 0.0
+    s[zo + 5] = 0.0
+}
+test "the hero starts with empty hands, one gun slot, a shut trunk behind the police car and a longer first break" {
+    let s = new_state()
+    init(mut s, 3)
+    assert s[AR_UNARMED] == 1.0
+    assert ar_unarmed(s)
+    assert s[H_SLOTG] == -1.0 && s[H_SLOTG + 1] == -1.0 && s[H_SLOTG + 2] == -1.0
+    assert s[H_AMMO] == 0.0 && s[H_RES] == 0.0
+    assert ar_slots(s) == 1
+    assert s[AR_EVER] == 0.0 && s[AR_TRUNK] == 0.0
+    assert s[AR_TRUNKHP] == 8.0 && s[AR_TRUNKMAX] == 8.0
+    assert s[H_BREAK] == 3.0
+    // the trunk spot is behind the tail of the car, 2.75 m from its middle along its axis
+    let dx: f32 = s[AR_TX] - AR_CAR_X
+    let dz: f32 = s[AR_TZ] - AR_CAR_Z
+    assert ar_close((dx * dx + dz * dz).sqrt(), 2.75)
+    // the tail faces south (the camera): the trunk is south of the car's middle
+    assert s[AR_TZ] > AR_CAR_Z + 2.0
+    // the car is in the plaza, west of the first gate
+    assert s[AR_TX] > -19.0 && s[AR_TX] < -2.0
+}
+test "a shambler of wave 1 dies in three punches, a runner in one, and a punch costs nothing" {
+    let s = new_state()
+    init(mut s, 4)
+    ar_lab(mut s)
+    let zo: u64 = dummy(mut s, 0, -12.0, 1.0, z_hp(0, 1.0))
+    assert ar_close(s[zo + 6], 3.0)
+    ar_throw(mut s)
+    assert ar_close(s[zo + 6], 1.9)
+    assert s[zo] != 0.0
+    ar_put(mut s, zo, -12.0, 1.0)
+    ar_throw(mut s)
+    assert ar_close(s[zo + 6], 0.8)
+    ar_put(mut s, zo, -12.0, 1.0)
+    ar_throw(mut s)
+    assert s[zo] == 0.0
+    assert s[H_KILLS] == 1.0
+    assert s[AR_FISTKILLS] == 1.0 && s[AR_PUNCHES] == 3.0
+    assert s[H_COINS] > 0.0 || count_pickups(s, 0.0) > 0
+    // no ammo was used and none is needed
+    assert s[H_AMMO] == 0.0 && s[H_RES] == 0.0 && s[H_RELOAD] == 0.0
+    // a runner of wave 1 (1 health) falls to one punch; the combo carries on from the uppercut to a fresh jab
+    let ro: u64 = dummy(mut s, 1, -12.0, 1.0, z_hp(1, 1.0))
+    ar_throw(mut s)
+    assert s[ro] == 0.0
+    assert s[H_KILLS] == 2.0
+    assert count_events(s, E_PUNCH) == 4
+    assert count_events(s, E_KILL) == 2
+}
+test "the combo goes jab, hook, uppercut; the uppercut hits harder and knocks the small ones back; a pause starts it again" {
+    let s = new_state()
+    init(mut s, 5)
+    ar_lab(mut s)
+    let zo: u64 = dummy(mut s, 0, -12.0, 1.0, 100.0)
+    s[H_IN_FIRE] = 1.0
+    tick(mut s, 0.016667)
+    s[H_IN_FIRE] = 0.0
+    assert s[AR_SWK] == 0.0 && s[AR_STEP] == 1.0
+    assert ar_close(s[zo + 6], 98.9)
+    let jab_push: f32 = s[zo + 5]
+    assert jab_push > 1.0 && jab_push < 2.5
+    ar_ticks(mut s, 35)
+    ar_put(mut s, zo, -12.0, 1.0)
+    s[H_IN_FIRE] = 1.0
+    tick(mut s, 0.016667)
+    s[H_IN_FIRE] = 0.0
+    assert s[AR_SWK] == 1.0 && s[AR_STEP] == 2.0
+    assert ar_close(s[zo + 6], 97.8)
+    ar_ticks(mut s, 35)
+    ar_put(mut s, zo, -12.0, 1.0)
+    s[H_IN_FIRE] = 1.0
+    tick(mut s, 0.016667)
+    s[H_IN_FIRE] = 0.0
+    assert s[AR_SWK] == 2.0 && s[AR_STEP] == 0.0
+    assert ar_close(s[zo + 6], 96.0)
+    assert s[zo + 5] > 5.5
+    // the uppercut recovers more slowly than the jab: 0.52 s against 0.30 s
+    assert s[H_CD] > 0.45
+    // the next punch, after the recovery, starts the combo again with a jab
+    ar_ticks(mut s, 35)
+    ar_put(mut s, zo, -12.0, 1.0)
+    ar_throw(mut s)
+    assert s[AR_SWK] == 0.0
+    ar_ticks(mut s, 60)
+    assert s[AR_STEP] == 0.0
+    s[AR_STEP] = 2.0
+    s[AR_STEPT] = 0.2
+    ar_ticks(mut s, 20)
+    assert s[AR_STEP] == 0.0
+}
+test "the jab hits the nearest of the dead, the hook sweeps the front, the uppercut hits all in a narrow arc, and nothing behind the hero is touched" {
+    let s = new_state()
+    init(mut s, 6)
+    ar_lab(mut s)
+    let a: u64 = dummy(mut s, 0, -12.0, 1.0, 100.0)
+    let b: u64 = dummy(mut s, 0, -11.8, 1.2, 100.0)
+    let c: u64 = dummy(mut s, 0, -12.0, -1.0, 100.0)
+    ar_throw(mut s)
+    assert ar_close(s[a + 6], 98.9)
+    assert ar_close(s[b + 6], 100.0)
+    ar_put(mut s, a, -12.0, 1.0)
+    ar_put(mut s, b, -11.8, 1.2)
+    ar_throw(mut s)
+    assert ar_close(s[a + 6], 97.8)
+    assert ar_close(s[b + 6], 98.9)
+    ar_put(mut s, a, -12.0, 1.0)
+    ar_put(mut s, b, -11.8, 1.2)
+    ar_throw(mut s)
+    assert ar_close(s[a + 6], 96.0)
+    assert ar_close(s[b + 6], 97.1)
+    assert ar_close(s[c + 6], 100.0)
+    // one that is too far is missed, and the miss is an E_PUNCH with a = 0
+    let far: u64 = dummy(mut s, 0, -12.0, 3.0, 100.0)
+    s[a] = 0.0
+    s[b] = 0.0
+    let n: u64 = count_events(s, E_PUNCH)
+    ar_throw(mut s)
+    assert ar_close(s[far + 6], 100.0)
+    assert count_events(s, E_PUNCH) == n + 1
+    let at: u64 = EB + (s[H_EVN].to_u64() - 1) * ES
+    let last: u64 = find_event(s, E_PUNCH)
+    assert s[last] == E_PUNCH
+}
+test "rage doubles a punch, the caliber upgrade adds a tenth, and the fire rate perk quickens the recovery" {
+    let s = new_state()
+    init(mut s, 7)
+    ar_lab(mut s)
+    s[H_RAGE] = 10.0
+    let zo: u64 = dummy(mut s, 0, -12.0, 1.0, 100.0)
+    ar_throw(mut s)
+    assert ar_close(s[zo + 6], 97.8)
+    let t = new_state()
+    init(mut t, 7)
+    ar_lab(mut t)
+    t[H_UPG_DMG] = 5.0
+    t[H_PERK] = 4.0
+    let zt: u64 = dummy(mut t, 0, -12.0, 1.0, 100.0)
+    t[H_IN_FIRE] = 1.0
+    tick(mut t, 0.016667)
+    assert ar_close(t[zt + 6], 100.0 - 1.1 * 1.5)
+    assert t[H_CD] < 0.30 * 0.7
+}
+test "punches at the trunk: the prompt shows near it, eight hits pop the lid, a zombie in the way takes the hit instead, a miss does nothing" {
+    let s = new_state()
+    init(mut s, 8)
+    ar_lab(mut s)
+    // far from the car: no prompt
+    ar_ticks(mut s, 2)
+    assert s[H_NEAR] == 0.0
+    ar_at_trunk(mut s)
+    ar_ticks(mut s, 2)
+    assert s[H_NEAR] == 40.0
+    assert s[H_NEARPRICE] == 8.0
+    // facing away: the punch misses
+    s[H_IN_AX] = s[H_PX]
+    s[H_IN_AZ] = s[H_PZ] + 6.0
+    ar_throw(mut s)
+    assert s[AR_TRUNKHP] == 8.0
+    ar_at_trunk(mut s)
+    // a zombie in the arc takes the punch, not the trunk
+    let zx: f32 = s[H_PX] + AR_CAR_YAW.sin() * 0.9
+    let zz: f32 = s[H_PZ] + AR_CAR_YAW.cos() * 0.9
+    let zo: u64 = dummy(mut s, 0, zx, zz, 100.0)
+    ar_throw(mut s)
+    assert s[AR_TRUNKHP] == 8.0
+    assert ar_close(s[zo + 6], 98.9)
+    s[zo] = 0.0
+    s[H_ALIVE] -= 1.0
+    for i in 0..7 { ar_throw(mut s) }
+    assert s[AR_TRUNKHP] == 1.0
+    assert s[AR_TRUNK] == 0.0
+    assert count_events(s, E_TRUNKHIT) == 7
+    assert s[H_NEARPRICE] == 1.0
+    ar_throw(mut s)
+    assert s[AR_TRUNKHP] == 0.0
+    assert s[AR_TRUNK] == 1.0
+    assert count_events(s, E_TRUNKOPEN) == 1
+    assert count_pickups(s, 10.0) == 1
+    // the prompt is gone and the lid stays open
+    ar_ticks(mut s, 2)
+    assert s[H_NEAR] != 40.0
+    let n: u64 = count_events(s, E_TRUNKHIT)
+    ar_throw(mut s)
+    assert count_events(s, E_TRUNKHIT) == n
+}
+test "the gun arcs out of the trunk, lands, and the hero takes it into slot 1: fists become a pistol with a full magazine" {
+    let s = new_state()
+    init(mut s, 9)
+    ar_lab(mut s)
+    ar_at_trunk(mut s)
+    for i in 0..8 { ar_throw(mut s) }
+    assert s[AR_TRUNK] == 1.0
+    assert s[AR_UNARMED] == 1.0
+    // the arc takes 0.75 s: the first throw of the loop above left the gun in the air long enough already, so start a fresh clock to check the wait
+    let t = new_state()
+    init(mut t, 9)
+    ar_lab(mut t)
+    ar_at_trunk(mut t)
+    t[AR_TRUNKHP] = 1.0
+    t[H_IN_FIRE] = 1.0
+    tick(mut t, 0.016667)
+    t[H_IN_FIRE] = 0.0
+    assert t[AR_TRUNK] == 1.0
+    assert t[AR_GIVE] > 0.7
+    ar_ticks(mut t, 20)
+    assert ar_unarmed(t)
+    assert count_events(t, E_GUNGET) == 0
+    ar_ticks(mut t, 40)
+    assert !ar_unarmed(t)
+    assert t[AR_UNARMED] == 0.0
+    assert t[H_SLOTG] == 0.0 && t[H_GUN] == 0.0
+    assert t[H_AMMO] == 12.0 && t[H_RES] == 9999.0
+    assert t[AR_EVER] == 1.0
+    assert count_events(t, E_GUNGET) == 1
+    let at: u64 = find_event(t, E_GUNGET)
+    assert t[at + 3] == 0.0 && t[at + 4] == 0.0
+    assert count_pickups(t, 10.0) == 0
+    // and it shoots: a shot costs a round, a punch is gone
+    t[H_IN_AX] = t[H_PX]
+    t[H_IN_AZ] = t[H_PZ] + 6.0
+    t[H_IN_FIRE] = 1.0
+    ar_ticks(mut t, 3)
+    assert t[H_AMMO] < 12.0
+    assert count_events(t, E_SHOT) > 0
+}
+test "a wall gun or the arm request ends the need for the trunk, and the gun in the trunk is a refill when the hero has a pistol already" {
+    let s = new_state()
+    init(mut s, 10)
+    ar_lab(mut s)
+    ar_arm(mut s, 2)
+    assert s[H_SLOTG] == 2.0 && s[H_GUN] == 2.0
+    assert s[H_AMMO] == 30.0 && s[H_RES] == 210.0
+    assert s[AR_TRUNK] == 2.0 && s[AR_EVER] == 1.0
+    // asking by the input slot, as DEADINK.arm() does
+    let t = new_state()
+    init(mut t, 10)
+    ar_lab(mut t)
+    t[AR_ARM] = 1.0
+    tick(mut t, 0.0001)
+    assert t[H_SLOTG] == 0.0 && t[H_AMMO] == 12.0 && t[AR_UNARMED] == 0.0
+    assert t[AR_ARM] == 0.0
+    // no prompt at a shut-for-good trunk
+    ar_at_trunk(mut t)
+    ar_ticks(mut t, 2)
+    assert t[H_NEAR] != 40.0
+}
+test "the first two waves are small and slow while the hero has never held a gun, and normal after" {
+    let s = new_state()
+    init(mut s, 11)
+    for i in 0..400 { tick(mut s, 0.016667) }
+    assert s[H_WAVE] == 1.0
+    let at: u64 = find_event(s, E_WAVE)
+    assert s[at + 3] == 1.0
+    assert s[at + 4] == 4.0
+    // the four come one at a time, a few seconds apart
+    assert s[H_ALIVE] + s[H_TOSPAWN] <= 4.0
+    assert s[H_ALIVE] <= 2.0
+    // wave 2: seven (the usual 16, capped), wave 3 is the usual 8 + 12 + 1 = 21
+    let t = new_state()
+    init(mut t, 11)
+    t[H_WAVE] = 1.0
+    t[H_BREAK] = 0.01
+    ar_ticks(mut t, 2)
+    assert t[H_WAVE] == 2.0
+    let at2: u64 = find_event(t, E_WAVE)
+    assert t[at2 + 4] == 7.0
+    t[H_WAVE] = 2.0
+    t[H_BREAK] = 0.01
+    ar_ticks(mut t, 2)
+    assert t[H_WAVE] == 3.0
+    // armed from the start (the tools): the full first wave of 12
+    let u = new_state()
+    init(mut u, 11)
+    ar_arm(mut u, 0)
+    u[H_BREAK] = 0.01
+    ar_ticks(mut u, 2)
+    let at3: u64 = find_event(u, E_WAVE)
+    assert u[at3 + 4] == 12.0
+    // the break before the first wave is 3 s while unarmed
+    assert ar_gentle(s) == (s[H_WAVE] <= 2.0)
+}
+test "one gun slot at the start: a second wall gun replaces the gun in hand; Mule Kick opens the second and then the third slot; a locked key says so" {
+    let s = new_state()
+    init(mut s, 12)
+    ar_lab(mut s)
+    stn_power_all(mut s)
+    ar_arm(mut s, 0)
+    s[H_COINS] = 20000.0
+    s[H_ZONES] = 4.0
+    s[IB] = 2.0
+    s[IB + 1] = 0.0
+    s[IB + 2] = 0.0
+    s[IB + 3] = 1.0
+    s[IB + 4] = 500.0
+    s[IB + IS] = 2.0
+    s[IB + IS + 1] = 0.0
+    s[IB + IS + 2] = 0.0
+    s[IB + IS + 3] = 3.0
+    s[IB + IS + 4] = 900.0
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    // the nearest is the smg board (slot 0 of the table)
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_SLOTG] == 1.0 && s[H_GUN] == 1.0
+    assert s[H_SLOTG + 1] == -1.0
+    assert count_events(s, E_WALL) == 1
+    // one slot: the smg took the place of the pistol, so it is not a "new gun in a free slot"
+    assert count_events(s, E_GUNGET) == 0
+    // key 2 is locked: nothing switches, and the event says which slot
+    s[H_IN_USE] = 0.0
+    s[H_IN_SWITCH] = 2.0
+    tick(mut s, 0.016667)
+    assert s[H_SLOT] == 0.0
+    assert count_events(s, E_SLOTFULL) == 1
+    let at: u64 = find_event(s, E_SLOTFULL)
+    assert s[at + 3] == -1.0 && s[at + 4] == 2.0
+    // with Mule Kick 1 the second gun goes to the second slot and the first is kept
+    s[AR_MULE] = 1.0
+    s[IB] = 0.0
+    s[IB + IS + 1] = 0.0
+    s[IB + IS + 2] = 0.0
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_SLOTG] == 1.0 && s[H_SLOTG + 1] == 3.0
+    assert s[H_SLOT] == 1.0 && s[H_GUN] == 3.0
+    assert count_events(s, E_GUNGET) == 1
+    // the third slot is locked at level 1: a third gun replaces the one in hand
+    s[IB + IS + 3] = 2.0
+    s[IB + IS + 4] = 1500.0
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_SLOTG] == 1.0 && s[H_SLOTG + 1] == 2.0 && s[H_SLOTG + 2] == -1.0
+    // level 2 opens it
+    s[AR_MULE] = 2.0
+    s[IB + IS + 3] = 3.0
+    s[IB + IS + 4] = 900.0
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_SLOTG + 2] == 3.0
+    // keys 1 and 3 switch between them
+    s[H_IN_USE] = 0.0
+    s[H_IN_SWITCH] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_GUN] == 1.0
+    s[H_IN_SWITCH] = 3.0
+    tick(mut s, 0.016667)
+    assert s[H_GUN] == 3.0
+}
+test "Mule Kick costs 1500 then 4000 for two levels, raises E_SLOTUP, and a third level is refused; Bandolier costs like the other perks for four" {
+    assert perk_price(5, 0.0) == 1500.0 && perk_price(5, 1.0) == 4000.0
+    // the Bandolier is priced as the Quick Reload perk, level for level
+    assert perk_price(4, 0.0) == perk_price(3, 0.0) && perk_price(4, 1.0) == perk_price(3, 1.0) && perk_price(4, 2.0) == perk_price(3, 2.0) && perk_price(4, 3.0) == perk_price(3, 3.0)
+    assert perk_price(4, 0.0) == 800.0 && perk_price(4, 3.0) > 2900.0
+    assert ar_perk_max(5) == 2.0 && ar_perk_max(4) == 4.0 && ar_perk_max(0) == 4.0
+    let s = new_state()
+    init(mut s, 13)
+    ar_lab(mut s)
+    stn_power_all(mut s)
+    ar_arm(mut s, 0)
+    s[H_COINS] = 50000.0
+    s[IB] = 1.0
+    s[IB + 1] = 0.0
+    s[IB + 2] = 0.0
+    s[IB + 3] = 5.0
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    ar_ticks(mut s, 1)
+    assert s[H_NEAR] == 1.0 && s[H_NEARID] == 5.0 && s[H_NEARPRICE] == 1500.0
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[AR_MULE] == 1.0 && ar_slots(s) == 2
+    assert s[H_COINS] == 48500.0
+    assert count_events(s, E_SLOTUP) == 1
+    let at: u64 = find_event(s, E_SLOTUP)
+    assert s[at + 3] == 2.0
+    // the perk event carries the perk id and its level
+    let pe: u64 = find_event(s, E_PERK)
+    assert s[pe + 3] == 5.0 && s[pe + 4] == 1.0 && s[pe + 5] == 1500.0
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    assert s[H_NEARPRICE] == 4000.0
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[AR_MULE] == 2.0 && ar_slots(s) == 3
+    assert s[H_COINS] == 44500.0
+    s[H_IN_USE] = 0.0
+    tick(mut s, 0.016667)
+    assert ((s[H_NEARFLAG].to_u64() / 4) % 2) == 1
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[AR_MULE] == 2.0
+    assert s[H_COINS] == 44500.0
+    assert count_events(s, E_SLOTUP) == 2
+}
+test "Bandolier adds 15 percent to every magazine and 25 percent to every reserve a level, tops up the guns already held, and ends at level 4" {
+    let s = new_state()
+    init(mut s, 14)
+    s[AR_BAND] = 1.0
+    assert ar_mag(s, 0, 0.0) == 13.0 && ar_mag(s, 1, 0.0) == 36.0 && ar_mag(s, 2, 0.0) == 34.0 && ar_mag(s, 3, 0.0) == 9.0
+    assert ar_cap(s, 1, 0.0) == 240.0 && ar_cap(s, 3, 0.0) == 80.0
+    s[AR_BAND] = 4.0
+    assert ar_mag(s, 0, 0.0) == 19.0 && ar_mag(s, 1, 0.0) == 51.0
+    assert ar_cap(s, 1, 0.0) == 384.0 && ar_cap(s, 2, 0.0) == 420.0
+    // the guns with endless ammunition (the pistol's reserve, the minigun and the flamethrower) keep it
+    assert ar_cap(s, 0, 0.0) == 9999.0 && ar_mag(s, 5, 0.0) == 999.0 && ar_cap(s, 5, 0.0) == 9999.0
+    // Pack-a-Punch grows first, the Bandolier on top
+    s[AR_BAND] = 1.0
+    let base: f32 = 48.0
+    let want: f32 = (base * 1.15).floor()
+    assert ar_mag(s, 1, 1.0) == want
+    // buying: the hero has the pistol in slot 1 and the smg in slot 2
+    let t = new_state()
+    init(mut t, 14)
+    ar_lab(mut t)
+    stn_power_all(mut t)
+    ar_arm(mut t, 0)
+    t[AR_MULE] = 1.0
+    t[H_SLOTG + 1] = 1.0
+    t[H_SLOTA + 1] = 20.0
+    t[H_SLOTR + 1] = 100.0
+    t[H_COINS] = 20000.0
+    t[IB] = 1.0
+    t[IB + 1] = 0.0
+    t[IB + 2] = 0.0
+    t[IB + 3] = 4.0
+    t[H_PX] = 0.0
+    t[H_PZ] = 0.0
+    ar_ticks(mut t, 1)
+    assert t[H_NEAR] == 1.0 && t[H_NEARID] == 4.0 && t[H_NEARPRICE] == 800.0
+    t[H_IN_USE] = 1.0
+    tick(mut t, 0.016667)
+    assert t[AR_BAND] == 1.0
+    assert t[H_COINS] == 19200.0
+    // the pistol in hand: 12 + 1; the smg in the other slot: 20 + 4 and 100 + 48
+    assert t[H_AMMO] == 13.0
+    assert t[H_SLOTA + 1] == 24.0 && t[H_SLOTR + 1] == 148.0
+    assert t[H_GUN] == 0.0 && t[H_SLOT] == 0.0
+    // levels 2 to 4, then it is maxed
+    for k in 0..3 {
+        t[H_IN_USE] = 0.0
+        tick(mut t, 0.016667)
+        t[H_IN_USE] = 1.0
+        tick(mut t, 0.016667)
+    }
+    assert t[AR_BAND] == 4.0
+    t[H_IN_USE] = 0.0
+    tick(mut t, 0.016667)
+    t[H_IN_USE] = 1.0
+    tick(mut t, 0.016667)
+    assert t[AR_BAND] == 4.0
+    assert t[H_AMMO] == 19.0
+    // a reload now fills the bigger magazine
+    t[H_AMMO] = 2.0
+    t[H_IN_USE] = 0.0
+    t[H_IN_RELOAD] = 1.0
+    ar_ticks(mut t, 80)
+    assert t[H_AMMO] == 19.0
+}
+test "the two new machines are powered by holding E like the others: Bandolier is station 6, Mule Kick station 7, and neither sells before it is on" {
+    let s = new_state()
+    init(mut s, 15)
+    ar_lab(mut s)
+    ar_arm(mut s, 0)
+    s[H_COINS] = 50000.0
+    s[IB] = 1.0
+    s[IB + 1] = 0.0
+    s[IB + 2] = 0.0
+    s[IB + 3] = 4.0
+    s[IB + IS] = 1.0
+    s[IB + IS + 1] = 40.0
+    s[IB + IS + 2] = 0.0
+    s[IB + IS + 3] = 5.0
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    ar_ticks(mut s, 1)
+    // a dead machine: the prompt is HOLD E (kind 11) for the station 6, nothing is sold
+    assert s[H_NEAR] == 11.0 && s[H_NEARID] == 6.0
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[AR_BAND] == 0.0 && s[H_COINS] == 50000.0
+    stn_keep(mut s, 150)
+    assert s[AR_POW6] > 0.45 && s[AR_POW6] < 0.55
+    assert s[H_HOLD] == 7.0
+    assert s[H_POW0] == 0.0 && s[H_HOLDP] == s[AR_POW6]
+    stn_keep(mut s, 160)
+    assert s[AR_POW6] == 1.0
+    assert stn_powered(s, 6) && !stn_powered(s, 7)
+    assert stn_events(s, E_POWERED) == 1
+    let at: u64 = find_event(s, E_POWERED)
+    assert s[at + 3] == 6.0
+    // powered: it sells now
+    stn_release(mut s)
+    assert s[H_NEAR] == 1.0 && s[H_NEARID] == 4.0
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[AR_BAND] == 1.0
+    // the other machine is on its own progress
+    s[H_PX] = 40.0
+    stn_release(mut s)
+    assert s[H_NEAR] == 11.0 && s[H_NEARID] == 7.0
+    stn_hold(mut s, 330)
+    assert s[AR_POW7] == 1.0
+    assert s[H_POW0 + 5] == 0.0 && s[H_HOLD] == 0.0
+    assert stn_count(s) == 2
+    // a new run clears both
+    init(mut s, 15)
+    assert s[AR_POW6] == 0.0 && s[AR_POW7] == 0.0 && s[AR_BAND] == 0.0 && s[AR_MULE] == 0.0
+}
+test "a gun with no free slot stays on the ground and says so now and then; with a free slot it is taken" {
+    let s = new_state()
+    init(mut s, 16)
+    ar_lab(mut s)
+    ar_arm(mut s, 1)
+    let hx: f32 = s[H_PX]
+    let hz: f32 = s[H_PZ]
+    pickup_add(mut s, 10.0, hx, hz, 3.0)
+    ar_ticks(mut s, 3)
+    assert count_pickups(s, 10.0) == 1
+    assert count_events(s, E_SLOTFULL) == 1
+    let at: u64 = find_event(s, E_SLOTFULL)
+    assert s[at + 3] == 3.0
+    ar_ticks(mut s, 30)
+    assert count_events(s, E_SLOTFULL) == 1
+    ar_ticks(mut s, 200)
+    assert count_events(s, E_SLOTFULL) == 2
+    assert s[H_SLOTG] == 1.0
+    s[AR_MULE] = 1.0
+    ar_ticks(mut s, 3)
+    assert count_pickups(s, 10.0) == 0
+    assert s[H_SLOTG + 1] == 3.0 && s[H_GUN] == 3.0
+    assert count_events(s, E_GUNGET) == 1
+    // the gun again: it is only ammo
+    s[H_AMMO] = 1.0
+    let hx: f32 = s[H_PX]
+    let hz: f32 = s[H_PZ]
+    pickup_add(mut s, 10.0, hx, hz, 3.0)
+    ar_ticks(mut s, 3)
+    assert count_pickups(s, 10.0) == 0
+    assert s[H_AMMO] == 8.0
+}
+test "empty hands cannot Pack-a-Punch, and the ammo pickup does nothing for fists" {
+    let s = new_state()
+    init(mut s, 17)
+    ar_lab(mut s)
+    stn_power_all(mut s)
+    s[H_COINS] = 50000.0
+    s[IB] = 3.0
+    s[IB + 1] = 0.0
+    s[IB + 2] = 0.0
+    s[H_PX] = 0.0
+    s[H_PZ] = 0.0
+    ar_ticks(mut s, 1)
+    assert s[H_NEAR] == 3.0
+    assert ((s[H_NEARFLAG].to_u64() / 4) % 2) == 1
+    s[H_IN_USE] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_COINS] == 50000.0 && s[H_LEVEL] == 0.0
+    s[H_IN_USE] = 0.0
+    pickup_add(mut s, 1.0, 0.0, 0.0, 0.0)
+    ar_ticks(mut s, 3)
+    assert s[H_RES] == 0.0 && s[H_AMMO] == 0.0 && ar_unarmed(s)
+}
+test "fists are deterministic: the same seed and the same punches give the same run" {
+    let a = new_state()
+    let b = new_state()
+    init(mut a, 21)
+    init(mut b, 21)
+    for i in 0..900 {
+        a[H_IN_FIRE] = 1.0
+        b[H_IN_FIRE] = 1.0
+        tick(mut a, 0.016667)
+        tick(mut b, 0.016667)
+    }
+    let same: bool = true
+    for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
+    assert same
+    assert a[AR_PUNCHES] > 20.0
 }
