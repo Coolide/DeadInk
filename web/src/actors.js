@@ -142,12 +142,12 @@ export function equip(h, kind) {
   h.gun = makeGun(kind, h.torso, true); h.gun.position.set(.02, .28, .26); h.gunKind = kind;
 }
 export function poseShoot(h, t, k = 0) {
-  POSE.idle(h, t, k); const L = h.gunKind === 'pistol' || h.gunKind === 'revolver' ? 0 : 1;
+  POSE.idle(h, t, k); h.hips.rotation.y = 0; /* the body always faces the aim (hero.g.rotation.y): nothing a pose left on the hips may stay */ const L = h.gunKind === 'pistol' || h.gunKind === 'revolver' ? 0 : 1;
   h.hips.position.y = .92; h.torso.rotation.set(.04, 0, 0); h.head.rotation.set(.05, 0, 0);
   h.reach('R', .09, .30, .40, [1, -.6, 0]); h.reach('L', L ? -.02 : .04, .30, L ? .66 : .50, [-1, -.6, 0]);
   h.leg.L.hp.rotation.set(-.18, 0, .06); h.leg.R.hp.rotation.set(.22, 0, -.06); h.leg.L.kn.rotation.set(.1, 0, 0); h.leg.R.kn.rotation.set(.0, 0, 0);
 }
-export function poseRun(h, t, k = 0) { POSE.walk(h, t, k, 1.5); h.reach('R', .09, .30, .40, [1, -.6, 0]); h.reach('L', -.02, .30, .66, [-1, -.6, 0]); }
+export function poseRun(h, t, k = 0) { POSE.walk(h, t, k, 1.5); h.hips.rotation.y = 0; h.reach('R', .09, .30, .40, [1, -.6, 0]); h.reach('L', -.02, .30, .66, [-1, -.6, 0]); }
 
 // ---------------------------------------------------------------- zombies
 export const ZOMBIES = {

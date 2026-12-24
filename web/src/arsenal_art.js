@@ -144,7 +144,7 @@ export function poseFists(h, t, S) {
       rise = (up > 0 ? .07 * easeOut(up) : -.11 * dip) * (1 - back); yaw = -.12 + .26 * up * (1 - back); pitch = .08 - .22 * up * (1 - back) + .12 * dip;
     }
   }
-  h.hips.position.y += rise; h.hips.rotation.y += yaw * .35; h.torso.rotation.set(pitch + h.torso.rotation.x * .2, yaw + h.torso.rotation.y * .2, 0); h.head.rotation.set(.08 - pitch * .5, -yaw * .6, 0);
+  h.hips.position.y += rise; h.hips.rotation.y = yaw * .35;   /* SET, not add: the shared poses never reset the hips' yaw, so `+=` turned the whole body a little more every frame (the hero drifted away from the aim) */ h.torso.rotation.set(pitch + h.torso.rotation.x * .2, yaw + h.torso.rotation.y * .2, 0); h.head.rotation.set(.08 - pitch * .5, -yaw * .6, 0);
   h.reach('L', lead[0], lead[1] + bob, lead[2], POLE_L); h.reach('R', cross[0], cross[1] + bob, cross[2], POLE_R);
   return { L: lead, R: cross, p, k, u };
 }
