@@ -530,7 +530,9 @@ test "the jab hits the nearest of the dead, the hook sweeps the front, the upper
     ar_throw(mut s)
     assert ar_close(s[far + 6], 100.0)
     assert count_events(s, E_PUNCH) == n + 1
-    let last: u64 = EB + (s[H_EVN].to_u64() - 1) * ES
+    // the last punch event (the voice's start line may follow it: lore merged, round 6)
+    let last: u64 = EB
+    for k in 0..s[H_EVN].to_u64() { if s[EB + k * ES] == E_PUNCH { last = EB + k * ES } }
     assert s[last] == E_PUNCH
     assert s[last + 3] == 0.0
 }
