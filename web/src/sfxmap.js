@@ -58,3 +58,30 @@ export const VARIANTS2 = {
   lg_reload_out: ['lg_reload_out', 'lg_reload_out2'], lg_reload_in: ['lg_reload_in', 'lg_reload_in2'], lg_cycle: ['lg_cycle', 'lg_cycle2'], lg_partdrop: ['lg_partdrop', 'lg_partdrop2'],
   lg_heal: ['lg_heal', 'lg_heal2'], lg_hold_hit: ['lg_hold_hit', 'lg_hold_hit2'], lg_hold_cancel: ['lg_hold_cancel', 'lg_hold_cancel2'],
 };
+
+// ---------------------------------------------------------------- round 6 (ids 142 and up, rendered by blood/sfx3.blood; the id list is at the top of that file). Owner: the sfx3 package.
+// The names are plain (no lg_ prefix): the three guns must be named after GUN_NAMES (E_SHOT plays GUN_NAMES[g]), the radio names are the ones the lore package plays from its radio chain.
+// They are merged into the maps above, so audio.js (which already merges SFX2, VOL2, GAP2 and VARIANTS2) needs no change.
+export const SFX6 = {   // name: id
+  typesetter: 142, longshot: 143, thumper: 144, typesetter2: 145, typesetter3: 146, longshot2: 147, thumper2: 148,
+  punch_miss0: 149, punch_miss1: 150, punch_miss2: 151, punch_hit0: 152, punch_hit0b: 153, punch_hit1: 154, punch_hit1b: 155, punch_hit2: 156,
+  punch_thud: 157, punch_thud2: 158, trunk_dent: 159, trunk_dent2: 160, trunk_dent3: 161, trunk_rattle: 162, trunk_open: 163, gun_get: 164,
+  slot_up2: 165, slot_up3: 166, slot_locked: 167, slot_locked2: 168, perk_bandolier: 169, perk_mulekick: 170, powered_band: 171, powered_mule: 172,
+};
+export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
+  typesetter: 0.55, longshot: 0.9, thumper: 0.85,
+  punch_miss0: 0.34, punch_miss1: 0.36, punch_miss2: 0.4, punch_hit0: 0.55, punch_hit1: 0.6, punch_hit2: 0.75,
+  punch_thud: 0.55, trunk_dent: 0.55, trunk_rattle: 0.45, trunk_open: 0.65, gun_get: 0.6,
+  slot_up2: 0.55, slot_up3: 0.6, slot_locked: 0.4, perk_bandolier: 0.55, perk_mulekick: 0.55, powered_band: 0.62, powered_mule: 0.62,
+};
+export const GAP6 = {   // name: minimum seconds between two plays
+  typesetter: 0.03, longshot: 0.2, thumper: 0.2,
+  punch_miss0: 0.08, punch_miss1: 0.08, punch_miss2: 0.08, punch_hit0: 0.06, punch_hit1: 0.06, punch_hit2: 0.06,
+  punch_thud: 0.08, trunk_dent: 0.08, trunk_rattle: 0.2, slot_locked: 0.12,
+};
+export const VARIANTS6 = {   // name: [names of renders to pick from at random, never the same one twice in a row]
+  typesetter: ['typesetter', 'typesetter2', 'typesetter3'], longshot: ['longshot', 'longshot2'], thumper: ['thumper', 'thumper2'],
+  punch_hit0: ['punch_hit0', 'punch_hit0b'], punch_hit1: ['punch_hit1', 'punch_hit1b'], punch_thud: ['punch_thud', 'punch_thud2'],
+  trunk_dent: ['trunk_dent', 'trunk_dent2', 'trunk_dent3'], slot_locked: ['slot_locked', 'slot_locked2'],
+};
+Object.assign(SFX2, SFX6); Object.assign(VOL2, VOL6); Object.assign(GAP2, GAP6); Object.assign(VARIANTS2, VARIANTS6);

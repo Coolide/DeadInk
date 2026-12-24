@@ -6,8 +6,9 @@
 // Nothing here says how an effect sounds to a person. It only says how loud, how sharp, how bright and how clean it is.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { loadBlood } from '../web/src/sim.js';
-import { SFX2, VOL2, GAP2, VARIANTS2 } from '../web/src/sfxmap.js';
+import { SFX2, VOL2, GAP2, VARIANTS2, SFX6 } from '../web/src/sfxmap.js';
 const wav = process.argv.includes('--wav');
+const only6 = process.argv.includes('--r6');   // print only the round 6 lines (ids 142 and up); every check still runs on all of them
 const wasm = await readFile(new URL('../web/wasm/deadink.wasm', import.meta.url));
 globalThis.fetch = async () => ({ arrayBuffer: async () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
 const b = await loadBlood('x'), sc = b.scratch(48000 * 3), SR = 48000;
@@ -40,7 +41,7 @@ const stat = {}, pcm = {}; let ms = 0;
 for (const [name, id] of Object.entries(SFX2)) {
   const t0 = performance.now(), d = b.sfx(id, sc).slice(); ms += performance.now() - t0; pcm[name] = d;
   const s = analyse(d); s.id = id; s.vol = VOL2[variantOf[name] ?? name] ?? .5; s.outRms = s.rms * s.vol; s.outPeak = s.peak * s.vol; stat[name] = s;
-  console.log(name.padEnd(15), String(id).padStart(3), s.len.toFixed(0).padStart(5), 'ms peak', s.peak.toFixed(2), 'rms', s.rms.toFixed(3), 'crest', (s.peak / s.rms).toFixed(1).padStart(4), 'att', s.att.toFixed(2).padStart(5), 'tail', s.tail.toFixed(0).padStart(5), 'dB  clk', s.clk.toFixed(2), 'peak', s.hz.toFixed(0).padStart(5), 'Hz cen', s.cen.toFixed(0).padStart(5), ' >4k', (s.hi4 * 100).toFixed(1).padStart(4) + '%', '>8k', (s.hi8 * 100).toFixed(1).padStart(4) + '%', '<200', (s.lo * 100).toFixed(0).padStart(3) + '%', 'dc', s.dc.toExponential(0), 'vol', s.vol.toFixed(2), 'out rms', s.outRms.toFixed(3));
+  if (!only6 || id >= 142) console.log(name.padEnd(20), String(id).padStart(3), s.len.toFixed(0).padStart(5), 'ms peak', s.peak.toFixed(2), 'rms', s.rms.toFixed(3), 'crest', (s.peak / s.rms).toFixed(1).padStart(4), 'att', s.att.toFixed(2).padStart(5), 'tail', s.tail.toFixed(0).padStart(5), 'dB  clk', s.clk.toFixed(2), 'peak', s.hz.toFixed(0).padStart(5), 'Hz cen', s.cen.toFixed(0).padStart(5), ' >4k', (s.hi4 * 100).toFixed(1).padStart(4) + '%', '>8k', (s.hi8 * 100).toFixed(1).padStart(4) + '%', '<200', (s.lo * 100).toFixed(0).padStart(3) + '%', 'dc', s.dc.toExponential(0), 'vol', s.vol.toFixed(2), 'out rms', s.outRms.toFixed(3));
 }
 console.log(`${Object.keys(SFX2).length} effects rendered in ${ms.toFixed(0)} ms (${(ms / Math.max(1, Object.keys(SFX2).length)).toFixed(1)} ms each); ${(Object.values(pcm).reduce((t, d) => t + d.length, 0) / SR).toFixed(1)} s of audio`);
 // ---- checks
@@ -49,7 +50,8 @@ ids.forEach((id, i) => { if (id !== 60 + i) fails.push(`SFX2 ids are not 60..${5
 for (const n of names) if (VOL2[variantOf[n] ?? n] === undefined) fails.push(`${n}: no VOL2 entry (play() would use .5)`);
 for (const [base, list] of Object.entries(VARIANTS2)) for (const v of list) if (!(v in SFX2)) fails.push(`VARIANTS2 ${base}: ${v} is not in SFX2`);
 for (const [tbl, nm] of [[VOL2, 'VOL2'], [GAP2, 'GAP2'], [VARIANTS2, 'VARIANTS2']]) for (const k of Object.keys(tbl)) if (!(k in SFX2)) fails.push(`${nm} has "${k}", which is not an effect`);
-const SLOW = new Set(['lg_pap1', 'lg_pap2', 'lg_pap3', 'lg_rageup', 'lg_reload_in', 'lg_reload_in2', 'lg_tload', 'lg_tload2', 'lg_special', 'lg_powered_ta']);   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
+const SLOW = new Set(['lg_pap1', 'lg_pap2', 'lg_pap3', 'lg_rageup', 'lg_reload_in', 'lg_reload_in2', 'lg_tload', 'lg_tload2', 'lg_special', 'lg_powered_ta',
+  'punch_miss0', 'punch_miss1', 'punch_miss2', 'gun_get']);   // round 6: a whoosh swells in and the gun slides before it lands   // these lead into the peak on purpose: a quiet ratchet, a slide or a rattle comes first and the snap or punch is the peak
 for (const n of names) {
   const s = stat[n];
   if (!(s.peak > .3 && s.peak <= .81)) fails.push(`${n}: peak ${s.peak.toFixed(2)} is outside 0.3 to 0.81`);
@@ -67,7 +69,7 @@ for (const n of names) {
 const C5 = 523.2511, SC = [0, 2, 4, 5, 7, 9, 11, 12];
 for (let k = 0; k < 8; k++) for (const suffix of ['', 'b']) { const n = `lg_tick${k}${suffix}`; if (!stat[n]) { fails.push(`${n} is missing`); continue; } const want = C5 * 2 ** (SC[k] / 12); if (Math.abs(stat[n].hz / want - 1) > .03) fails.push(`${n}: strongest line ${stat[n].hz.toFixed(0)} Hz, wanted ${want.toFixed(0)} Hz`); }
 // the old effects still have their ids and the new ones do not reuse any name
-for (const n of names) if (!n.startsWith('lg_')) fails.push(`${n}: names must start with lg_`);
+for (const n of names) if (!n.startsWith('lg_') && !(n in SFX6)) fails.push(`${n}: names must start with lg_ (round 5) or be in SFX6 (round 6)`);
 const lv = (n) => stat[n]?.outRms ?? 0;
 console.log(`level after VOL2: rms ${Math.min(...names.map(lv)).toFixed(3)} to ${Math.max(...names.map(lv)).toFixed(3)} (old effects: 0.031 to 0.234); brightest effect: ${names.reduce((a, n) => stat[n].cen > stat[a].cen ? n : a, names[0])} (${Math.max(...names.map((n) => stat[n].cen)).toFixed(0)} Hz centroid); largest share above 4 kHz ${(Math.max(...names.map((n) => stat[n].hi4)) * 100).toFixed(1)}%`);
 if (wav) {

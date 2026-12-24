@@ -1,7 +1,8 @@
 // Draws the round 5 lego effects as pictures, so they can be looked at instead of listened to: for each effect a waveform (top, peak per pixel column) and a
 // spectrogram (below, 0 to 8 kHz, brighter = louder, FFT 512, hop 64). Writes shots/lego-view-<n>.png (a sheet of up to 8 effects each).
 //   node tools/sfx-lego-view.mjs                 the key effects
-//   node tools/sfx-lego-view.mjs lg_tick0 lg_gate  the named effects
+//   node tools/sfx-lego-view.mjs lg_tick0 lg_gate  the named effects (any name in SFX2, including the round 6 ones)
+//   node tools/sfx-lego-view.mjs --tag guns typesetter longshot   writes shots/lego-view-guns-1.png
 import { chromium } from 'playwright';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,8 @@ import { root } from './serve.mjs';
 const wasm = readFileSync(join(root, 'web/wasm/deadink.wasm'));
 globalThis.fetch = async () => ({ arrayBuffer: async () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
 const b = await loadBlood('x'), sc = b.scratch(48000 * 3);
-const want = process.argv.slice(2).length ? process.argv.slice(2) : ['lg_tick0', 'lg_tick7', 'lg_hold_start', 'lg_hold_hit', 'lg_powered0', 'lg_powered_ta', 'lg_drink1', 'lg_pap2', 'lg_gate', 'lg_gbuild', 'lg_place', 'lg_buy', 'lg_scrap', 'lg_switch', 'lg_toast', 'lg_combo'];
+const args = process.argv.slice(2), ti = args.indexOf('--tag'), tag = ti >= 0 ? args.splice(ti, 2)[1] + '-' : '';   // --tag name: write shots/lego-view-name-<n>.png instead of shots/lego-view-<n>.png
+const want = args.length ? args : ['lg_tick0', 'lg_tick7', 'lg_hold_start', 'lg_hold_hit', 'lg_powered0', 'lg_powered_ta', 'lg_drink1', 'lg_pap2', 'lg_gate', 'lg_gbuild', 'lg_place', 'lg_buy', 'lg_scrap', 'lg_switch', 'lg_toast', 'lg_combo'];
 const data = want.map((n) => { if (!(n in SFX2)) throw new Error('unknown effect ' + n); return { name: n, pcm: Array.from(b.sfx(SFX2[n], sc)) }; });
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
 const browser = await chromium.launch({ executablePath: exe(), args: ['--disable-audio-output'] });
@@ -37,6 +39,6 @@ for (let sheet = 0; sheet * 8 < data.length; sheet++) {
       g.fillStyle = '#888'; for (const f of [1000, 2000, 4000, 8000]) { const yy = y0 + 18 + Hw + 6 + Hs - (f / 8000) * Hs; g.fillRect(x0, yy, 6, 1); g.fillText(f / 1000 + 'k', x0 + 8, yy + 4); }
     });
   }, part);
-  const el = await page.$('#c'); await el.screenshot({ path: join(root, 'shots', `lego-view-${sheet + 1}.png`) }); console.log(`wrote shots/lego-view-${sheet + 1}.png: ${part.map((p) => p.name).join(', ')}`);
+  const el = await page.$('#c'); await el.screenshot({ path: join(root, 'shots', `lego-view-${tag}${sheet + 1}.png`) }); console.log(`wrote shots/lego-view-${tag}${sheet + 1}.png: ${part.map((p) => p.name).join(', ')}`);
 }
 await browser.close();
