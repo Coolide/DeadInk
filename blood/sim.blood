@@ -240,16 +240,16 @@ fn z_speed(kind: u64) -> f32 {
     match kind { 0 => 1.9, 1 => 4.6, 2 => 1.5, _ => 2.3 }
 }
 fn z_rad(kind: u64) -> f32 {
-    match kind { 0 => 0.45, 1 => 0.4, 2 => 0.78, _ => 1.9 }
+    match kind { 0 => 0.45, 1 => 0.4, 2 => 0.78, 4 => 0.45, _ => 1.9 }
 }
 fn z_dmg(kind: u64) -> f32 {
     match kind { 0 => 9.0, 1 => 7.0, 2 => 20.0, _ => 40.0 }
 }
 fn z_pts(kind: u64) -> f32 {
-    match kind { 0 => 100.0, 1 => 150.0, 2 => 600.0, _ => 5000.0 }
+    match kind { 0 => 100.0, 1 => 150.0, 2 => 600.0, 4 => 900.0, _ => 5000.0 }
 }
 fn z_coin(kind: u64) -> f32 {
-    match kind { 0 => 25.0, 1 => 35.0, 2 => 120.0, _ => 1200.0 }
+    match kind { 0 => 25.0, 1 => 35.0, 2 => 120.0, 4 => 400.0, _ => 1200.0 }
 }
 // ---------------------------------------------------------------- map
 fn max_x(s: [f32]) -> f32 {
@@ -432,8 +432,10 @@ fn flow_bfs(mut s: [f32], blk: u64, dst: u64, start: u64) {
 /// Where to walk from (x, z) to get closer to the hero: the centre of the neighbouring cell with the lowest distance.
 /// Returns the unit direction and 1.0, or 0.0 if the field does not reach this far.
 fn field_dir(s: [f32], big: bool, x: f32, z: f32) -> (f32, f32, f32) {
-    let dst: u64 = if big { FD1 } else { FD0 }
-    let blk: u64 = if big { FB1 } else { FB0 }
+    field_dir_in(s, if big { FB1 } else { FB0 }, if big { FD1 } else { FD0 }, x, z)
+}
+/// The same, on any map: blocked flags at blk, distances at dst.
+fn field_dir_in(s: [f32], blk: u64, dst: u64, x: f32, z: f32) -> (f32, f32, f32) {
     let c: u64 = cell_of(x, z)
     let cx: u64 = c % GW
     let cz: u64 = c / GW
@@ -488,6 +490,7 @@ fn line_clear(s: [f32], x0: f32, z0: f32, x1: f32, z1: f32, r: f32) -> bool {
 fn flow_update(mut s: [f32], dt: f32) {
     if s[H_FLOWOK] < 0.5 || s[H_FLOWZ] != s[H_ZONES] {
         flow_blocks(mut s)
+        base_flow_dirty(mut s)
         s[H_FLOWT] = 0.0
     }
     s[H_FLOWT] -= dt
@@ -497,6 +500,7 @@ fn flow_update(mut s: [f32], dt: f32) {
         flow_bfs(mut s, FB0, FD0, start)
         flow_bfs(mut s, FB1, FD1, start)
     }
+    base_flow(mut s)
 }
 // ---------------------------------------------------------------- init
 @export("init")
@@ -610,10 +614,10 @@ fn spawn_at(mut s: [f32], kind: u64, x: f32, z: f32) {
     s[o + 3] = z
     s[o + 4] = 0.0
     s[o + 5] = 0.0
-    s[o + 6] = z_hp(kind, wave)
+    s[o + 6] = if kind == 4 { base_sab_hp(wave) } else { z_hp(kind, wave) }
     s[o + 7] = 0.0
     s[o + 8] = rnd(mut s) * 6.28
-    s[o + 9] = z_speed(kind) * (0.85 + rnd(mut s) * 0.35) * (1.0 + wave.min(24.0) * 0.022)
+    s[o + 9] = (if kind == 4 { 2.6 } else { z_speed(kind) }) * (0.85 + rnd(mut s) * 0.35) * (1.0 + wave.min(24.0) * 0.022)
     s[o + 10] = 0.4
     s[o + 11] = 0.0
     s[o + 12] = s[o + 6]
@@ -882,7 +886,7 @@ fn shop(mut s: [f32]) {
     s[H_NEARFLAG] = 0.0
     let press: bool = s[H_IN_USE] > 0.5 && s[H_USEPREV] < 0.5
     s[H_USEPREV] = s[H_IN_USE]
-    if base_near_turret(mut s, press) { return }
+    if base_near_turret(mut s, press, best) { return }
     if bi == IN { return }
     let o: u64 = IB + bi * IS
     let kind: f32 = s[o]
@@ -1185,7 +1189,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
         let o: u64 = ZB + i * ZS
         if s[o] != 0.0 {
             let kind: u64 = s[o + 1].to_u64()
-            let big: bool = kind >= 2
+            let big: bool = kind == 2 || kind == 3
             let r: f32 = z_rad(kind)
             let x: f32 = s[o + 2]
             let z: f32 = s[o + 3]
@@ -1193,6 +1197,8 @@ fn update_zombies(mut s: [f32], dt: f32) {
             let dz: f32 = pz - z
             let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
             let sp: f32 = s[o + 9] * combat_speed(s, o)
+            // whom it wants: the hero, a turret that is nearer, or (saboteurs) the generator
+            let tmode: u64 = base_target(mut s, o, kind, x, z, d)
             // which way: straight at the hero when nothing is in the way, otherwise along the flow field
             if d > 1.6 && (tick + i) % 4 == 0 {
                 s[o + 15] = if line_clear(s, x, z, px, pz, r + 0.1) { 1.0 } else { 0.0 }
@@ -1214,6 +1220,25 @@ fn update_zombies(mut s: [f32], dt: f32) {
                 if ov > 0.5 {
                     dirx = bvx
                     dirz = bvz
+                }
+            }
+            if tmode > 0 {
+                let (tx, tz) = base_target_xz(s, tmode)
+                let ex: f32 = tx - x
+                let ez: f32 = tz - z
+                let ed: f32 = (ex * ex + ez * ez).sqrt().max(0.001)
+                dirx = ex / ed
+                dirz = ez / ed
+                if tmode == 9 {
+                    let (gfx, gfz, gfound) = field_dir_in(s, FB0, FD2, x, z)
+                    if gfound > 0.5 && ed > 1.45 { dirx = gfx; dirz = gfz }
+                    if ed < 1.45 { speedmul = 0.0 }
+                } else {
+                    if ed < 1.1 { speedmul = 0.0 }
+                    if ed < 1.2 && s[o + 10] <= 0.0 {
+                        s[o + 10] = 0.8
+                        base_hit_turret(mut s, tmode - 1, z_dmg(kind) * dmg_scale)
+                    }
                 }
             }
             // lurch: the shamblers speed up and slow down so a crowd does not move as one block
@@ -1302,7 +1327,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
             }
             let cx: f32 = px - nx
             let cz: f32 = pz - nz
-            if cx * cx + cz * cz < (r + 0.5) * (r + 0.5) && s[o + 10] <= 0.0 {
+            if cx * cx + cz * cz < (r + 0.5) * (r + 0.5) && s[o + 10] <= 0.0 && kind != 4 {
                 s[o + 10] = 0.9
                 hurt_player(mut s, z_dmg(kind) * dmg_scale, nx, nz)
             }

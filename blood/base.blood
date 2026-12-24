@@ -1,7 +1,7 @@
 namespace deadink
 // Base defense: turrets, the generator, the workbench, the saboteurs that attack the generator, and zombies that attack turrets.
-// Owner: the base-defense work package. The hooks below are called from sim.blood; fill them in.
-// Header slots 102 to 127 are yours. Events 40 to 59 are yours. Interactable kinds 6 (turret dispenser), 7 (turret ammo), 8 (workbench), 9 (generator pad) are yours.
+// Owner: the base-defense work package. The hooks below are called from sim.blood.
+// Header slots 102 to 127 are mine. Events 40 to 59 are mine. Interactable kinds 6 (turret dispenser), 7 (turret ammo), 8 (workbench), 9 (generator pad) are mine.
 // Pickup kind 8 is a generator part (value = part id). Zombie kind 4 is the saboteur. Regions: TB (turrets), GB (base block), FD2 (distance to the generator).
 const H_PARTS: u64 = 102
 const H_GEN: u64 = 103
@@ -12,13 +12,671 @@ const H_TAMMO: u64 = 107
 const H_PLACE: u64 = 108
 const H_SABT: u64 = 109
 const H_SABN: u64 = 110
-// H_PARTS: bit mask of the generator parts collected. H_GEN: 0 not built, 1 built and carried, 2 installed and running, 3 installed but broken.
-// H_KITS: turret kits carried. H_TAMMO: turret ammo crates carried. H_PLACE: 1 while placing a turret. H_SABT: seconds to the next saboteur. H_SABN: saboteurs alive.
+const H_PLACEOK: u64 = 111
+const H_PLACEWHY: u64 = 112
+const H_TNUM: u64 = 113
+// H_PARTS: bit mask of the generator parts collected (0 engine, 1 coil, 2 pistons, 3 fuel tank). H_GEN: 0 not built, 1 built and carried, 2 installed and running, 3 installed but broken.
+// H_KITS: turret kits carried. H_TAMMO: turret ammo crates carried. H_PLACE: 1 while placing a turret (the shell sets it, the sim clears it). H_SABT: seconds to the next saboteur. H_SABN: saboteurs alive.
+// H_PLACEOK: 1 when a turret could be put at the aim point right now. H_PLACEWHY: why not (0 fine, 1 no kit, 2 too far, 3 inside a prop, 4 outside the open zones, 5 near another turret, 6 near the hero, 7 on the pad). H_TNUM: turrets standing.
+// the base block (GB): 0 the generator's collider slot + 1, 1 the distance map to the generator is up to date, 2 seconds to the next generator-hit event, 3 and 4 where the generator stands
+const BG_COL: u64 = 0
+const BG_FD2: u64 = 1
+const BG_HITT: u64 = 2
+const BG_PADX: u64 = 3
+const BG_PADZ: u64 = 4
+// events: 40 placed (x, z, turret), 41 turret shot (x, z, turret, angle), 42 turret destroyed, 43 wired, 44 reloaded (x, z, turret, rounds), 45 out of ammo, 46 generator hit (x, z, hp, damage),
+// 47 generator broke, 48 generator built at the workbench, 49 part collected (x, z, part), 50 saboteurs arrive (x, z, count), 51 generator installed, 52 generator rebuilt (x, z, 0 scrap or 1 coins, amount),
+// 53 kit bought (x, z, kits, price), 54 ammo crate bought, 55 part dropped (x, z, part), 56 saboteur killed, 57 turret hurt (x, z, turret, hp), 58 could not place (x, z, reason), 59 not yet (x, z, what, n)
+const E_TPLACE: f32 = 40.0
+const E_TFIRE: f32 = 41.0
+const E_TBREAK: f32 = 42.0
+const E_TWIRE: f32 = 43.0
+const E_TLOAD: f32 = 44.0
+const E_TEMPTY: f32 = 45.0
+const E_GHIT: f32 = 46.0
+const E_GBREAK: f32 = 47.0
+const E_GBUILD: f32 = 48.0
+const E_PART: f32 = 49.0
+const E_SABOT: f32 = 50.0
+const E_GINSTALL: f32 = 51.0
+const E_GFIX: f32 = 52.0
+const E_KITBUY: f32 = 53.0
+const E_CRATEBUY: f32 = 54.0
+const E_PARTDROP: f32 = 55.0
+const E_SABKILL: f32 = 56.0
+const E_THURT: f32 = 57.0
+const E_NOPLACE: f32 = 58.0
+const E_NEED: f32 = 59.0
+// tuning
+const B_KIT: f32 = 1500.0
+const B_CRATE: f32 = 350.0
+const B_FIX_COINS: f32 = 2000.0
+const B_FIX_SCRAP: f32 = 15.0
+const B_GEN_HP: f32 = 300.0
+const B_GEN_DPS: f32 = 25.0
+const B_GEN_REACH: f32 = 1.5
+const B_T_HP: f32 = 120.0
+const B_T_AMMO: f32 = 60.0
+const B_T_MAXAMMO: f32 = 120.0
+const B_T_RANGE: f32 = 11.0
+const B_T_RATE: f32 = 0.22
+const B_T_TOTAL: f32 = 4.0
+const B_CRATES_MAX: f32 = 6.0
+
+// ---------------------------------------------------------------- small helpers
+fn base_bit(id: u64) -> u64 {
+    match id { 0 => 1, 1 => 2, 2 => 4, _ => 8 }
+}
+fn base_has_part(s: [f32], id: u64) -> bool {
+    (s[H_PARTS].to_u64() / base_bit(id)) % 2 == 1
+}
+fn base_part_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for id in 0..4 { if base_has_part(s, id) { n += 1 } }
+    n
+}
+/// Is a generator part id lying on the ground right now?
+fn base_part_on_ground(s: [f32], id: u64) -> bool {
+    let found: bool = false
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 && s[o + 4] == id.to_f32() { found = true }
+    }
+    found
+}
+fn base_turret_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for t in 0..TN { if s[TB + t * TS] > 0.5 { n += 1 } }
+    n
+}
+/// Where the generator pad is (the interactable of kind 9): x, z, 1.0 if there is one.
+fn base_pad(s: [f32]) -> (f32, f32, f32) {
+    let x: f32 = 0.0
+    let z: f32 = 0.0
+    let found: f32 = 0.0
+    for i in 0..IN {
+        let o: u64 = IB + i * IS
+        if found < 0.5 && s[o] == 9.0 { x = s[o + 1]; z = s[o + 2]; found = 1.0 }
+    }
+    (x, z, found)
+}
+/// Takes a collider slot from the end of the table (the shell's own props fill it from the front). Returns slot + 1, or 0 if the table is full.
+fn base_col_alloc(mut s: [f32], x: f32, z: f32, hx: f32, hz: f32) -> u64 {
+    let slot: u64 = 0
+    for k in 0..CN {
+        let i: u64 = CN - 1 - k
+        if slot == 0 && s[CB + i * CS + 2] <= 0.0 { slot = i + 1 }
+    }
+    if slot > 0 {
+        let o: u64 = CB + (slot - 1) * CS
+        s[o] = x
+        s[o + 1] = z
+        s[o + 2] = hx
+        s[o + 3] = hz
+        s[o + 4] = 0.0
+        s[o + 5] = 1.0
+        s[o + 6] = 0.0
+        s[H_FLOWOK] = 0.0
+    }
+    slot
+}
+fn base_col_free(mut s: [f32], slot: u64) {
+    if slot > 0 {
+        let o: u64 = CB + (slot - 1) * CS
+        s[o + 2] = 0.0
+        s[o + 3] = 0.0
+        s[H_FLOWOK] = 0.0
+    }
+}
+fn base_wave(s: [f32]) -> f32 { s[H_WAVE].max(1.0) }
+
+// ---------------------------------------------------------------- hooks
 fn base_init(mut s: [f32]) { }
-fn base_step(mut s: [f32], dt: f32) { }
-/// A zombie of this kind died at (x, z). Generator part drops go here.
-fn base_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
+fn base_step(mut s: [f32], dt: f32) {
+    s[H_TNUM] = base_turret_count(s).to_f32()
+    base_place_step(mut s)
+    base_collect_parts(mut s)
+    base_turrets(mut s, dt)
+    base_generator(mut s, dt)
+}
+
+// ---------------------------------------------------------------- parts
+/// A zombie of this kind died at (x, z). Generator part drops go here, and the saboteur's scrap.
+fn base_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) {
+    if kind == 4 {
+        pickup_add(mut s, 7.0, x - 0.4, z, 1.0)
+        pickup_add(mut s, 7.0, x + 0.4, z + 0.3, 1.0)
+        emit(mut s, E_SABKILL, x, z, 0.0, 0.0, 0.0)
+    }
+    // once the generator is built there is nothing left to find
+    if s[H_GEN] < 0.5 {
+        let chance: f32 = if kind == 3 { 2.0 } else if kind == 2 { 0.25 } else { 0.04 }
+        if rnd(mut s) < chance {
+            let id: u64 = base_pick_part(mut s, kind == 3)
+            if id < 4 { base_part_drop(mut s, id, x, z) }
+        }
+    }
+}
+/// A part that is neither collected nor already on the ground. `first` takes the lowest id, otherwise a random one. 4 means every part is accounted for.
+fn base_pick_part(mut s: [f32], first: bool) -> u64 {
+    let n: u64 = 0
+    for id in 0..4 { if !base_has_part(s, id) && !base_part_on_ground(s, id) { n += 1 } }
+    let pick: u64 = 4
+    if n > 0 {
+        let k: u64 = if first { 0 } else { (rnd(mut s) * n.to_f32()).floor().to_u64() % n }
+        let seen: u64 = 0
+        for id in 0..4 {
+            if !base_has_part(s, id) && !base_part_on_ground(s, id) {
+                if seen == k { pick = id }
+                seen += 1
+            }
+        }
+    }
+    pick
+}
+fn base_part_drop(mut s: [f32], id: u64, x: f32, z: f32) {
+    pickup_add(mut s, 8.0, x, z, id.to_f32())
+    // a part is not a coin: it waits a long time
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 && s[o + 4] == id.to_f32() { s[o + 5] = 120.0 }
+    }
+    emit(mut s, E_PARTDROP, x, z, id.to_f32(), 0.0, 0.0)
+}
+/// The hero picks parts up here, before update_pickups sees them (its last branch would hand out a minigun).
+fn base_collect_parts(mut s: [f32]) {
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 8.0 {
+            let dx: f32 = s[H_PX] - s[o + 2]
+            let dz: f32 = s[H_PZ] - s[o + 3]
+            if dx * dx + dz * dz < 1.0 {
+                let id: u64 = s[o + 4].to_u64()
+                s[o] = 0.0
+                if !base_has_part(s, id) { s[H_PARTS] += base_bit(id).to_f32() }
+                emit(mut s, E_PART, s[H_PX], s[H_PZ], id.to_f32(), s[H_PARTS], 0.0)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- placing a turret
+/// Can a turret stand at (x, z)? 0 when it can, else why not: 2 too far, 3 inside a prop, 4 outside the open zones, 5 near another turret, 6 near the hero, 7 on the pad.
+fn base_place_why(s: [f32], x: f32, z: f32) -> u64 {
+    let hx: f32 = x - s[H_PX]
+    let hz: f32 = z - s[H_PZ]
+    let why: u64 = 0
+    if hx * hx + hz * hz > 81.0 { why = 2 }
+    if why == 0 {
+        for i in 0..CN { if inside_prop(s, CB + i * CS, x, z, 0.5) { why = 3 } }
+    }
+    if why == 0 {
+        let (cx, cz) = clamp_xz(s, x, z, 0.5)
+        if (cx - x).abs() > 0.05 || (cz - z).abs() > 0.05 { why = 4 }
+    }
+    if why == 0 {
+        for t in 0..TN {
+            let o: u64 = TB + t * TS
+            if s[o] > 0.5 {
+                let dx: f32 = s[o + 1] - x
+                let dz: f32 = s[o + 2] - z
+                if dx * dx + dz * dz < 9.0 { why = 5 }
+            }
+        }
+    }
+    if why == 0 && hx * hx + hz * hz < 1.0 { why = 6 }
+    if why == 0 {
+        let (px, pz, found) = base_pad(s)
+        if found > 0.5 && (px - x) * (px - x) + (pz - z) * (pz - z) < 5.76 { why = 7 }
+    }
+    why
+}
+fn base_place_step(mut s: [f32]) {
+    if s[H_PLACE] > 0.5 && s[H_KITS] < 0.5 { s[H_PLACE] = 0.0 }
+    if s[H_PLACE] > 0.5 {
+        let why: u64 = base_place_why(s, s[H_IN_AX], s[H_IN_AZ])
+        s[H_PLACEWHY] = why.to_f32()
+        s[H_PLACEOK] = if why == 0 { 1.0 } else { 0.0 }
+    } else {
+        s[H_PLACEWHY] = 0.0
+        s[H_PLACEOK] = 0.0
+    }
+    if s[H_IN_PLACE] > 0.5 {
+        s[H_IN_PLACE] = 0.0
+        base_try_place(mut s)
+    }
+}
+/// The place key was pressed: put a turret at the aim point if the rules allow it.
+fn base_try_place(mut s: [f32]) {
+    let x: f32 = s[H_IN_AX]
+    let z: f32 = s[H_IN_AZ]
+    let why: u64 = if s[H_KITS] < 0.5 { 1 } else { base_place_why(s, x, z) }
+    if why > 0 {
+        emit(mut s, E_DENY, s[H_PX], s[H_PZ], 6.0, why.to_f32(), 0.0)
+        emit(mut s, E_NOPLACE, x, z, why.to_f32(), 0.0, 0.0)
+        return
+    }
+    let slot: u64 = TN
+    for t in 0..TN {
+        if slot == TN && s[TB + t * TS] < 0.5 { slot = t }
+    }
+    if slot == TN { return }
+    let o: u64 = TB + slot * TS
+    for k in 0..TS { s[o + k] = 0.0 }
+    s[o] = 1.0
+    s[o + 1] = x
+    s[o + 2] = z
+    s[o + 3] = B_T_HP
+    s[o + 4] = B_T_HP
+    s[o + 5] = B_T_AMMO
+    s[o + 6] = B_T_MAXAMMO
+    s[o + 10] = (s[H_PX] - x).atan2(s[H_PZ] - z) + 3.14159
+    s[o + 13] = base_col_alloc(mut s, x, z, 0.45, -1.0).to_f32()
+    s[H_KITS] -= 1.0
+    s[H_PLACE] = 0.0
+    s[H_TNUM] = base_turret_count(s).to_f32()
+    emit(mut s, E_TPLACE, x, z, slot.to_f32(), 0.0, 0.0)
+}
+
+// ---------------------------------------------------------------- turrets: aim, fire, ammo, damage
+/// The nearest zombie within range that has a clear line to the turret at (tx, tz). Returns its slot + 1, or 0. Looks at the four nearest only.
+fn base_turret_target(s: [f32], tx: f32, tz: f32) -> u64 {
+    let found: u64 = 0
+    let last: f32 = -1.0
+    let reach: f32 = B_T_RANGE * B_T_RANGE
+    for pass in 0..4 {
+        if found == 0 && last < reach {
+            let bd: f32 = 99999.0
+            let bj: u64 = ZN
+            for j in 0..ZN {
+                let zo: u64 = ZB + j * ZS
+                if s[zo] != 0.0 {
+                    let dx: f32 = s[zo + 2] - tx
+                    let dz: f32 = s[zo + 3] - tz
+                    let d2: f32 = dx * dx + dz * dz
+                    if d2 > last && d2 < bd { bd = d2; bj = j }
+                }
+            }
+            if bj == ZN || bd > reach {
+                last = reach
+            } else {
+                last = bd
+                let zo: u64 = ZB + bj * ZS
+                let d: f32 = bd.sqrt().max(0.01)
+                let ux: f32 = (s[zo + 2] - tx) / d
+                let uz: f32 = (s[zo + 3] - tz) / d
+                if d < 0.9 || line_clear(s, tx + ux * 0.6, tz + uz * 0.6, s[zo + 2], s[zo + 3], 0.1) { found = bj + 1 }
+            }
+        }
+    }
+    found
+}
+fn base_turrets(mut s: [f32], dt: f32) {
+    let running: bool = s[H_GEN] > 1.5 && s[H_GEN] < 2.5
+    for t in 0..TN {
+        let o: u64 = TB + t * TS
+        if s[o] > 0.5 {
+            s[o + 9] = (s[o + 9] - dt).max(0.0)
+            s[o + 12] = (s[o + 12] - dt).max(0.0)
+            s[o + 14] = (s[o + 14] - dt).max(0.0)
+            s[o + 15] = (s[o + 15] - dt).max(0.0)
+            let powered: bool = s[o + 7] > 0.5 && running
+            s[o + 8] = if powered { 1.0 } else { 0.0 }
+            if powered && s[o + 5] >= 1.0 {
+                let tx: f32 = s[o + 1]
+                let tz: f32 = s[o + 2]
+                // keep the target while it lives and stays in range; look again a few times a second
+                let cur: u64 = s[o + 11].to_u64()
+                let valid: bool = false
+                if cur > 0 {
+                    let zo: u64 = ZB + (cur - 1) * ZS
+                    if s[zo] != 0.0 {
+                        let dx: f32 = s[zo + 2] - tx
+                        let dz: f32 = s[zo + 3] - tz
+                        if dx * dx + dz * dz <= B_T_RANGE * B_T_RANGE { valid = true }
+                    }
+                }
+                if !valid || s[o + 14] <= 0.0 {
+                    s[o + 11] = base_turret_target(s, tx, tz).to_f32()
+                    s[o + 14] = 0.15
+                }
+                let tgt: u64 = s[o + 11].to_u64()
+                if tgt > 0 {
+                    let zo: u64 = ZB + (tgt - 1) * ZS
+                    if s[zo] != 0.0 {
+                        let dx: f32 = s[zo + 2] - tx
+                        let dz: f32 = s[zo + 3] - tz
+                        let d: f32 = (dx * dx + dz * dz).sqrt().max(0.01)
+                        s[o + 10] = dx.atan2(dz)
+                        if s[o + 9] <= 0.0 {
+                            let a: f32 = s[o + 10] + (rnd(mut s) - 0.5) * 0.06
+                            let wave: f32 = base_wave(s)
+                            let dmg: f32 = 1.5 * (1.0 + 0.05 * (wave - 1.0).min(30.0))
+                            base_bullet(mut s, tx + (dx / d) * 0.8, tz + (dz / d) * 0.8, a.sin() * 36.0, a.cos() * 36.0, 0.55, dmg)
+                            s[o + 9] = B_T_RATE
+                            s[o + 12] = 0.08
+                            s[o + 5] -= 1.0
+                            emit(mut s, E_TFIRE, tx, tz, t.to_f32(), s[o + 10], 0.0)
+                            if s[o + 5] < 1.0 { emit(mut s, E_TEMPTY, tx, tz, t.to_f32(), 0.0, 0.0) }
+                        }
+                    } else {
+                        s[o + 11] = 0.0
+                    }
+                }
+            }
+        }
+    }
+}
+/// A turret's bullet: a normal bullet, marked as owner 1 (turret).
+fn base_bullet(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f32) {
+    bullet_add(mut s, x, z, vx, vz, life, dmg, 0.0)
+    for i in 0..BN {
+        let o: u64 = BB + i * BS
+        if s[o] != 0.0 && s[o + 9] < 0.5 && s[o + 1] == x && s[o + 2] == z && s[o + 3] == vx && s[o + 4] == vz { s[o + 9] = 1.0 }
+    }
+}
+/// A zombie hits turret t (0 to 7) for dmg. At 0 hp it is gone and its kit is lost.
+fn base_hit_turret(mut s: [f32], t: u64, dmg: f32) {
+    let o: u64 = TB + t * TS
+    if s[o] > 0.5 {
+        s[o + 3] -= dmg
+        if s[o + 3] <= 0.0 {
+            s[o] = 0.0
+            base_col_free(mut s, s[o + 13].to_u64())
+            s[o + 13] = 0.0
+            s[H_TNUM] = base_turret_count(s).to_f32()
+            emit(mut s, E_TBREAK, s[o + 1], s[o + 2], t.to_f32(), 0.0, 0.0)
+        } else if s[o + 15] <= 0.0 {
+            s[o + 15] = 0.3
+            emit(mut s, E_THURT, s[o + 1], s[o + 2], t.to_f32(), s[o + 3], 0.0)
+        }
+    }
+}
+/// Where turret mode m (1 to 8) or the generator (9) is.
+fn base_target_xz(s: [f32], m: u64) -> (f32, f32) {
+    if m == 9 { (s[GB + BG_PADX], s[GB + BG_PADZ]) } else { (s[TB + (m - 1) * TS + 1], s[TB + (m - 1) * TS + 2]) }
+}
+/// Whom the zombie in slot o wants: 0 the hero, 1 to 8 a turret (slot + 1), 9 the generator. Bosses always want the hero. Saboteurs always want the generator.
+/// The rest take a turret within 3 m that is nearer than the hero, and keep it until the hero is clearly nearer.
+fn base_target(mut s: [f32], o: u64, kind: u64, x: f32, z: f32, dhero: f32) -> u64 {
+    let mode: u64 = 0
+    if kind == 4 {
+        mode = if s[H_GEN] > 1.5 { 9 } else { 0 }
+    } else if kind != 3 && s[H_TNUM] > 0.5 {
+        let cur: u64 = s[o + 18].to_u64()
+        let best: f32 = 3.0
+        for t in 0..TN {
+            let to: u64 = TB + t * TS
+            if s[to] > 0.5 {
+                let dx: f32 = s[to + 1] - x
+                let dz: f32 = s[to + 2] - z
+                let d: f32 = (dx * dx + dz * dz).sqrt()
+                let hold: f32 = if cur == t + 1 { 1.25 } else { 1.0 }
+                if d < best && d < dhero * hold { best = d; mode = t + 1 }
+            }
+        }
+    }
+    s[o + 18] = mode.to_f32()
+    mode
+}
+
+// ---------------------------------------------------------------- the generator and the saboteurs
+fn base_generator(mut s: [f32], dt: f32) {
+    s[GB + BG_HITT] = (s[GB + BG_HITT] - dt).max(0.0)
+    let n: u64 = 0
+    for i in 0..ZN {
+        let o: u64 = ZB + i * ZS
+        if s[o] != 0.0 && s[o + 1] == 4.0 { n += 1 }
+    }
+    s[H_SABN] = n.to_f32()
+    if s[H_GEN] > 1.5 && s[H_GEN] < 2.5 {
+        // saboteurs eat the generator
+        let gx: f32 = s[GB + BG_PADX]
+        let gz: f32 = s[GB + BG_PADZ]
+        for i in 0..ZN {
+            let o: u64 = ZB + i * ZS
+            if s[o] != 0.0 && s[o + 1] == 4.0 {
+                let dx: f32 = s[o + 2] - gx
+                let dz: f32 = s[o + 3] - gz
+                if dx * dx + dz * dz < B_GEN_REACH * B_GEN_REACH && s[H_GENHP] > 0.0 {
+                    s[H_GENHP] -= B_GEN_DPS * dt
+                    if s[GB + BG_HITT] <= 0.0 {
+                        s[GB + BG_HITT] = 0.35
+                        emit(mut s, E_GHIT, gx, gz, s[H_GENHP].max(0.0), B_GEN_DPS * 0.35, 0.0)
+                    }
+                }
+            }
+        }
+        if s[H_GENHP] <= 0.0 {
+            s[H_GENHP] = 0.0
+            s[H_GEN] = 3.0
+            emit(mut s, E_GBREAK, gx, gz, 0.0, 0.0, 0.0)
+        }
+        // the next group of saboteurs
+        s[H_SABT] -= dt
+        if s[H_SABT] <= 0.0 {
+            base_spawn_saboteurs(mut s)
+            s[H_SABT] = base_sab_interval(mut s)
+        }
+    }
+}
+/// A saboteur is as tough as six shamblers.
+fn base_sab_hp(wave: f32) -> f32 { 6.0 * z_hp(0, wave) }
+/// Seconds to the next saboteur group: 45 to 70 at first, shorter every wave, never under 30.
+fn base_sab_interval(mut s: [f32]) -> f32 {
+    (45.0 + 25.0 * rnd(mut s) - (base_wave(s) - 1.0)).max(30.0)
+}
+/// How many saboteurs come at once: 1 + one per 8 waves, at most 3.
+fn base_sab_count(s: [f32]) -> u64 {
+    imin(1 + (base_wave(s) / 8.0).floor().to_u64(), 3)
+}
+fn base_spawn_saboteurs(mut s: [f32]) {
+    let gx: f32 = s[GB + BG_PADX]
+    let gz: f32 = s[GB + BG_PADZ]
+    let n: u64 = base_sab_count(s)
+    for k in 0..n {
+        // a spawn site far from the generator: look a few times, keep the last
+        let (x, z) = pick_spawn(mut s, false)
+        let tries: u64 = 0
+        while tries < 8 && (x - gx) * (x - gx) + (z - gz) * (z - gz) < 196.0 {
+            let (nx, nz) = pick_spawn(mut s, false)
+            x = nx
+            z = nz
+            tries += 1
+        }
+        spawn_at(mut s, 4, x, z)
+    }
+    emit(mut s, E_SABOT, gx, gz, n.to_f32(), 0.0, 0.0)
+}
+/// The free cell nearest the generator, where the saboteurs head for (the generator's own cells are blocked).
+fn base_fd2_start(s: [f32]) -> u64 {
+    let gx: f32 = s[GB + BG_PADX]
+    let gz: f32 = s[GB + BG_PADZ]
+    let c0: u64 = cell_of(gx, gz)
+    let best: u64 = c0
+    let bd: f32 = 99999.0
+    let cx0: u64 = c0 % GW
+    let cz0: u64 = c0 / GW
+    for a in 0..9 {
+        for b in 0..9 {
+            let nx1: u64 = cx0 + a
+            let nz1: u64 = cz0 + b
+            if nx1 >= 4 && nx1 < GW + 4 && nz1 >= 4 && nz1 < GH + 4 {
+                let n: u64 = (nz1 - 4) * GW + (nx1 - 4)
+                if s[FB0 + n] < 0.5 {
+                    let dx: f32 = cell_cx(n) - gx
+                    let dz: f32 = cell_cz(n) - gz
+                    let d: f32 = dx * dx + dz * dz
+                    if d < bd { bd = d; best = n }
+                }
+            }
+        }
+    }
+    best
+}
+/// The map changed (props, zones): the distance map to the generator must be rebuilt.
+fn base_flow_dirty(mut s: [f32]) {
+    s[GB + BG_FD2] = 0.0
+}
+/// Rebuilds FD2 when it is out of date and a generator stands.
+fn base_flow(mut s: [f32]) {
+    if s[GB + BG_FD2] < 0.5 && s[H_GEN] > 1.5 {
+        flow_bfs(mut s, FB0, FD2, base_fd2_start(s))
+        s[GB + BG_FD2] = 1.0
+    }
+}
+
+// ---------------------------------------------------------------- buying and using
+/// Standing at a turret with the use key: wire it, or load an ammo crate. Placed turrets are not in the interactable table.
+/// `best` is the squared distance of the nearest table item, so whichever is nearer gets the prompt. Returns true when a turret has been handled.
+fn base_near_turret(mut s: [f32], press: bool, best: f32) -> bool {
+    let bt: u64 = TN
+    let bd: f32 = best
+    for t in 0..TN {
+        let o: u64 = TB + t * TS
+        if s[o] > 0.5 {
+            let dx: f32 = s[H_PX] - s[o + 1]
+            let dz: f32 = s[H_PZ] - s[o + 2]
+            let d2: f32 = dx * dx + dz * dz
+            if d2 < bd { bd = d2; bt = t }
+        }
+    }
+    if bt == TN { return false }
+    let o: u64 = TB + bt * TS
+    let wire: bool = s[o + 7] < 0.5 && s[H_GEN] > 1.5
+    let load: bool = s[H_TAMMO] >= 1.0 && s[o + 5] < s[o + 6]
+    if !wire && !load { return false }
+    s[H_NEAR] = 10.0
+    s[H_NEARID] = if wire { 0.0 } else { 1.0 }
+    s[H_NEARPRICE] = 0.0
+    s[H_NEARFLAG] = 1.0
+    if press {
+        if wire {
+            s[o + 7] = 1.0
+            emit(mut s, E_TWIRE, s[o + 1], s[o + 2], bt.to_f32(), 0.0, 0.0)
+        } else {
+            s[H_TAMMO] -= 1.0
+            s[o + 5] = (s[o + 5] + B_T_AMMO).min(s[o + 6])
+            emit(mut s, E_TLOAD, s[o + 1], s[o + 2], bt.to_f32(), s[o + 5], 0.0)
+        }
+    }
+    true
+}
 /// The nearest interactable is of kind 6, 7, 8 or 9. Set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt, and act on press.
-fn base_shop(mut s: [f32], o: u64, press: bool) { }
-/// Placed turrets are not in the interactable table. Return true when a turret is the nearest thing and has been handled (prompt set, action done on press).
-fn base_near_turret(mut s: [f32], press: bool) -> bool { false }
+fn base_shop(mut s: [f32], o: u64, press: bool) {
+    let kind: u64 = s[o].to_u64()
+    let x: f32 = s[o + 1]
+    let z: f32 = s[o + 2]
+    if kind == 6 {
+        // the turret dispenser: kits and placed turrets together are at most four
+        let total: f32 = s[H_KITS] + base_turret_count(s).to_f32()
+        let maxed: bool = total >= B_T_TOTAL
+        let afford: bool = s[H_COINS] >= B_KIT && !maxed
+        s[H_NEAR] = 6.0
+        s[H_NEARID] = s[H_KITS]
+        s[H_NEARPRICE] = B_KIT
+        s[H_NEARFLAG] = (if afford { 1.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+        if press {
+            if maxed {
+                emit(mut s, E_NEED, x, z, 1.0, total, 0.0)
+            } else if !afford {
+                emit(mut s, E_DENY, s[H_PX], s[H_PZ], 6.0, 0.0, B_KIT)
+            } else {
+                s[H_COINS] -= B_KIT
+                s[H_KITS] += 1.0
+                emit(mut s, E_KITBUY, x, z, s[H_KITS], B_KIT, 0.0)
+            }
+        }
+    } else if kind == 7 {
+        let maxed: bool = s[H_TAMMO] >= B_CRATES_MAX
+        let afford: bool = s[H_COINS] >= B_CRATE && !maxed
+        s[H_NEAR] = 7.0
+        s[H_NEARID] = s[H_TAMMO]
+        s[H_NEARPRICE] = B_CRATE
+        s[H_NEARFLAG] = (if afford { 1.0 } else { 0.0 }) + (if maxed { 4.0 } else { 0.0 })
+        if press {
+            if maxed {
+                emit(mut s, E_NEED, x, z, 3.0, s[H_TAMMO], 0.0)
+            } else if !afford {
+                emit(mut s, E_DENY, s[H_PX], s[H_PZ], 7.0, 0.0, B_CRATE)
+            } else {
+                s[H_COINS] -= B_CRATE
+                s[H_TAMMO] += 1.0
+                emit(mut s, E_CRATEBUY, x, z, s[H_TAMMO], B_CRATE, 0.0)
+            }
+        }
+    } else if kind == 8 {
+        // the workbench: nothing to do once the generator exists
+        if s[H_GEN] < 0.5 {
+            let n: u64 = base_part_count(s)
+            let ready: bool = n == 4
+            s[H_NEAR] = 8.0
+            s[H_NEARID] = n.to_f32()
+            s[H_NEARPRICE] = 0.0
+            s[H_NEARFLAG] = if ready { 1.0 } else { 0.0 }
+            if press {
+                if ready {
+                    s[H_GEN] = 1.0
+                    s[H_PARTS] = 0.0
+                    emit(mut s, E_GBUILD, x, z, 0.0, 0.0, 0.0)
+                } else {
+                    emit(mut s, E_NEED, x, z, 2.0, n.to_f32(), 0.0)
+                }
+            }
+        }
+    } else if kind == 9 {
+        base_pad_shop(mut s, o, press)
+    }
+}
+/// The generator pad: install the built generator (once), or rebuild a broken one for 15 scrap or 2,000 coins (scrap first).
+fn base_pad_shop(mut s: [f32], o: u64, press: bool) {
+    let x: f32 = s[o + 1]
+    let z: f32 = s[o + 2]
+    let gen: f32 = s[H_GEN]
+    if gen < 0.5 {
+        s[H_NEAR] = 9.0
+        s[H_NEARID] = 0.0
+        s[H_NEARPRICE] = 0.0
+        s[H_NEARFLAG] = 0.0
+        if press { emit(mut s, E_NEED, x, z, 4.0, 0.0, 0.0) }
+    } else if gen < 1.5 {
+        s[H_NEAR] = 9.0
+        s[H_NEARID] = 1.0
+        s[H_NEARPRICE] = 0.0
+        s[H_NEARFLAG] = 1.0
+        if press {
+            s[H_GEN] = 2.0
+            s[H_GENHP] = B_GEN_HP
+            s[H_GENMAX] = B_GEN_HP
+            s[GB + BG_PADX] = x
+            s[GB + BG_PADZ] = z
+            s[GB + BG_COL] = base_col_alloc(mut s, x, z, 0.85, 0.45).to_f32()
+            s[GB + BG_FD2] = 0.0
+            s[H_SABT] = 45.0 + 25.0 * rnd(mut s)
+            emit(mut s, E_GINSTALL, x, z, 0.0, 0.0, 0.0)
+        }
+    } else if gen > 2.5 {
+        let with_scrap: bool = s[H_SCRAP] >= B_FIX_SCRAP
+        let with_coins: bool = s[H_COINS] >= B_FIX_COINS
+        let afford: bool = with_scrap || with_coins
+        s[H_NEAR] = 9.0
+        s[H_NEARID] = 2.0
+        s[H_NEARPRICE] = B_FIX_COINS
+        s[H_NEARFLAG] = if afford { 1.0 } else { 0.0 }
+        if press {
+            if !afford {
+                emit(mut s, E_DENY, s[H_PX], s[H_PZ], 9.0, 2.0, B_FIX_COINS)
+            } else {
+                if with_scrap {
+                    s[H_SCRAP] -= B_FIX_SCRAP
+                    emit(mut s, E_GFIX, x, z, 0.0, B_FIX_SCRAP, 0.0)
+                } else {
+                    s[H_COINS] -= B_FIX_COINS
+                    emit(mut s, E_GFIX, x, z, 1.0, B_FIX_COINS, 0.0)
+                }
+                s[H_GEN] = 2.0
+                s[H_GENHP] = s[H_GENMAX]
+            }
+        }
+    }
+}
