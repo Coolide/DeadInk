@@ -4,6 +4,7 @@
 // Usage: node tools/stress.mjs [--tag name] [--warm 25] [--secs 10] [--windows 3] [--zombies 100] [--px 2] [--gun 5] [--sync] [--uncapped] [--profile]
 //   --uncapped  adds Chromium's --disable-gpu-vsync and --disable-frame-rate-limit, so frames are not held to 60 Hz and the p95 shows the real cost of a frame
 //   --throttle N  slows the page's CPU by N times (Chromium's CDP CPU throttle, like DevTools): a stand-in for a weaker machine
+//   --alloc     adds a heap allocation profile of one window (CDP HeapProfiler sampling) and prints who allocates the most per second
 //   --profile   adds a CPU profile of one window (CDP Profiler) and prints the functions with the most self time
 // Writes shots/stress-<tag>.json and shots/stress-<tag>-*.png (full frame, a close-up around the hero and a close-up of the ground at the east end).
 import { chromium } from 'playwright';
@@ -11,11 +12,11 @@ import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]); };
-const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), uncapped = !!arg('uncapped', false), throttle = +arg('throttle', 1), prof = !!arg('profile', false);
+const tag = arg('tag', 'run'), warm = +arg('warm', 40), secs = +arg('secs', 10), windows = +arg('windows', 3), N = +arg('zombies', 100), px = +arg('px', 2), gun = +arg('gun', 5), doSync = !!arg('sync', false), uncapped = !!arg('uncapped', false), throttle = +arg('throttle', 1), prof = !!arg('profile', false), alloc = !!arg('alloc', false);
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
-const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
+const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', ...(uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })).newPage();
 const log = [];
 page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + ' ' + r.url().replace(base, '')));
@@ -45,7 +46,7 @@ await page.evaluate(([N, gun]) => {
 }, [N, gun]);
 const snap = async (name, clip) => page.screenshot({ path: join(root, 'shots', `stress-${tag}-${name}.png`), ...(clip ? { clip } : {}) });
 const counts = () => page.evaluate(() => { const f = window.DEADINK.state(); return { kills: f[28], alive: f[11], wave: f[9], hp: f[5] }; });
-await page.evaluate(() => window.DEADINK.perfReset());
+await page.evaluate(() => { window.DEADINK.perfMem && window.DEADINK.perfMem(true); window.DEADINK.perfReset(); });
 console.log(`stress "${tag}": ${N} zombies, gun ${gun}, px ${px || 'auto'}${uncapped ? ', uncapped' : ''}${throttle > 1 ? ', cpu x' + throttle : ''}, warm-up ${warm}s, ${windows} x ${secs}s windows`);
 const COLD = 6;   // the first seconds, while 100 zombies are created and the first wave of corpses lands: the hitches
 await page.waitForTimeout(COLD * 1000);
@@ -58,7 +59,7 @@ for (let w = 0; w < windows; w++) {
   await page.evaluate(() => window.DEADINK.perfReset());
   await page.waitForTimeout(secs * 1000);
   const r = await page.evaluate(() => window.DEADINK.perf()); r.game = await counts(); out.windows.push(r);
-  console.log(`  window ${w + 1}: p50 ${r.p50} ms  p95 ${r.p95}  p99 ${r.p99}  max ${r.max}  fps ${r.fps}  | calls ${r.drawCallsPerFrame}  tris ${r.trianglesPerFrame}  | zombies ${r.counts.zombies} corpses ${r.counts.corpses} decals ${r.counts.decals} particles ${r.counts.particles} sprites ${r.counts.sprites} | sim ${r.msPerSimStep} ms/step  res ${r.res}`);
+  console.log(`  window ${w + 1}: p50 ${r.p50} ms  p95 ${r.p95}  p99 ${r.p99}  max ${r.max}  fps ${r.fps}  | calls ${r.drawCallsPerFrame}  tris ${r.trianglesPerFrame}  | zombies ${r.counts.zombies} corpses ${r.counts.corpses} decals ${r.counts.decals} particles ${r.counts.particles} sprites ${r.counts.sprites} | sim ${r.msPerSimStep} ms/step  res ${r.res}${r.heapKBPerFrame === null ? '' : ` | heap +${r.heapKBPerFrame} KB/frame, ${r.gcPerSecond} gc/s`}`);
 }
 await snap('c-end'); await snap('d-hero', { x: 360, y: 190, width: 880, height: 500 });
 if (doSync) {   // one more window with a GPU wait after every frame: splits the render section into CPU submit and GPU time
@@ -72,6 +73,12 @@ if (prof) {   // CPU profile of one window: where the main thread spends its tim
   profile.samples.forEach((id, i) => { const dt = profile.timeDeltas[i] / 1000, n = byId.get(id), cf = n.callFrame, key = (cf.functionName || '(anon)') + ' ' + cf.url.split('/').slice(-2).join('/') + ':' + cf.lineNumber; self.set(key, (self.get(key) || 0) + dt); total += dt; });
   out.profile = [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => ({ fn: k, ms: +v.toFixed(1), pct: +(v / total * 100).toFixed(1) })); out.profileTotalMs = +total.toFixed(0);
   console.log(`\nCPU profile of ${secs}s (self time, top 30; total sampled ${total.toFixed(0)} ms):`); for (const r of out.profile) console.log(`  ${String(r.pct).padStart(5)}%  ${String(r.ms).padStart(7)} ms  ${r.fn}`);
+}
+if (alloc) {   // heap sampling: which functions allocate (self bytes, per second): this is what the garbage collector has to clean up
+  const cdp = await page.context().newCDPSession(page); await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 2048, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }); await page.waitForTimeout(secs * 1000);
+  const { profile } = await cdp.send('HeapProfiler.stopSampling'), by = new Map(); let total = 0; const walk = (n) => { const cf = n.callFrame, key = (cf.functionName || '(anon)') + ' ' + cf.url.split('/').slice(-2).join('/') + ':' + cf.lineNumber; by.set(key, (by.get(key) || 0) + n.selfSize); total += n.selfSize; n.children.forEach(walk); }; walk(profile.head);
+  out.alloc = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => ({ fn: k, kbPerSec: +(v / 1024 / secs).toFixed(1) })); out.allocKbPerSec = +(total / 1024 / secs).toFixed(0);
+  console.log(`\nheap allocation over ${secs}s (sampled, includes objects the collector already freed): ${out.allocKbPerSec} KB/s; top allocation sites:`); for (const r of out.alloc) console.log(`  ${String(r.kbPerSec).padStart(8)} KB/s  ${r.fn}`);
 }
 const med = [...out.windows].sort((a, b) => a.p95 - b.p95)[Math.floor(out.windows.length / 2)]; out.median = med;
 console.log('\nmedian window (by p95), ms per frame by section:');

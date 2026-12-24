@@ -36,8 +36,8 @@ export function createCrowd({ scene, stage }) {
     stats, texture: tex,
     // call once for a rig the first time it is used: takes it out of the scene (the crowd draws it) and notes which of its materials feeds which group
     adopt(z) {
-      if (z.crowd !== undefined) return; z.crowd = null; const L = z.g && z.hips ? lookOf(z) : null, plain = () => { z.g.traverse((o) => { if (o.isMesh && !o.userData.hull) o.visible = true; }); if (z.home && !z.g.parent) z.home.add(z.g); };
-      if (!L) return plain();   // not a rig we can bake: it stays a plain rig in the scene
+      if (z.crowd !== undefined) return; z.crowd = null; const L = z.g && z.hips && !z.noCrowd ? lookOf(z) : null, plain = () => { z.g.traverse((o) => { if (o.isMesh && !o.userData.hull) o.visible = true; }); if (z.home && !z.g.parent) z.home.add(z.g); };
+      if (!L) return plain();   // not a rig we can bake, or its maker set `z.noCrowd = true` (it wants to add its own meshes under z.g): it stays a plain rig in the scene
       const { bones, mats } = jointsOf(z, L.proto); if (bones.length > NB || mats.some((m) => !m)) return plain();
       // the joint groups from the root down to the last joint, parents first: the only nodes whose matrices the crowd needs each frame
       const chain = [], want = new Set(bones); for (const b of bones) for (let o = b; o; o = o.parent) want.add(o); z.g.traverse((o) => { if (want.has(o)) chain.push(o); });

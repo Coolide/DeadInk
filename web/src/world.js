@@ -38,7 +38,7 @@ const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eul
 // (HALF seconds to lose half). Change PAINT if the map grows: x0 to x1 and z0 to z1 are the metres covered, ppm the texels per metre (the texture stays under 4096 across).
 export const PAINT = { x0: -24, x1: 120, z0: -14, z1: 14, ppm: 22, half: 90 };
 export function bloodField(stage, perFrame = 256) {
-  const R = stage.r, wm = PAINT.x1 - PAINT.x0, hm = PAINT.z1 - PAINT.z0, ppm = Math.min(PAINT.ppm, 4000 / wm), W = Math.round(wm * ppm), H = Math.round(hm * ppm), cx = (PAINT.x0 + PAINT.x1) / 2, cz = (PAINT.z0 + PAINT.z1) / 2;
+  const R = stage.r, wm = PAINT.x1 - PAINT.x0, hm = PAINT.z1 - PAINT.z0, ppm = Math.min(PAINT.ppm, (Math.min(4096, R.capabilities.maxTextureSize) - 8) / wm), W = Math.round(wm * ppm), H = Math.round(hm * ppm), cx = (PAINT.x0 + PAINT.x1) / 2, cz = (PAINT.z0 + PAINT.z1) / 2;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
   const cam = new THREE.OrthographicCamera(-wm / 2, wm / 2, hm / 2, -hm / 2, .1, 60); cam.position.set(cx, 20, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(true);   // from above, screen-up is world -z
   // the stamps: four splat textures, instanced; each frame's new splats are drawn into the paint texture in four calls

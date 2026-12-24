@@ -41,7 +41,7 @@ const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.c
 reinit(1);
 const bloodDecals = bloodField(stage), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 const hero = makeHero(scene); let heroGun = '';
-const aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
+const _ndc = new THREE.Vector2(), aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
 
 // ---------------------------------------------------------------- zombie, pickup and corpse pools
 const KINDS = ['shambler', 'runner', 'brute', 'pressman'], pool = { shambler: [], runner: [], brute: [], pressman: [] }; let variant = 0;
@@ -94,10 +94,12 @@ function updateParticles(dt) {
   }
   bloodDecals.flush(dt);   // this frame's blood goes onto the ground texture
 }
+// Sprites.put without its options object (the kit's put makes one per call; the loops below call it hundreds of times a frame). Same slots, same result.
+function fput(S, kind, x, y, z, size, r, g, b, a, add, sy, vx, vy, vz) { const i = S.k; if (i >= S.n || a <= .003) return; S.p.setXYZ(i, x, y, z); S.s.setXYZW(i, size, sy || size, 0, kind + (add ? 10 : 0)); S.c.setXYZW(i, r, g, b, a); S.vel.setXYZ(i, vx || 0, vy || 0, vz || 0); S.k++; }
 function drawParticles() {
   for (let i = 0; i < NP; i++) if (P.life[i] > 0) { const k = P.life[i] / P.max[i], a = Math.min(1, k * 1.6), k3 = P.kind[i];
-    if (k3 === 3) air.put(3, P.x[i], P.y[i], P.z[i], P.size[i], P.r[i], P.g[i], P.b[i], a, { add: P.add[i], vel: [P.vx[i] * .035, P.vy[i] * .035, P.vz[i] * .035] });
-    else air.put(k3, P.x[i], P.y[i], P.z[i], P.size[i] * (k3 === 0 ? 1.6 - k * .7 : 1), P.r[i], P.g[i], P.b[i], a * (k3 === 0 ? .85 : 1), { add: P.add[i] }); }
+    if (k3 === 3) fput(air, 3, P.x[i], P.y[i], P.z[i], P.size[i], P.r[i], P.g[i], P.b[i], a, P.add[i], 0, P.vx[i] * .035, P.vy[i] * .035, P.vz[i] * .035);
+    else fput(air, k3, P.x[i], P.y[i], P.z[i], P.size[i] * (k3 === 0 ? 1.6 - k * .7 : 1), P.r[i], P.g[i], P.b[i], a * (k3 === 0 ? .85 : 1), P.add[i]); }
 }
 function spray(x, z, dx, dz, n, spd, y = 1.1) { for (let i = 0; i < n; i++) { const a = rr(-.75, .75), c = Math.cos(a), s = Math.sin(a), v = spd * rr(.35, 1.15); emit(3, x, y + rr(-.4, .5), z, (dx * c - dz * s) * v, rr(.5, 5), (dx * s + dz * c) * v, rr(.4, .9), rr(.05, .11), rr(.7, .95), .03, .05, 0, 17, Math.random() < .4 ? rr(.3, .75) : 0); } }
 function mist(x, z, n, size = .7) { for (let i = 0; i < n; i++) emit(0, x + rr(-.3, .3), rr(.5, 1.5), z + rr(-.3, .3), rr(-1.2, 1.2), rr(.4, 1.6), rr(-1.2, 1.2), rr(.35, .6), size * rr(.6, 1.1), .5, .03, .06, 0, -1.5); }
@@ -147,6 +149,7 @@ hud.innerHTML = `
  <div id="tab" class="screen"></div><div id="title" class="screen"></div><div id="over" class="screen"></div><div id="pausescr" class="screen"></div><div id="learn" class="screen"></div>`;
 const el = Object.fromEntries(['waveN', 'waveLeft', 'tally', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'vfill', 'vitals', 'skulls', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'gh', 'zn', 'zname', 'zonecard', 'toast', 'hp', 'tab', 'learn'].map((k) => [k, $(k)]));
 const put = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
+const sty = (e, k, v) => { const c = e._s || (e._s = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };   // style write only when the value changed (the browser re-styles on every write, even of the same value)
 const ZNAMES = ['the plaza', 'main street', 'pressworks', 'loading dock'], GNAMES = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];
 let hi = +localStorage.getItem('deadink.hi') || 0;
 el.skulls.innerHTML = skull().repeat(5); const SKULLS = [...el.skulls.children]; let starsLit = 0;
@@ -406,10 +409,10 @@ function updateCorpses(dt) {
     if (c.t < .6 && c.drag > .07) { c.drag = 0; bloodDecals.add(c.x, c.zz, rr(.5, 1), rr(0, TAU), .8); }
     c.z.g.position.set(c.x, lerp(0, c.kind >= 2 ? .3 : .16, k), c.zz); c.z.g.rotation.set(-Math.PI / 2 * k, c.yaw, 0, 'YXZ'); shadows.add(c.x, c.zz, c.kind >= 2 ? 1.3 : .8); }
 }
-let aimTarget = -1;
+const ZRAD = [.62, .55, 1.0, 2.1]; let aimTarget = -1;
 function updateZombies(f, dt) {
-  aimTarget = -1; if (mode === 'play' && mouse.moved) { let bd = 1e9; const ax = f[H.IN_AX], az = f[H.IN_AZ]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const r = [.62, .55, 1.0, 2.1][f[o + 1] | 0] + .4, d = (f[o + 2] - ax) ** 2 + (f[o + 3] - az) ** 2; if (d < r * r && d < bd) { bd = d; aimTarget = i; } } }
-  OUTM.uniforms.uGlow.value = 1.3 + .5 * Math.sin(clockT * 13); el.cross.style.setProperty('--c', aimTarget >= 0 ? '#ff3a2e' : '#fff');
+  aimTarget = -1; if (mode === 'play' && mouse.moved) { let bd = 1e9; const ax = f[H.IN_AX], az = f[H.IN_AZ]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const r = ZRAD[f[o + 1] | 0] + .4, d = (f[o + 2] - ax) ** 2 + (f[o + 3] - az) ** 2; if (d < r * r && d < bd) { bd = d; aimTarget = i; } } }
+  OUTM.uniforms.uGlow.value = 1.3 + .5 * Math.sin(clockT * 13); { const c = aimTarget >= 0 ? '#ff3a2e' : '#fff'; if (el.cross._c !== c) { el.cross._c = c; el.cross.style.setProperty('--c', c); } }
   for (let i = 0; i < ZN; i++) {
     const o = ZB + i * ZS; let z = slotZ[i];
     if (f[o]) {
@@ -508,8 +511,8 @@ function updateHud(f, dt) {
   else { const rl = f[H.RELOAD] > 0, am = Math.floor(f[H.AMMO]); ammoMax = Math.max(ammoMax, am); put(el.ammo, rl ? '...' : am); put(el.res, '/ ' + (f[H.RES] > 9000 ? '∞' : Math.floor(f[H.RES]))); }
   // perks you own, with their level
   const psig = [0, 1, 2, 3].map((i) => f[H.PERK + i] | 0).join(''); if (psig !== lastPerks) { const grew = lastPerks && psig !== lastPerks; lastPerks = psig; el.perks.innerHTML = [0, 1, 2, 3].map((i) => (f[H.PERK + i] | 0) ? perkBadge(i, f[H.PERK + i] | 0, ROMAN, grew) : '').join(''); }
-  const bossHp = f[H.BOSSHP]; el.bossbar.style.display = bossHp > 0 ? 'block' : 'none'; el.bossfill.style.width = clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100) + '%'; put(el.bossname, BOSSES[f[H.BKIND] | 0] + ((f[H.BTIER] | 0) > 3 ? ' · TIER ' + (f[H.BTIER] | 0) : ''));
-  el.vig.style.opacity = Math.max(hurtFx * 1.4, f[H.HP] < f[H.MAXHP] * .3 ? .35 + .25 * Math.sin(clockT * 7) : 0); el.rage.style.opacity = f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0;
+  const bossHp = f[H.BOSSHP]; sty(el.bossbar, 'display', bossHp > 0 ? 'block' : 'none'); sty(el.bossfill, 'width', clamp(bossHp / Math.max(1, f[H.BOSSMAX]) * 100, 0, 100).toFixed(1) + '%'); put(el.bossname, BOSSES[f[H.BKIND] | 0] + ((f[H.BTIER] | 0) > 3 ? ' · TIER ' + (f[H.BTIER] | 0) : ''));
+  sty(el.vig, 'opacity', Math.max(hurtFx * 1.4, f[H.HP] < f[H.MAXHP] * .3 ? .35 + .25 * Math.sin(clockT * 7) : 0).toFixed(2)); sty(el.rage, 'opacity', (f[H.RAGE] > 0 ? .6 + .3 * Math.sin(clockT * 10) : 0).toFixed(2));
   // what the use key would do here, then the gates
   const px = f[H.PX], zn = f[H.ZONES] | 0, near = f[H.NEAR] | 0; let msg = '', buy = '';
   if (near) {
@@ -521,9 +524,10 @@ function updateHud(f, dt) {
   if (performance.now() > msgLock) say(msg, buy);
 }
 // ---------------------------------------------------------------- the frame
-const CAM = { pos: new V3(), look: new V3(), fov: 42 }; let focus = { x: 0, z: 0 }, fl = [];
+const lampAt = [1e9, 1e9], CAM = { pos: new V3(), look: new V3(), fov: 42 }; let focus = { x: 0, z: 0 }, fl = [];
 function pose(t) {
-  lampsNear(LAMPS, focus.x, focus.z); for (let i = 0; i < 6; i++) flashLight(i, 0, -99, 0, 1, 0, 0, 0); for (const l of fl) flashLight(...l);
+  if (Math.abs(focus.x - lampAt[0]) + Math.abs(focus.z - lampAt[1]) > .25) { lampsNear(LAMPS, focus.x, focus.z); lampAt[0] = focus.x; lampAt[1] = focus.z; }   // the eight nearest lamps only change when the view has moved a little (the kit's lampsNear sorts a new array)
+  for (let i = 0; i < 6; i++) flashLight(i, 0, -99, 0, 1, 0, 0, 0); for (const l of fl) flashLight(...l);
   air.begin(); lampGlow(LAMPS, air); sprites(); air.end();
   const C = stage.cam; C.position.copy(CAM.pos); C.up.set(0, 1, 0); C.lookAt(CAM.look); C.fov = CAM.fov; C.updateProjectionMatrix();
 }
@@ -536,7 +540,7 @@ function frame(ts) {
   // input
   if (mode === 'play' || attract) {
     let mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), mz = (keys.s ? 1 : 0) - (keys.w ? 1 : 0); f[H.IN_MX] = attract ? 0 : mx; f[H.IN_MZ] = attract ? 0 : mz;
-    ray.setFromCamera(new THREE.Vector2(mouse.x / 800 - 1, 1 - mouse.y / 450), stage.cam); const hit = ray.ray.intersectPlane(aimPlane, _hit);
+    ray.setFromCamera(_ndc.set(mouse.x / 800 - 1, 1 - mouse.y / 450), stage.cam); const hit = ray.ray.intersectPlane(aimPlane, _hit);
     if (!attract) { f[H.IN_USE] = keys.use ? 1 : 0; if (pend.sw) { f[H.IN_SWITCH] = pend.sw; pend.sw = 0; } if (pend.rl) { f[H.IN_RELOAD] = 1; pend.rl = 0; } }
     if (attract) { const nz = nearestZombie(f); if (nz) { f[H.IN_AX] = nz[0]; f[H.IN_AZ] = nz[1]; } f[H.IN_FIRE] = nz ? 1 : 0; f[H.HP] = f[H.MAXHP]; }
     else { if (hit && mouse.moved) { f[H.IN_AX] = hit.x; f[H.IN_AZ] = hit.z; } else { f[H.IN_AX] = f[H.PX] + 5; f[H.IN_AZ] = f[H.PZ]; } f[H.IN_FIRE] = (mouse.down || keys.fire || autoFire) ? 1 : 0; }
@@ -602,7 +606,7 @@ function frame(ts) {
 }
 // ---------------------------------------------------------------- perf counters: `DEADINK.perf()` reports frame times and where the milliseconds go (tools/stress.mjs reads it)
 // Every section is wrapped from outside, so the frame code itself stays as it is. `perfReset()` starts a new window. `perfSync(true)` waits for the GPU after every frame, to split CPU from GPU.
-const PF_SEC = ['sim', 'events', 'hero', 'zombies', 'corpses', 'pickups', 'particles', 'fx', 'hud', 'pose', 'render', 'gpu', 'js', 'crowd'], PF = { sec: new Float64Array(PF_SEC.length), ft: new Float32Array(16384), n: 0, frames: 0, steps: 0, calls: 0, tris: 0, ts: 0, sync: false };
+const PF_SEC = ['sim', 'events', 'hero', 'zombies', 'corpses', 'pickups', 'particles', 'fx', 'hud', 'pose', 'render', 'gpu', 'js', 'crowd'], PF = { sec: new Float64Array(PF_SEC.length), ft: new Float32Array(16384), n: 0, frames: 0, steps: 0, calls: 0, tris: 0, ts: 0, sync: false, mem: false, alloc: 0, gcs: 0, lastHeap: 0 };
 const pfAdd = (i, t0) => { PF.sec[i] += performance.now() - t0; };
 const pfWrap = (i, fn) => (...a) => { const t0 = performance.now(); const r = fn(...a); PF.sec[i] += performance.now() - t0; return r; };
 const _bstep = blood.step; blood.step = (dt) => { const t0 = performance.now(); _bstep(dt); PF.sec[0] += performance.now() - t0; PF.steps++; };
@@ -620,6 +624,7 @@ crowd.end = pfWrap(13, crowd.end);
   }; }
 stage.r.info.autoReset = false;
 { const fr = frame; frame = (ts) => {
+  if (PF.mem) { const u = performance.memory.usedJSHeapSize; if (PF.lastHeap) { if (u >= PF.lastHeap) PF.alloc += u - PF.lastHeap; else PF.gcs++; } PF.lastHeap = u; }   // allocation between frames; a drop means the collector ran
   const t0 = performance.now(); stage.r.info.reset(); fr(ts); const inf = stage.r.info.render; PF.sec[12] += performance.now() - t0; PF.calls += inf.calls; PF.tris += inf.triangles;
   if (mode === 'play' && PF.ts && ts - PF.ts < 400) { PF.ft[PF.n++ & 16383] = ts - PF.ts; PF.frames++; } PF.ts = ts; }; }
 function perfCounts() {
@@ -627,14 +632,14 @@ function perfCounts() {
   const walk = (o, v) => { if (!o.visible) return; if (o.isMesh) { vis++; mats.add(o.material); } for (const c of o.children) walk(c, v); }; walk(scene);
   return { zombies: live, corpses: corpseLayer.count() + corpses.length, decals: bloodDecals.count(), particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
 }
-function perf() {
+function perf(raw) {
   const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {}, secs = Math.max(.001, a.reduce((t, v) => t + v, 0) / 1000);
   PF_SEC.forEach((k, i) => { sec[k] = +(PF.sec[i] / fr).toFixed(3); }); const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
-  return { frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), over33: a.filter((v) => v > 25).length, over50: a.filter((v) => v > 50).length, mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
-    sectionsMs: sec, gpuMsPerFrame: PF.gpuN ? +(PF.gpuMs / PF.gpuN).toFixed(2) : null, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, crowd: { ...crowd.stats }, counts: perfCounts(),
+  return { ...(raw ? { series: Array.from(PF.ft.subarray(0, n)).map((v) => +v.toFixed(1)) } : {}), frames: n, fps: +(1000 / (mean || 1)).toFixed(1), p50: +q(.5).toFixed(2), p95: +q(.95).toFixed(2), p99: +q(.99).toFixed(2), max: +(a[n - 1] || 0).toFixed(2), over33: a.filter((v) => v > 25).length, over50: a.filter((v) => v > 50).length, mean: +mean.toFixed(2), msPerSimStep: +(PF.steps ? PF.sec[0] / PF.steps : 0).toFixed(4), stepsPerFrame: +(PF.steps / fr).toFixed(2),
+    sectionsMs: sec, heapKBPerFrame: PF.mem ? +(PF.alloc / 1024 / fr).toFixed(1) : null, gcPerSecond: PF.mem ? +(PF.gcs / secs).toFixed(2) : null, gpuMsPerFrame: PF.gpuN ? +(PF.gpuMs / PF.gpuN).toFixed(2) : null, drawCallsPerFrame: Math.round(PF.calls / fr), trianglesPerFrame: Math.round(PF.tris / fr), geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs ? r.programs.length : 0, res: window.__res, crowd: { ...crowd.stats }, counts: perfCounts(),
     perSecond: { decalAdds: +((bloodDecals.stats.adds - (PF.d0 ? PF.d0.adds : 0)) / secs).toFixed(1), decalsRecycled: +((bloodDecals.stats.recycled - (PF.d0 ? PF.d0.recycled : 0)) / secs).toFixed(1), shadowsWanted: +((shadows.stats.wanted - (PF.s0 ? PF.s0.wanted : 0)) / fr).toFixed(1), corpsesMade: +((corpseLayer.stats.made - (PF.c0 ? PF.c0.made : 0)) / secs).toFixed(1), corpsesFaded: +((corpseLayer.stats.faded - (PF.c0 ? PF.c0.faded : 0)) / secs).toFixed(1), shadowsDroppedPerFrame: +((shadows.stats.dropped - (PF.s0 ? PF.s0.dropped : 0)) / fr).toFixed(1) } };
 }
-function perfReset() { PF.gpuMs = PF.gpuN = 0; PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseLayer.stats }; }
+function perfReset() { PF.alloc = PF.gcs = PF.lastHeap = 0; PF.gpuMs = PF.gpuN = 0; PF.sec.fill(0); PF.n = PF.frames = PF.steps = PF.calls = PF.tris = 0; PF.ts = 0; PF.d0 = { ...bloodDecals.stats }; PF.s0 = { ...shadows.stats }; PF.c0 = { ...corpseLayer.stats }; }
 // how many resting corpses overlap each other at the same height (they z-fight), lie inside a prop or poke through the arena wall: counted from each body's axis, feet to head (1.8 m)
 function artefacts() {
   const segs = [...corpseLayer.list.filter((c) => c.fade < 0).map((c) => ({ x: c.fx, z: c.fz, dx: Math.sin(c.phi), dz: Math.cos(c.phi), y: c.y0 })), ...corpses.map((c) => ({ x: c.x, z: c.zz, dx: -Math.sin(c.yaw), dz: -Math.cos(c.yaw), y: c.z.g.position.y }))], cols = world.colliders;
@@ -651,6 +656,6 @@ function artefacts() {
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
-Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, scene, stage });
+Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
