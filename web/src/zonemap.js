@@ -80,4 +80,16 @@ export const DRESS5 = [
   // against the north wall: drums and barriers (the lamps hang above)
   ['drum', 54.6, -10.65, 0, '#3a7a4a'], ['drum', 55.3, -10.65, 1, '#c8302a'], ['barrier', 58.6, -10.62, Math.PI / 2, 2.2], ['barrier', 61.0, -10.62, Math.PI / 2, 2.2], ['drum', 64.5, -10.65, 2, '#2e5a9a'], ['drum', 65.2, -10.65, 3, '#d8a020'], ['drum', 70.0, -10.65, 0, '#7a5a38'], ['drum', 70.7, -10.65, 1, '#2e5a9a'],
 ];
-export const DRESS6 = [];
+export const DRESS6 = [
+  // coal at the furnace feeds, heaped against the west gate wall and the east flanks
+  ['coal', 78.1, -4.3, 0, .9], ['coal', 78.2, 4.5, 0, .8], ['coal', 92.7, -3.6, 0, .7], ['coal', 92.6, 3.7, 0, .6], ['coal', 84.0, -8.5, 0, 1.0], ['coal', 96.0, 8.4, 0, .7],
+  // ingots on trays in front of the doors, moulds along the pour line, a heap of slag lumps and the odd cone
+  ['ingots', 100.1, -3.3, 0, 1], ['ingots', 100.2, 3.3, 0, 0], ['mould', 93.0, -8.4, 0, 3], ['mould', 82.0, 8.4, 0, 2], ['mould', 91.2, 8.3, .1, 4], ['slag', 81.4, -1.9, 0, 5], ['slag', 86.2, 1.8, 0, 5], ['slag', 89.8, -1.9, 0, 5], ['slag', 84.0, 1.7, 0, 4], ['slag', 94.0, 3.0, 0, 5],
+  ['cone', 93.7, -3.9, 0], ['cone', 93.7, 3.9, 0], ['cone', 99.4, -2.8, 0], ['cone', 99.4, 2.8, 0], ['cone', 80.2, -6.4, 0], ['cone', 80.2, 6.4, 0],
+  // chains coiled by the pots and at the foot of each furnace, floor pipes with ramps where a lane has to cross them
+  ['chain', 96.6, -6.4, .4], ['chain', 96.9, 6.5, 2.4], ['chain', 80.8, -8.9, 1.0], ['chain', 86.5, 9.0, 3.1], ['chain', 76.6, -5.4, 0], ['bridge', 82.6, -8.0, 0, 3.6], ['bridge', 92.0, 8.0, 0, 3.6], ['bridge', 77.4, 3.2, Math.PI / 2, 2.6],
+  ['sandbags', 76.4, -8.6, 1.57, 3], ['rubble', 90.2, -7.2, 0, 0, 5], ['rubble', 78.4, 7.4, 0, 0, 5], ['planks', 88.0, -9.2, .2], ['coil', 98.4, -8.6, .3, 0, '#17151c'], ['coil', 79.1, 9.1, 1.0, 0, '#d9741c'], ['pail', 87.4, -9.4, 0, 0, '#d8a020'], ['pail', 95.4, 9.2, 0, 0, '#c8302a'],
+  // behind the fence (nobody walks there): drums, barriers, crates, a skip; and drums against the north wall under the pipes
+  ['drum', 76.2, 10.95, 0, '#c8302a'], ['drum', 76.8, 11.05, 1, '#2e5a9a'], ['barrier', 80.0, 11.0, Math.PI / 2, 2.2], ['barrier', 82.4, 11.0, Math.PI / 2, 2.2], ['crates', 86.5, 11.0, .1, 2], ['cabledrum', 90.4, 11.0, 0], ['tyrestack', 93.2, 11.0, 0, 4], ['skip', 96.4, 11.0, Math.PI / 2], ['drums', 99.6, 10.95, 0],
+  ['drum', 77.5, -10.65, 0, '#7a5a38'], ['drum', 78.2, -10.65, 1, '#c8302a'], ['drum', 85.6, -10.65, 2, '#2e5a9a'], ['barrier', 89.4, -10.62, Math.PI / 2, 2.2], ['drum', 94.2, -10.65, 3, '#d8a020'], ['drum', 94.9, -10.65, 0, '#3a7a4a'],
+];

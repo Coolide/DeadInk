@@ -2,6 +2,8 @@
 // Static pieces go into the merged, baked meshes of zones.js (the Stat collector). Everything that glows or moves is kept here and animated in update() and sprites().
 import { THREE, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, wetMat } from '../kit/ps2.js';
 import * as A from './zoneart.js';
+import { paintFoundry } from './foundryfloor.js';
+import * as G from './foundrygear.js';
 const { bmat, cbox, panel, pipe, worldTex, poly, hazardRect, signPanel, packAtlas } = A;
 
 const FURN = [[-3.8, 0, 3.8]], MOUTH_X = [81.7, 85.5, 89.3];            // furnace mouths: x of each, on the faces toward the middle lane
@@ -20,38 +22,11 @@ export function lights(lamp, RED) {
 
 // ---------------------------------------------------------------- the floor
 export function ground(stage, LAMPS, scene) {
-  const U = 37.5;
-  const map = worldTex(768, 768, U, 75, 0, {
-    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#403c48'); speckle(g, 0, 0, W, Hh, 20000, .32, .16, 2); },
-    world: (g) => {
-      // steel plates in the lanes: 2 x 1.2 m, each a little different, with rivets and seams
-      for (const [x0, z0, x1, z1] of [[75, -10.4, 101.6, -6.0], [75, -2.4, 92, 2.4], [75, 6.0, 101.6, 10.4], [75, -10.4, 79.6, 10.4], [91.4, -10.4, 101.6, 10.4]]) {
-        for (let x = x0; x < x1; x += 2) for (let z = z0; z < z1; z += 1.2) { const w = Math.min(2, x1 - x), h = Math.min(1.2, z1 - z); rect(g, x, z, w, h, `rgb(${70 + (rnd() * 14 | 0)},${66 + (rnd() * 12 | 0)},${78 + (rnd() * 14 | 0)})`); g.strokeStyle = 'rgba(8,6,14,.7)'; g.lineWidth = .05; g.strokeRect(x, z, w, h); g.fillStyle = 'rgba(180,176,196,.5)'; for (const [a, b] of [[.12, .12], [w - .12, .12], [.12, h - .12], [w - .12, h - .12]]) g.fillRect(x + a - .03, z + b - .03, .07, .07); }
-      }
-      // heat stains in front of the furnace mouths and the pit
-      for (const x of MOUTH_X) { blot(g, x, -1.2, 2.0, 0xff7a1a, .22); blot(g, x, 1.2, 2.0, 0xff7a1a, .22); }
-      blot(g, 96.5, 0, 6, 0xff6a10, .18);
-      // yellow safety lines round the furnace bases and the walking lanes
-      hazardRect(g, 79.0, -6.45, 92.0, -6.0, .3, .9); hazardRect(g, 79.0, -2.5, 92.0, -2.05, .3, .9); hazardRect(g, 79.0, 2.05, 92.0, 2.5, .3, .9); hazardRect(g, 79.0, 6.0, 92.0, 6.45, .3, .9);
-      g.strokeStyle = 'rgba(232,184,46,.75)'; g.lineWidth = .14; g.setLineDash([]); for (const z of [-9.4, 9.4]) { g.beginPath(); g.moveTo(75.4, z); g.lineTo(101.2, z); g.stroke(); }
-      g.beginPath(); g.moveTo(75.6, -9.4); g.lineTo(75.6, 9.4); g.stroke();
-      // the slag channel: a dark trough with a stone rim, running east along the middle lane, and short branches from each furnace mouth
-      const trough = (x0, z0, x1, z1, w) => { g.lineCap = 'butt'; g.strokeStyle = '#17121a'; g.lineWidth = w + .36; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); g.strokeStyle = '#7a6a60'; g.lineWidth = w + .16; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); g.strokeStyle = '#0c0810'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); };
-      trough(CH.x0, CH.z, CH.x1, CH.z, .7); for (const x of MOUTH_X) { trough(x, -2.2, x, -.3, .4); trough(x, 2.2, x, .3, .4); }
-      // the casting pit: rings, the target of paint round the ladle, a chequered apron
-      g.fillStyle = '#17121a'; g.beginPath(); g.arc(96.5, 0, 2.5, 0, 6.3); g.fill(); g.strokeStyle = '#7a6a60'; g.lineWidth = .25; g.beginPath(); g.arc(96.5, 0, 2.6, 0, 6.3); g.stroke();
-      g.strokeStyle = 'rgba(232,184,46,.8)'; g.lineWidth = .16; for (const r of [3.8, 5.6]) { g.beginPath(); g.arc(96.5, 0, r, 0, 6.3); g.stroke(); }
-      g.save(); g.beginPath(); g.arc(96.5, 0, 4.4, 0, 6.3); g.arc(96.5, 0, 3.9, 0, 6.3, true); g.clip(); hazardRect(g, 91, -5, 102, 5, .35, .9); g.restore();
-      for (let a = 0; a < 6.3; a += Math.PI / 4) { g.strokeStyle = 'rgba(232,228,238,.35)'; g.lineWidth = .08; g.beginPath(); g.moveTo(96.5 + Math.cos(a) * 5.6, Math.sin(a) * 5.6); g.lineTo(96.5 + Math.cos(a) * 7.4, Math.sin(a) * 7.4); g.stroke(); }
-      A.ground(g, 'DANGER  MOLTEN METAL', 85.5, 0, .55, 'rgba(232,184,46,.55)'); A.ground(g, '6', 77.6, 0, 3.4, 'rgba(232,184,46,.28)', Math.PI / 2);
-      A.ground(g, 'LAST STAND', 99.5, -8.4, .6, 'rgba(232,228,238,.35)');
-      // soot, scorch marks, cracks, drains, cable runs
-      for (let i = 0; i < 40; i++) blot(g, 75 + rnd() * 27, -10 + rnd() * 20, .5 + rnd() * 1.4, 0x040208, .3 + rnd() * .3);
-      g.strokeStyle = 'rgba(4,2,8,.6)'; g.lineWidth = .05; for (let i = 0; i < 20; i++) { let x = 75 + rnd() * 27, z = -10 + rnd() * 20; g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 6; k++) g.lineTo(x += rr(-.7, .7), z += rr(-.7, .7)); g.stroke(); }
-      g.strokeStyle = 'rgba(8,6,12,.8)'; g.lineWidth = .16; for (const [x0, z0, x1, z1] of [[76, -7.4, 88, -7.4], [88, -7.4, 88, -9.4], [78, 7.6, 94, 7.6], [94, 7.6, 94, 3]]) { g.beginPath(); g.moveTo(x0, z0); g.lineTo(x1, z1); g.stroke(); }
-      for (const [x, z] of VENTS) { rect(g, x - .6, z - .6, 1.2, 1.2, '#14101a'); g.strokeStyle = '#6a6470'; g.lineWidth = .06; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(x - .5 + k * .2, z - .55); g.lineTo(x - .5 + k * .2, z + .55); g.stroke(); } }
-    },
-    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 160, .2); speckle(g, 0, 0, W, Hh, 4000, .3, .1, 1); },
+  const U = 28;
+  const map = worldTex(1024, 1024, U, 84, 0, {
+    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#403c48'); speckle(g, 0, 0, W, Hh, 26000, .32, .16, 2); },
+    world: (g) => paintFoundry(g, { CH, MOUTH_X, VENTS }),
+    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 280, .2); speckle(g, 0, 0, W, Hh, 8000, .3, .1, 1); },
   });
   const g = new Build(); const x0 = 75, x1 = 106, z0 = -12, z1 = 12.4;
   g.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], Math.ceil((x1 - x0) / 1.4), Math.ceil((z1 - z0) / 1.4));
@@ -65,9 +40,8 @@ function glowMeshes(stage, scene) {
   const slag = tex(128, 64, (g) => {
     g.clearRect(0, 0, 128, 64); const q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, 'rgba(120,20,6,.0)'); q.addColorStop(.18, 'rgba(255,90,10,.95)'); q.addColorStop(.5, 'rgba(255,210,70,1)'); q.addColorStop(.82, 'rgba(255,90,10,.95)'); q.addColorStop(1, 'rgba(120,20,6,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 64);
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '255,250,190' : '170,30,8'},${.25 + rnd() * .5})`; g.fillRect(rnd() * 128, 14 + rnd() * 36, 3 + rnd() * 12, 2 + rnd() * 5); }
-    g.fillStyle = 'rgba(20,10,10,.55)'; for (let x = 6; x < 128; x += 32) g.fillRect(x, 0, 5, 64);                                // the grating bars across
   }, { cap: 128, mip: false });
-  const m = mat({ map: slag, alpha: 'blend', glow: 1.1, unlit: true }); anim.glows.push([m, 1.1, .35, 2.6, 0]);
+  const m = mat({ map: slag, alpha: 'blend', glow: 1.1, unlit: true }); anim.glows.push([m, 1.1, .35, 2.6, 0]); anim.slag = m;
   const b = new Build().ink('#ffffff'); const y = .045, L = CH.x1 - CH.x0;
   b.quad([CH.x0, y, CH.z + .35], [CH.x1, y, CH.z + .35], [CH.x1, y, CH.z - .35], [CH.x0, y, CH.z - .35], Math.ceil(L / 2), 1, [0, 0, L / 2.2, 1]);
   for (const x of MOUTH_X) for (const s of [-1, 1]) b.quad([x - .2, y, s * 2.2], [x + .2, y, s * 2.2], [x + .2, y, s * .35], [x - .2, y, s * .35], 1, 2, [0, 0, 1, 2]);   // the branches
@@ -175,7 +149,8 @@ function conveyor(S, x0, y, z0, x1, z1, beltMat, fx) {   // a belt bridge betwee
 export function build(S, props, ctx) {
   const fx = anim.fx = { steam: [], embers: [], sparks: [] };
   const F = foundryAtlas(), R = F.R;
-  for (const p of props) { if (p.type === 'furnace') furnace(S, p, fx); else if (p.type === 'ladle') ladle(S, p, fx); else if (p.type === 'slagpot') slagpot(S, p, fx); }
+  for (const p of props) { if (p.type === 'furnace') furnace(S, p, fx); else if (p.type === 'ladle') { ladle(S, p, fx); G.ladleGear(S, p); } else if (p.type === 'slagpot') { slagpot(S, p, fx); G.slagpotGear(S, p); } }
+  G.channel(S, CH, MOUTH_X); G.pitRing(S, 96.5, 0, 2.62); G.hoists(S, [[84.2, -8.3], [94.5, 8.3], [79.0, 8.6]]);
   const beltT = tex(32, 32, (g) => { rect(g, 0, 0, 32, 32, '#1e1c24'); for (let k = 0; k < 4; k++) { rect(g, k * 8 + 1, 0, 3, 32, '#3a3844'); rect(g, k * 8 + 4, 0, 1, 32, '#0a0810'); } rect(g, 0, 0, 32, 3, '#c8a020'); rect(g, 0, 29, 32, 3, '#c8a020'); speckle(g, 0, 0, 32, 32, 40, .3, .1, 1); }, { cap: 32 });
   const beltMat = mat({ map: beltT, baked: false }); anim.belt = beltMat;
   // conveyors: one over the middle lane between the two furnace roofs, one from each roof to the walls
@@ -202,11 +177,20 @@ export function build(S, props, ctx) {
   return fx;
 }
 
+// ---------------------------------------------------------------- the pour (the delighter): every 16 s a furnace taps, a slug of metal runs down its branch and along the channel, and splashes into the pit
+const POUR = { cyc: 16, run: 3.4, end: 4.8, pit: 94.3 };
+function pourState(t) { const k = Math.floor(t / POUR.cyc), ph = t - k * POUR.cyc, mx = MOUTH_X[k % 3], sd = k % 2 ? 1 : -1; return { k, ph, mx, sd, L1: 2.2, L2: POUR.pit - mx }; }
+const pourAt = (P, d) => d < P.L1 ? [P.mx, P.sd * (P.L1 - d)] : [P.mx + (d - P.L1), 0];
+/** 0..1: how hot the channel runs right now (rises as the tap opens, falls as the splash dies) */
+function pourEnv(t) { const P = pourState(t); if (P.ph > POUR.end) return 0; return P.ph < POUR.run ? Math.min(1, P.ph / .6) : Math.max(0, 1 - (P.ph - POUR.run) / 1.4); }
+
 // ---------------------------------------------------------------- per frame
 export function update(f, dt, t) {
   for (const [m, base, amp, spd, ph] of anim.glows) m.uniforms.uGlow.value = base + amp * (.5 + .5 * Math.sin(t * spd + ph)) * (.7 + .3 * Math.sin(t * spd * 2.7 + ph * 3));
   for (const b of anim.beams) b.m.uniforms.uGlow.value = Math.sin(t * 5 + b.ph) > .1 ? 1.9 : .2;
   if (anim.belt) anim.belt.uniforms.uUvO.value.x = -(t * .7 % 1);
+  if (anim.slag) anim.slag.uniforms.uUvO.value.x = -(t * .22 % 1);                       // the crust drifts east with the flow
+  const e = pourEnv(t); if (e > 0) { anim.glows[0][0].uniforms.uGlow.value += .45 * e; const P = pourState(t); if (P.ph > POUR.run) anim.glows[1][0].uniforms.uGlow.value += .5 * e; }
 }
 export function sprites(S, t, f) {
   const fx = anim.fx, px = f[1]; if (px < 62) return;
@@ -216,6 +200,16 @@ export function sprites(S, t, f) {
   for (let x = CH.x0 + 1; x < CH.x1; x += 2.6) S.put(1, x, .35, 0, 1.5, 1, .5, .12, .3 + .1 * Math.sin(t * 3 + x), { add: 1 });
   for (let i = 0; i < 18; i++) { const mx = MOUTH_X[i % 3], sd = i % 2 ? 1 : -1, life = 1.1 + (i % 5) * .15, u = ((t * .9 + i * .37) % life) / life, ang = (i * 2.4) % 6.28; const x = mx + Math.cos(ang) * u * 1.6, y = 1.4 + 2.4 * u - 3.6 * u * u + .3 * Math.sin(i), z = sd * (2.3 + Math.sin(ang) * u * 1.8); S.put(3, x, y, z, .09, 1, .8 - u * .5, .3, 1 - u, { add: 1 }); }
   for (const [x, y, z] of fx?.embers || []) for (let i = 0; i < 5; i++) { const u = ((t * .5 + i * .2 + x * .1) % 1); S.put(3, x + Math.sin(i * 2 + t) * .5 * u, y + u * 3.2, z + Math.cos(i * 3 + t) * .5 * u, .07, 1, .6, .2, (1 - u) * .9, { add: 1 }); }
+  // heat haze over the channel and embers that lift off it
+  for (let i = 0; i < 9; i++) { const u = (t * .22 + i * .37) % 1; S.put(0, CH.x0 + 1.2 + i * 2.3 + Math.sin(t * .7 + i) * .3, .4 + u * 2.4, (i % 2 ? .3 : -.3), 1.3 + u * 1.1, 1, .62, .4, .09 * (1 - u), { add: 1 }); }
+  for (let i = 0; i < 14; i++) { const u = (t * .45 + i * .31) % 1, x = CH.x0 + 1 + ((i * 1.53 + t * .8) % (CH.x1 - CH.x0 - 2)); S.put(3, x + Math.sin(t * 2 + i) * .3, .3 + u * 2.6, Math.sin(i * 5 + t) * .45, .07, 1, .6, .2, (1 - u) * .9, { add: 1 }); }
+  // the pour: a flash at the tap, a bright slug with a tail, then a splash and a fan of sparks at the pit
+  const P = pourState(t), tot = P.L1 + P.L2;
+  if (P.ph < POUR.end) {
+    if (P.ph < 1) S.put(1, P.mx, 1.4, P.sd * 2.5, 3.4 * (1 - P.ph), 1, .75, .3, .7 * (1 - P.ph), { add: 1 });
+    if (P.ph < POUR.run) { const d = P.ph * tot / POUR.run; for (let i = 0; i < 7; i++) { const dd = d - i * .45; if (dd < 0) break; const [x, z] = pourAt(P, dd); S.put(1, x, .3, z, 1.6 - i * .15, 1, .92 - i * .08, .55 - i * .06, .9 - i * .11, { add: 1 }); } }
+    else { const u = P.ph - POUR.run, k = Math.max(0, 1 - u / 1.4); S.put(1, POUR.pit, .8, 0, 1 + 6 * k, 1, .6, .2, .7 * k, { add: 1 }); for (let i = 0; i < 16; i++) { const a = i * 2.4, sp = 1.4 + (i % 4) * .7, y = .3 + (3.4 + i % 3) * u - 4.9 * u * u; if (y > .1) S.put(3, POUR.pit + Math.cos(a) * sp * u, y, Math.sin(a) * sp * u, .09, 1, .8 - u * .3, .3, 1 - u / 1.4, { add: 1 }); } }
+  }
   const steam = (x, y, z, k) => { for (let i = 0; i < 4; i++) { const u = ((t * .35 + i * .25 + x * .13) % 1); S.put(0, x + Math.sin(i * 2.3 + x) * .3 * u, y + u * 3.4 * k, z + (i % 2 ? .25 : -.2) * u, (.5 + u * 1.4) * k, .9, .62, .56, .5 * (1 - u), {}); } };
   for (const [x, z] of VENTS) steam(x, .3, z, 1.1); for (const s of fx?.steam || []) steam(s[0], s[1], s[2], s[3] ? 1.5 : .8);
 }

@@ -10,8 +10,8 @@ import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]); };
 const tag = arg('tag', 'after'), quick = !!arg('quick', false), full = !!arg('full', false), zoom = !!arg('zoom', false), crowd = !!arg('crowd', false), only = arg('only', '') === true ? [] : String(arg('only', '')).split(',').filter(Boolean);
-// draw calls of the main pass on the base commit (fac3a13), per view; filled in from the 'before' run. The limit is +12 percent.
-const BASE_CALLS = {"p5-plaza": 118, "p5-north-lane": 104, "p5-warehouse-south": 123, "p5-east-lane": 115, "p5-wagons": 127, "p5-crane-corner": 107, "p5-booth": 142, "p6-west-lane": 114, "p6-middle-lane": 101, "p6-north-lane": 85, "p6-south-lane": 102, "p6-arena": 90, "p6-arena-east": 96, "p6-arena-north": 83, "h5-sw": 165, "h5-se": 202, "h5-top": 224, "h6-sw": 94, "h6-se": 158, "h6-top": 136, "c5-rails": 42, "c5-containers": 74, "c5-crane": 53, "c5-warehouse": 84, "c5-forklift": 45, "c6-channel": 57, "c6-pit": 49, "c6-slag": 36, "c6-furnace-n": 51, "c6-west-gate": 53};
+// draw calls of the main pass on the base commit (fac3a13), per view (the five close-up cameras that were moved were measured again on the base). The limit is +12 percent.
+const BASE_CALLS = {"p5-plaza": 118, "p5-north-lane": 104, "p5-warehouse-south": 123, "p5-east-lane": 115, "p5-wagons": 127, "p5-crane-corner": 107, "p5-booth": 142, "p6-west-lane": 114, "p6-middle-lane": 101, "p6-north-lane": 85, "p6-south-lane": 102, "p6-arena": 90, "p6-arena-east": 96, "p6-arena-north": 83, "h5-sw": 165, "h5-se": 202, "h5-top": 224, "h6-sw": 94, "h6-se": 142, "h6-top": 136, "c5-rails": 47, "c5-containers": 74, "c5-crane": 66, "c5-warehouse": 84, "c5-forklift": 49, "c6-channel": 60, "c6-pit": 49, "c6-slag": 36, "c6-furnace-n": 51, "c6-west-gate": 53};
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
@@ -47,9 +47,9 @@ for (const [name, x, z] of stops) {
   await goto(x, z); await snap(name);
 }
 // ---- high 3/4 views from a fixed camera: [name, camera pos, look at, fov]
-const hi = [['h5-sw', [44, 26, 22], [58, 0, 0]], ['h5-se', [76, 26, 22], [64, 0, 0]], ['h5-top', [62, 50, 4], [62, 0, 0]], ['h6-sw', [70, 26, 22], [84, 0, 0]], ['h6-se', [106, 26, 22], [92, 0, 0]], ['h6-top', [88, 50, 4], [88, 0, 0]]];
+const hi = [['h5-sw', [44, 26, 22], [58, 0, 0]], ['h5-se', [76, 26, 22], [64, 0, 0]], ['h5-top', [62, 50, 4], [62, 0, 0]], ['h6-sw', [70, 26, 22], [84, 0, 0]], ['h6-se', [98, 30, 24], [90, 0, 0]], ['h6-top', [88, 50, 4], [88, 0, 0]]];
 const closeUps = [['c5-rails', [60, 13, 15.5], [62, 0, 8.6]], ['c5-containers', [52, 8, 7], [56, 0, -1]], ['c5-crane', [58, 9, 1], [51.8, 0, -8.4]], ['c5-warehouse', [58, 8, 11], [64, 0, 3]], ['c5-forklift', [52, 12, 14.5], [55, 0, 8.7]],
-  ['c6-channel', [82, 7, 9], [86, 0, 0]], ['c6-pit', [90, 8, 10], [96.5, 0, 0]], ['c6-slag', [94, 6, 12], [98.2, 0, 5.8]], ['c6-furnace-n', [80, 8, -1], [85, 0, -7]], ['c6-west-gate', [77, 7, 8], [76, 0, 0]]];
+  ['c6-channel', [74.9, 4.2, .3], [86, 0, 0]], ['c6-pit', [90, 8, 10], [96.5, 0, 0]], ['c6-slag', [94, 6, 12], [98.2, 0, 5.8]], ['c6-furnace-n', [80, 8, -1], [85, 0, -7]], ['c6-west-gate', [77, 7, 8], [76, 0, 0]]];
 await kill(); await goto(60, 0, 300);
 const camAt = async (name, pos, look, fov = 42) => { await page.evaluate(([pos, look, fov]) => window.DEADINK.camera({ pos, look, fov }), [pos, look, fov]); await page.waitForTimeout(1300); await snap(name); };
 for (const [name, pos, look] of [...(quick ? hi.slice(0, 1).concat(hi.slice(3, 4)) : hi), ...(zoom ? closeUps : [])]) { if (only.length && !only.includes(name)) continue; await camAt(name, pos, look, name.startsWith('c') ? 36 : 42); }

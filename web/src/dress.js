@@ -4,7 +4,7 @@
 import * as A from './zoneart.js';
 const { bmat, cbox, pipe, lathe, rng, yardAtlas } = A;
 
-const PLAIN = () => bmat(null), GLOW = (k) => bmat(null, { glow: k }), TAU = Math.PI * 2;
+const PLAIN = () => bmat(null), TAU = Math.PI * 2;
 /** Extrude a convex-ish polygon [[x, y], ...] (anticlockwise seen from +z) to a prism w deep along z, centred. Wedges, kerbs, barriers. */
 export function prism(b, pts, w, dx = 0, dy = 0, dz = 0) {
   const hw = w / 2, n = pts.length, P = (i, z) => [pts[i % n][0] + dx, pts[i % n][1] + dy, z + dz];
@@ -53,7 +53,7 @@ function kerb(S, x, z, rot, g, L = 1.6) {
   for (const s of [-1, 1]) { b.ink('#e0a41e'); b.box(.3, .012, .3, 0, .206, s * (L / 2 - .17)); b.ink('#1c1a24'); b.box(.3, .013, .06, 0, .207, s * (L / 2 - .17)); b.box(.3, .013, .06, 0, .207, s * (L / 2 - .29)); } S.at();
 }
 function rubble(S, x, z, rot, g, n = 7) {
-  for (let i = 0; i < n; i++) { const s = .1 + g() * .16; S.at(x + jit(g, .3), 0, z + jit(g, .3), g() * 6, jit(g, .3), jit(g, .3)); cbox(S.b(PLAIN()).ink(['#7c7a88', '#6a6876', '#8c8a98', '#5a5864'][i % 4]), s * 1.3, s * .7, s, 0, s * .3, 0, { c: .03 }); } S.at();
+  for (let i = 0; i < n; i++) { const s = .1 + g() * .16; S.at(x + jit(g, .3), 0, z + jit(g, .3), g() * 6, jit(g, .3), jit(g, .3)); S.b(PLAIN()).ink(['#7c7a88', '#6a6876', '#8c8a98', '#5a5864'][i % 4]).box(s * 1.3, s * .7, s, 0, s * .3, 0); } S.at();
 }
 function carton(S, x, z, rot, g) {
   S.at(x, 0, z, rot); const Y = yardAtlas(), b = S.b(Y.mat).ink('#ffffff'); cbox(b, .5, .12, .38, 0, .06, 0, { c: .02, all: Y.R.box, edge: Y.R.box, edgeInk: '#8a6a40' }); cbox(b, .42, .07, .3, .5, .035, .1, { c: .02, all: Y.R.box }); S.at();
@@ -116,21 +116,21 @@ function skip(S, x, z, rot, g, ink = '#d8a020') {
 
 // ---------------------------------------------------------------- the foundry's own: ingots, moulds, coal, chain, floor conduits
 function ingots(S, x, z, rot, g, glow = 0) {
-  S.at(x, 0, z, rot); const b = S.b(PLAIN()), h = S.b(GLOW(1.3)); cbox(b.ink('#2a2832'), 1.5, .06, .9, 0, .03, 0, { c: .02 });
+  S.at(x, 0, z, rot); const b = S.b(PLAIN()), h = S.b(PLAIN()); cbox(b.ink('#2a2832'), 1.5, .06, .9, 0, .03, 0, { c: .02 });
   for (let c = 0; c < 3; c++) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-    const hot = glow && c === 2 && (i + j) % 2 === 0, bb = hot ? h.ink('#ff9a38') : b.ink(['#9a98a6', '#8a8896', '#a8a6b4'][(i + j + c) % 3]);
+    const hot = glow && c === 2 && (i + j) % 2 === 0, bb = hot ? h.ink('#ff9a38', 2.0) : b.ink(['#9a98a6', '#8a8896', '#a8a6b4'][(i + j + c) % 3]);
     prism(bb, [[-.17, 0], [.17, 0], [.145, .085], [-.145, .085]], .3, (i - 1.5) * .36, .06 + c * .085, (j - .5) * .36);
   } S.at();
 }
 function mould(S, x, z, rot, g, hot = 3) {
-  S.at(x, 0, z, rot); const b = S.b(PLAIN()), h = S.b(GLOW(1.4)); cbox(b.ink('#2a2832'), 1.7, .16, .8, 0, .08, 0, { c: .025 });
-  for (let i = 0; i < 6; i++) { const mx = (i - 2.5) * .27; cbox(b.ink('#17151c'), .22, .02, .62, mx, .165, 0, { c: .004 }); if (i < hot) h.ink(['#ffb040', '#ff8a28', '#ffd060'][i % 3]).box(.18, .02, .56, mx, .176, 0); else b.ink('#6a6876').box(.18, .02, .56, mx, .176, 0); }
+  S.at(x, 0, z, rot); const b = S.b(PLAIN()), h = S.b(PLAIN()); cbox(b.ink('#2a2832'), 1.7, .16, .8, 0, .08, 0, { c: .025 });
+  for (let i = 0; i < 6; i++) { const mx = (i - 2.5) * .27; cbox(b.ink('#17151c'), .22, .02, .62, mx, .165, 0, { c: .004 }); if (i < hot) h.ink(['#ffb040', '#ff8a28', '#ffd060'][i % 3], 2.0).box(.18, .02, .56, mx, .176, 0); else b.ink('#6a6876').box(.18, .02, .56, mx, .176, 0); }
   b.ink('#46444e'); for (const s of [-1, 1]) cbox(b, .1, .12, .5, s * .88, .1, 0, { c: .02 }); S.at();
 }
 function coal(S, x, z, rot, g, r = .8) {
   const n = 22 + (r * 16 | 0);
   for (let i = 0; i < n; i++) { const a = g() * TAU, d = Math.sqrt(g()) * r, hgt = Math.max(0, .3 * (1 - d / r)), s = .1 + g() * .13;
-    S.at(x + Math.cos(a) * d, hgt * .75, z + Math.sin(a) * d, g() * 6, g() * 3, g() * 3); cbox(S.b(PLAIN()).ink(['#16141a', '#1f1c24', '#2a2730', '#100e14', '#3a3640'][(g() * 5) | 0]), s * 1.2, s, s * 1.1, 0, 0, 0, { c: .035 }); }
+    S.at(x + Math.cos(a) * d, hgt * .75, z + Math.sin(a) * d, g() * 6, g() * 3, g() * 3); S.b(PLAIN()).ink(['#16141a', '#1f1c24', '#2a2730', '#100e14', '#3a3640'][(g() * 5) | 0]).box(s * 1.2, s, s * 1.1, 0, 0, 0); }
   S.at();
 }
 function chain(S, x, z, rot, g) {
@@ -147,7 +147,7 @@ function bridge(S, x, z, rot, g, L = 3.4) {
 }
 function slag(S, x, z, rot, g, n = 6) {
   for (let i = 0; i < n; i++) { const s = .08 + g() * .16, px = x + jit(g, .6), pz = z + jit(g, .5), ry = g() * 6; S.at(px, s * .3, pz, ry);
-    cbox(S.b(PLAIN()).ink(['#2a2428', '#1c181c', '#3a3034'][i % 3]), s * 1.5, s * .6, s, 0, 0, 0, { c: .03 }); if (i % 3 === 0) { S.at(px, s * .62 + .006, pz, ry); S.b(GLOW(1.2)).ink('#ff7a28').box(s * .8, .012, s * .35, 0, 0, 0); } }
+    S.b(PLAIN()).ink(['#2a2428', '#1c181c', '#3a3034'][i % 3]).box(s * 1.5, s * .6, s, 0, 0, 0); if (i % 3 === 0) { S.at(px, s * .62 + .006, pz, ry); S.b(PLAIN()).ink('#ff7a28', 2.0).box(s * .8, .012, s * .35, 0, 0, 0); } }
   S.at();
 }
 
