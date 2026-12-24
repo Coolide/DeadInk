@@ -292,7 +292,7 @@ const saboteurCloth = () => memo('sabCloth', () => tex(64, 64, (g) => {
 }, { cap: 64 }));
 export function makeSaboteur(parent, v = 0) {
   const z = person({ skin: '#8fb2c8', hair: '#10142a', style: 'bald', top: '#ffffff', topTex: saboteurCloth(), pants: '#141a2c', shoes: '#0c0f1a', head: 1.2, build: 1.1, size: 1.22, lift: .34, moods: ['grit', 'shock'] }, parent);
-  z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = 'saboteur';
+  z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = 'saboteur'; z.noCrowd = true;   // glowing additive parts: drawn as a plain rig, not by the crowd (there are never more than three)
   const H = z.H, hood = new Build().ink('#161c34');
   hood.at(0, .62 * H, -.16 * H).ball(.66 * H, .6 * H, .6 * H, 12, 8);                                          // the hood over the back and top of the head
   hood.at(0, .42 * H, -.45 * H, .55, 0, 0).tube(.3 * H, .02 * H, .8 * H, 8, 0);                                // its tail

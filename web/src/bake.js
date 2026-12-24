@@ -27,6 +27,7 @@ export function merge(parts, withBone) {
 }
 // The prototype of a rig: material groups, each with its corpse geometry and the shader settings to draw it. Cached per kind and look. Returns null for a rig that is not built from plain kit meshes.
 export function protoOf(rig) {
+  if (rig.noCrowd) return null;   // a rig that asked to stay a plain rig (glowing additive parts): nothing to bake, and no warning
   const key = rig.kind + ':' + ((rig.variant | 0) % VARIANTS); let P = protos.get(key); if (P !== undefined) return P;
   P = null; try { P = bake(rig, key); } catch (e) { console.warn('bake failed for', key, e); } protos.set(key, P); return P;
 }

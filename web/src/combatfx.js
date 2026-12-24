@@ -259,6 +259,7 @@ export function createCombatFx(ctx) {
   }
   // ---------------------------------------------------------------- the buy prompt
   function label(kind, id, f, flags) {
+    if (kind !== 4 && kind !== 5) return null;   // kinds 6 and up are the base package's
     if (kind === 4) { const e = ELEM[id]; return { name: e ? e.name + ' ROUNDS +40' : 'SPECIAL ROUNDS' }; }
     const k = SCRAP_KIOSK[id] || SCRAP_KIOSK[0], lvl = [f[HC.UPG_DMG], f[HC.UPG_RATE], f[HC.UPG_HP]][id] | 0;
     return { name: k.name + ' ' + (flags & 4 ? ROMAN[5] : ROMAN[Math.min(5, lvl + 1)]) };

@@ -399,7 +399,7 @@ const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Qu
 // the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
 const crowd = createCrowd({ scene, stage });
 const corpseLayer = createCorpseLayer({ scene, shadows, state: () => blood.view(), decals: (x, z, s, r, d) => bloodDecals.add(x, z, s, r, d), freeRig: (z) => freeZ(z), rr });
-{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); }   // every look is built and drawn once while the title is up
+{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); }   // every look is built and drawn once while the title is up
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
   const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp)) return;
   poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
@@ -411,7 +411,7 @@ function updateCorpses(dt) {
     if (c.t < .6 && c.drag > .07) { c.drag = 0; bloodDecals.add(c.x, c.zz, rr(.5, 1), rr(0, TAU), .8); }
     c.z.g.position.set(c.x, lerp(0, c.kind >= 2 ? .3 : .16, k), c.zz); c.z.g.rotation.set(-Math.PI / 2 * k, c.yaw, 0, 'YXZ'); shadows.add(c.x, c.zz, c.kind >= 2 ? 1.3 : .8); }
 }
-const ZRAD = [.62, .55, 1.0, 2.1, .66]; let aimTarget = -1;
+const ZRAD = [.62, .55, 1.0, 2.1, .66]; let camOv = null, aimTarget = -1;
 function updateZombies(f, dt) {
   aimTarget = -1; if (mode === 'play' && mouse.moved) { let bd = 1e9; const ax = f[H.IN_AX], az = f[H.IN_AZ]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const r = ZRAD[f[o + 1] | 0] + .4, d = (f[o + 2] - ax) ** 2 + (f[o + 3] - az) ** 2; if (d < r * r && d < bd) { bd = d; aimTarget = i; } } }
   OUTM.uniforms.uGlow.value = 1.3 + .5 * Math.sin(clockT * 13); { const c = aimTarget >= 0 ? '#ff3a2e' : '#fff'; if (el.cross._c !== c) { el.cross._c = c; el.cross.style.setProperty('--c', c); } }
