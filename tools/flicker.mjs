@@ -18,16 +18,54 @@ const B = await boot({ init: INIT }); const { page, set, kill, calm, goto, log }
 await page.evaluate(() => {
   const cv = document.getElementById('c'), c2 = document.createElement('canvas'), x2 = c2.getContext('2d', { willReadFrequently: true }), raf = window.requestAnimationFrame.bind(window), fl = window.__fl = { frames: [], rgb: null, W: 0, H: 0 };
   const grab = () => { const W = cv.width, H = cv.height; if (c2.width !== W || c2.height !== H) { c2.width = W; c2.height = H; } x2.drawImage(cv, 0, 0); const d = x2.getImageData(0, 0, W, H).data, L = new Uint8Array(W * H); for (let i = 0, j = 0; i < L.length; i++, j += 4) L[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; fl.W = W; fl.H = H; fl.rgb = d; return L; };
+
+  // ---- identity buffer: the same scene drawn again with every mesh painted with (object id, vertex index of the triangle) through the same snapping vertex shader, the same side, depth test and polygon offset.
+  // A pixel whose identity goes A, B, A is a surface that wins the depth test on one frame and loses it on the next: a z-fight, however similar the two colours are.
+  const IDV = `uniform vec2 uSnap; uniform vec2 uUvO; varying vec2 vUv; flat varying float vVid;
+    void main(){ vec4 p = vec4(position, 1.);
+    #ifdef USE_INSTANCING
+    p = instanceMatrix * p;
+    #endif
+    vec4 w = modelMatrix * p; vec4 v = viewMatrix * w; vec4 c = projectionMatrix * v; vUv = uv + uUvO; vVid = float(gl_VertexID); if (c.w > 0.) c.xy = floor(c.xy / c.w * uSnap + .5) / uSnap * c.w; gl_Position = c; }`;
+  const IDF = `uniform sampler2D map; uniform float uId, uOp, uCut; varying vec2 vUv; flat varying float vVid;
+    void main(){ if (uCut > 0. && texture2D(map, vUv).a * uOp < uCut) discard; float v = mod(vVid, 65536.); gl_FragColor = vec4(floor(uId / 256.), mod(uId, 256.), floor(v / 256.), mod(v, 256.)) / 255.; }`;
+  const idMats = new WeakMap(); let idRT = null, idBuf = null;
+  const idMat = (o) => {   // one per object (its own id), program shared by three.js
+    let m = idMats.get(o); if (m) return m; const q = o.material, u = q.uniforms || {};
+    if (!q.isShaderMaterial || !q.vertexShader || !/snapPos\(projectionMatrix \* v\)/.test(q.vertexShader) || q.depthTest === false) { idMats.set(o, null); return null; }
+    const cut = q.defines && q.defines.CUT ? .5 : q.transparent ? .12 : 0;
+    m = new THREE.ShaderMaterial({ vertexShader: IDV, fragmentShader: IDF, uniforms: { uSnap: u.uSnap, uUvO: u.uUvO || { value: new THREE.Vector2() }, map: u.map || { value: null }, uOp: u.uOp || { value: 1 }, uId: { value: o.id }, uCut: { value: u.map && u.map.value ? cut : 0 } },
+      side: q.side, depthTest: true, depthWrite: true, transparent: false, blending: THREE.NoBlending, polygonOffset: q.polygonOffset, polygonOffsetFactor: q.polygonOffsetFactor, polygonOffsetUnits: q.polygonOffsetUnits, depthFunc: q.depthFunc });
+    idMats.set(o, m); return m;
+  };
+  let THREE = null; fl.idInit = async () => { THREE = await import('three'); };
+  fl.idGrab = () => {
+    const D = window.DEADINK, st = D.stage, R = st.r, S = D.scene, W = fl.W, H = fl.H;
+    if (!idRT || idRT.width !== W || idRT.height !== H) { idRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false }); idBuf = new Uint8Array(W * H * 4); }
+    const swap = [], hide = [];
+    S.traverse((o) => { if (!o.isMesh || !o.visible) return; if (o.isSkinnedMesh || o.isSprite) { hide.push(o); return; } const m = idMat(o); if (!m) { hide.push(o); return; } swap.push([o, o.material]); o.material = m; });
+    for (const o of hide) o.visible = false;
+    const bg = S.background, fog = S.fog, cc = new THREE.Color(), ca = R.getClearAlpha(), keep = R.getRenderTarget(); R.getClearColor(cc); S.background = null; S.fog = null; S.overrideMaterial = null; R.setClearColor(0, 0);
+    R.setRenderTarget(idRT); R.render(S, st.cam); R.readRenderTargetPixels(idRT, 0, 0, W, H, idBuf); R.setRenderTarget(keep); R.setClearColor(cc, ca); S.background = bg; S.fog = fog;
+    for (const [o, m] of swap) o.material = m; for (const o of hide) o.visible = true;
+    const out = new Uint32Array(W * H); for (let y = 0; y < H; y++) { const sy = H - 1 - y; for (let x = 0; x < W; x++) { const j = (sy * W + x) * 4; out[y * W + x] = ((idBuf[j] << 24) | (idBuf[j + 1] << 16) | (idBuf[j + 2] << 8) | idBuf[j + 3]) >>> 0; } }
+    return out;
+  };
   fl.freeze = (on) => { window.__fts = on ? window.__lastTs : null; };
   // capture n frames; the camera (if given) starts at cam and moves by (dx, dz) metres per frame
   fl.run = (n, cam, dx, dz) => new Promise((res) => {
-    fl.frames = []; let i = 0; const D = window.DEADINK, put = (k) => { if (cam) D.camera({ pos: [cam.pos[0] + dx * k, cam.pos[1], cam.pos[2] + dz * k], look: [cam.look[0] + dx * k, cam.look[1], cam.look[2] + dz * k], fov: cam.fov }); };
-    put(0); const cb = () => { fl.frames.push(grab()); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
+    fl.frames = []; fl.ids = []; let i = 0; const D = window.DEADINK, put = (k) => { if (cam) D.camera({ pos: [cam.pos[0] + dx * k, cam.pos[1], cam.pos[2] + dz * k], look: [cam.look[0] + dx * k, cam.look[1], cam.look[2] + dz * k], fov: cam.fov }); };
+    put(0); const cb = () => { fl.frames.push(grab()); if (fl.useIds) fl.ids.push(fl.idGrab()); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
   });
   fl.analyse = (T, tile = 16) => {
     const F = fl.frames, n = F.length, W = fl.W, H = fl.H, N = W * H, spikes = new Uint16Array(N), diffs = new Uint16Array(N);
     for (let t = 1; t < n; t++) { const a = F[t - 1], b = F[t]; for (let i = 0; i < N; i++) if (a[i] !== b[i]) diffs[i]++; }
     for (let t = 1; t < n - 1; t++) { const a = F[t - 1], b = F[t], c = F[t + 1]; for (let i = 0; i < N; i++) { const d1 = Math.abs(b[i] - a[i]), d2 = Math.abs(c[i] - b[i]); if (d1 > T && d2 > T && Math.abs(c[i] - a[i]) <= T / 2) spikes[i]++; } }
+    // identity flips (A, B, A in the identity buffer): the surface on top changed and changed back
+    const idf = new Uint16Array(N), pairs = new Map(); let flips = 0, vis = 0, swim = 0;
+    if (fl.ids.length === n) for (let t = 1; t < n - 1; t++) { const a = fl.ids[t - 1], b = fl.ids[t], c = fl.ids[t + 1]; for (let i = 0; i < N; i++) if (a[i] === c[i] && b[i] !== a[i]) { idf[i]++; const k = (a[i] >>> 16) + '|' + (b[i] >>> 16) + (a[i] >>> 16 === b[i] >>> 16 ? '|self' : ''); let e = pairs.get(k); if (!e) pairs.set(k, e = { a: a[i] >>> 16, b: b[i] >>> 16, n: 0, vis: 0, px: i }); e.n++; if (spikes[i]) { e.vis++; e.px = i; } } }
+    for (let i = 0; i < N; i++) { if (idf[i]) flips++; if (spikes[i] && idf[i]) vis++; else if (spikes[i]) swim++; }
+    fl.idf = idf;
     let toggling = 0, events = 0, changing = 0; for (let i = 0; i < N; i++) { if (spikes[i]) { toggling++; events += spikes[i]; } if (diffs[i]) changing++; }
     const tw = Math.ceil(W / tile), th = Math.ceil(H / tile), tiles = new Uint32Array(tw * th), hot = new Int32Array(tw * th).fill(-1);
     for (let i = 0; i < N; i++) if (spikes[i]) { const x = i % W, y = (i / W) | 0, k = ((y / tile) | 0) * tw + ((x / tile) | 0); tiles[k] += spikes[i]; if (hot[k] < 0 || spikes[i] > spikes[hot[k]]) hot[k] = i; }
@@ -36,8 +74,8 @@ await page.evaluate(() => {
     // heat map: the last frame dimmed, spikes magenta (2x, nearest)
     const hm = document.createElement('canvas'); hm.width = W * 2; hm.height = H * 2; const hx = hm.getContext('2d'), src = new ImageData(new Uint8ClampedArray(fl.rgb), W, H); const base = document.createElement('canvas'); base.width = W; base.height = H; const bx = base.getContext('2d'); bx.putImageData(src, 0, 0);
     hx.imageSmoothingEnabled = false; hx.drawImage(base, 0, 0, W * 2, H * 2); hx.fillStyle = 'rgba(0,0,0,.55)'; hx.fillRect(0, 0, W * 2, H * 2);
-    for (let i = 0; i < N; i++) if (spikes[i]) { const a = Math.min(1, .45 + spikes[i] * .2); hx.fillStyle = `rgba(255,0,200,${a})`; hx.fillRect((i % W) * 2, ((i / W) | 0) * 2, 2, 2); }
-    fl.spikes = spikes; return { W, H, frames: n, toggling, events, changing, top: top.slice(0, 12), heat: hm.toDataURL('image/png') };
+    for (let i = 0; i < N; i++) if (spikes[i] || idf[i]) { const a = Math.min(1, .45 + (spikes[i] + idf[i]) * .2); hx.fillStyle = spikes[i] && idf[i] ? `rgba(255,0,200,${a})` : spikes[i] ? `rgba(0,230,255,${a})` : `rgba(255,220,0,${a * .6})`; hx.fillRect((i % W) * 2, ((i / W) | 0) * 2, 2, 2); }   // magenta: the surface on top flips and the colour toggles; cyan: same surface, colour toggles (texture swim); yellow: flips but looks the same
+    fl.spikes = spikes; const pl = [...pairs.values()].sort((p, q) => q.vis - p.vis || q.n - p.n).slice(0, 8); return { W, H, frames: n, toggling, events, changing, flips, vis, swim, pairs: pl, top: top.slice(0, 12), heat: hm.toDataURL('image/png') };
   };
   // what the ray through a pixel hits, nearest first (visible meshes only): two hits a few centimetres apart are a z-fight
   fl.rayAt = async (px, py, max = 4) => {
@@ -56,8 +94,11 @@ await page.evaluate(() => {
       const a = h[0], y = a.at[1], lvl = y < .005 ? 'y0' : y < .08 ? 'decal' : y < 3 ? 'low' : 'high', key = `#${a.id} ${lvl}`; let g = groups.get(key); if (!g) groups.set(key, g = { n: 0, id: a.id, lvl, mat: a.mat, tris: a.tris, box: a.box, batched: a.batched, inst: a.inst, second: h[1] ? `#${h[1].id} d+${(h[1].d - a.d).toFixed(3)} y=${h[1].at[1]}` : '' }); g.n++; }
     return { sampled: pick.length, of: idx.length, groups: [...groups.values()].sort((p, q) => q.n - p.n).slice(0, 10) };
   };
+  fl.describe = (id) => { const D = window.DEADINK, o = D.scene.getObjectById(id); if (!o) return '#' + id + ' (gone)'; const g = o.geometry, m = o.material || {}; if (g && !g.boundingBox) g.computeBoundingBox(); const bb = g && g.boundingBox ? g.boundingBox.clone().applyMatrix4(o.matrixWorld) : null;
+    return `#${id}${o.name ? ' ' + o.name : ''} ${o.isInstancedMesh ? 'instanced ' : ''}${o.userData.batched ? 'batched ' : ''}${m.transparent ? 'blend ' : ''}${m.depthWrite === false ? 'nodepthwrite ' : ''}${m.polygonOffset ? 'offset(' + m.polygonOffsetFactor + ',' + m.polygonOffsetUnits + ') ' : ''}ro=${o.renderOrder} ${g ? ((g.index ? g.index.count : g.attributes.position.count) / 3) | 0 : 0}tris ${bb ? [bb.min, bb.max].map((v) => v.toArray().map((q) => +q.toFixed(1)).join(',')).join(' to ') : ''}`; };
   fl.groundAt = (px, py) => { const D = window.DEADINK, cam = D.stage.cam; const e = cam.matrixWorld.elements, p = cam.projectionMatrixInverse.elements; const nx = (px + .5) / fl.W * 2 - 1, ny = -((py + .5) / fl.H * 2 - 1); const v = [nx, ny, 1, 1]; const w = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) w[r] = p[r] * v[0] + p[r + 4] * v[1] + p[r + 8] * v[2] + p[r + 12] * v[3]; const dir = [w[0] / w[3], w[1] / w[3], w[2] / w[3]]; const wd = [e[0] * dir[0] + e[4] * dir[1] + e[8] * dir[2], e[1] * dir[0] + e[5] * dir[1] + e[9] * dir[2], e[2] * dir[0] + e[6] * dir[1] + e[10] * dir[2]]; const o = [e[12], e[13], e[14]]; const t = -o[1] / wd[1]; return [o[0] + wd[0] * t, o[2] + wd[2] * t].map((v) => +v.toFixed(1)); };
 });
+await page.evaluate(async (ids) => { await window.__fl.idInit(); window.__fl.useIds = ids; }, !process.argv.includes('--noids'));
 // ablations (--ablate snap,dither,ghost,blood,mip,linear,fog): switch one mechanism off and see how many pixels still toggle; this is how the causes were told apart
 const ABL = String(arg('ablate', process.argv.includes('--nosnap') ? 'snap' : '')).split(',').filter(Boolean);
 if (ABL.length) await page.evaluate((ABL) => {
@@ -88,8 +129,11 @@ for (const [k, name, x] of ZONES) {
   if (process.argv.includes('--why')) { const w = await page.evaluate(() => window.__fl.why(300)); console.log(`   why: ${w.sampled} of ${w.of} toggling pixels attributed:`); for (const g of w.groups) console.log(`     ${String(g.n).padStart(4)}  #${g.id} ${g.lvl}  ${g.mat}${g.batched ? ' batched' : ''}${g.inst ? ' instanced' : ''} ${g.tris} tris  ${g.box}  next: ${g.second}`); }
   writeFileSync(join(B.root, 'shots', `fl-${k}-${name}-heat.png`), Buffer.from(pan.heat.split(',')[1], 'base64'));
   await page.screenshot({ path: join(B.root, 'shots', `fl-${k}-${name}.png`) });
-  const r = { zone: k, name, size: pan.W + 'x' + pan.H, stillChanging: still.changing, panToggling: pan.toggling, panEvents: pan.events, panChangingPx: pan.changing, ppm: Math.round(pan.toggling / (pan.W * pan.H) * 1e6), hot }; results.push(r);
+  const pairs = []; for (const q of pan.pairs) pairs.push({ ...q, A: await page.evaluate((i) => window.__fl.describe(i), q.a), B: q.a === q.b ? 'same mesh' : await page.evaluate((i) => window.__fl.describe(i), q.b), ground: await page.evaluate(([x, y]) => window.__fl.groundAt(x % 800, (x / 800) | 0 ? y : y), [q.px % pan.W, (q.px / pan.W) | 0]) });
+  const r = { zone: k, name, size: pan.W + 'x' + pan.H, stillChanging: still.changing, panToggling: pan.toggling, panEvents: pan.events, panChangingPx: pan.changing, flips: pan.flips, flipping: pan.vis, swim: pan.swim, ppm: Math.round(pan.toggling / (pan.W * pan.H) * 1e6), pairs, hot }; results.push(r);
   console.log(`zone ${k} ${name.padEnd(8)} still: ${still.changing} px change  |  pan ${NF} frames at ${SPEED} px/frame: ${pan.toggling} px toggle (${r.ppm} per million), ${pan.events} spikes`);
+  console.log(`   of those: ${pan.vis} are the surface on top flipping (z-fight or depth mismatch), ${pan.swim} are the same surface changing colour (texture or shading swim); ${pan.flips} pixels flip identity in all`);
+  if (!JSON_OUT) for (const q of pairs.slice(0, 6)) console.log(`   flip ${String(q.vis).padStart(4)} visible / ${String(q.n).padStart(4)}: ${q.A}   <->   ${q.B}`);
   if (!JSON_OUT) for (const h of hot.slice(0, 4)) console.log(`   tile ${h.tx},${h.ty} ${h.events} spikes at px ${h.px},${h.py} ground ${h.ground.join(',')}: ` + h.hits.map((q) => `[#${q.id} d=${q.d} y=${q.at[1]} ${q.mat}${q.batched ? ' batched' : ''}${q.inst ? ' instanced' : ''} ${q.tris} tris, ${q.box}]`).join(' '));
 }
 await page.evaluate(() => { window.__fl.freeze(false); window.DEADINK.camera(null); });
