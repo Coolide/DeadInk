@@ -35,21 +35,22 @@ console.log(`[${TAG}] title idle (8 s later): music in memory ${idle.bufs || '-'
 // ---- play and rotate through HOPS tracks (each hop ends the playing track early by moving its position)
 await page.keyboard.press('Enter'); await S(() => setInterval(() => { const f = window.DEADINK.state(); if (window.DEADINK.mode === 'play') f[5] = 9999; }, 100));
 await page.waitForFunction(() => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track !== 7, null, { timeout: 60000 });
-const heard = []; let stuck = 0;
+const heard = [], series = []; let stuck = 0;
 for (let k = 0; k < HOPS; k++) {
   const cur0 = await S(() => window.DEADINK.sound.cur.track); heard.push(cur0);
   // let the director ask for the next track (round 5), then end this one
   await S(() => { const s = window.DEADINK.sound; if (s.next !== undefined) s.mpos = Math.max(s.mpos, (s.cur.from || 0) + 3.4); });
   await page.waitForTimeout(250);
-  await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.next === undefined || (s.next != null && s.musicBufs[s.next]); }, null, { timeout: 40000, polling: 100 }).catch(() => { stuck++; });
+  await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.next === undefined || !!(s.next != null && s.musicBufs[s.next]); }   /* a boolean: waitForFunction keeps a handle on what it returns, and a handle on an AudioBuffer keeps it alive */, null, { timeout: 40000, polling: 100 }).catch(() => { stuck++; });
   await S(() => { const s = window.DEADINK.sound; s.mpos = s.cur.dur - 2.5; });
   await page.waitForFunction((c) => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track !== c, cur0, { timeout: 30000, polling: 100 }).catch(() => { stuck++; });
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(1800); if (k % 2 === 1) series.push(Math.round(await gcHeapMb()));
 }
 await page.waitForTimeout(5000);
 const rssEnd = rssMb(), heapEnd = await gcHeapMb(), end = await S(() => { const s = window.DEADINK.sound; return { bufs: Object.keys(s.musicBufs).join(','), mb: Object.values(s.musicBufs).reduce((a, b) => a + b.length * 8 / 1048576, 0), heap: 0, peak: window.__peak, worker: !!s.worker, stats: s.stats || null }; });
 stop = true; await new Promise((r) => setTimeout(r, 400));
 console.log(`[${TAG}] after ${HOPS} hops, tracks heard ${heard.join(',')}${stuck ? ` (${stuck} waits timed out)` : ''}`);
+console.log(`[${TAG}] JS heap after a collection, every 2nd hop (MB): ${series.join(' ')}`);
 console.log(`[${TAG}] end of run: AudioBuffers ${end.bufs} = ${end.mb.toFixed(0)} MB, JS heap after a collection ${heapEnd.toFixed(0)} MB, renderer RSS ${rssEnd.toFixed(0)} MB, worker alive: ${end.worker}`);
 console.log(`[${TAG}] peaks over the whole run: ${end.peak.bufs} AudioBuffers at once (${end.peak.mb.toFixed(0)} MB), JS heap ${(end.peak.heap / 1048576).toFixed(0)} MB, renderer RSS ${maxRss.toFixed(0)} MB${end.stats ? `, stats ${JSON.stringify(end.stats)}` : ''}`);
 console.log(log.length ? `[${TAG}] console errors:\n  ${log.join('\n  ')}` : `[${TAG}] no console errors`);
