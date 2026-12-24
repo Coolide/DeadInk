@@ -1,0 +1,18 @@
+namespace deadink
+// More dead: kinds 5 (crawler), 6 (hound), 7 (burner), and the rounds that bring them. Owner: the zombies work package. Round 6 base: stubs only.
+// Spare block XZ 7616 to 7679 is yours. Events 104 to 107 are yours. Zombie kinds 5, 6, 7 are yours (kinds 0 to 4 stay as they are).
+const XZ: u64 = 7616
+const E_ZSPECIAL: f32 = 104.0
+const E_DOGROUND: f32 = 105.0
+fn z2_init(mut s: [f32]) { }
+fn z2_step(mut s: [f32], dt: f32) { }
+/// Called from start_wave after the wave event: set up a special round if this wave is one.
+fn z2_wave_start(mut s: [f32]) { }
+/// Called from pick_kind with the kind it chose (0, 1 or 2): return the kind to spawn.
+fn z2_pick_kind(mut s: [f32], kind: u64) -> u64 { kind }
+/// Called at the end of spawn_at for the new zombie in slot o.
+fn z2_spawned(mut s: [f32], o: u64, kind: u64) { }
+/// Called every tick for every live zombie slot o: a multiplier on its walking speed (kinds 5 to 7 may stop, lunge, and so on).
+fn z2_speed(mut s: [f32], o: u64, kind: u64, dt: f32) -> f32 { 1.0 }
+/// Called from kill_zombie (before drops): a burner explodes, and so on. o is the slot that just died (its fields are still readable).
+fn z2_on_kill(mut s: [f32], o: u64, kind: u64, x: f32, z: f32) { }

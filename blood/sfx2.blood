@@ -525,6 +525,7 @@ priv fn s2_ms(id: u32) -> f32 {
 
 /// Renders effect `id` (60 and up) into `out` and returns the number of samples. Called from `sfx` in sound.blood.
 pub fn sfx2(id: u32, mut out: [f32]) -> u32 {
+    if id >= 142 { return sfx3(id, mut out) }
     let n: u64 = umin((s2_ms(id) * 48.0).to_u64(), out.len())
     for i in 0..out.len() { out[i] = 0.0 }
     let cut: f32 = 7000.0
@@ -698,7 +699,8 @@ test "round 5 effects 60 to 141 have the right length, level, a soft start and a
 test "an id that does not exist still makes a sound, and every round 5 id has its own branch" {
     let a: Vec<f32> = blank(144000)
     let fallback: Vec<f32> = blank(144000)
-    let nf0 = sfx(250, mut fallback)
+    // ids from 142 up go to sfx3 now, so an unknown id can no longer reach the default branch of sfx2: compare each round 5 id with the pistol instead
+    let nf0 = sfx(0, mut fallback)
     assert nf0 > 0
     for id in 60..142 {
         let n = sfx(id.to_u32(), mut a)

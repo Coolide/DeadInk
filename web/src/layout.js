@@ -21,6 +21,13 @@ export const HB = { PARTS: 102, GEN: 103, GENHP: 104, GENMAX: 105, KITS: 106, TA
 export const HR5 = { CHAR: 116, POW0: 117, HOLD: 123, HOLDP: 124, QUIPT: 125, QUIPL: 126, QUIPS: 127 };   // round 5 header slots: the character the shell picked (written after every init), power progress of 6 stations (0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 pack-a-punch, 5 workbench), the station held and its progress, voice state
 export const EV_S = { HOLDSTART: 60, HOLDTICK: 61, HOLDEND: 62, POWERED: 63, HOLDHIT: 64 };   // stations events, ids 60 to 69 (x, z, station id, progress or value)
 export const EV_V = { QUIP: 70 };   // voice events, ids 70 to 79 (x, z, category, line, character)
+// Round 6. Spare block XB ranges: radio 7296..7423, barricades 7424..7551, arsenal 7552..7615, zombies2 7616..7679, bosses2 7680..7743, guns2 7744..7807, free 7808..7935.
+export const XR6 = { RADIO: 7296, BAR: 7424, ARSENAL: 7552, Z2: 7616, B2: 7680, GUNS2: 7744, FREE: 7808 };
+export const EV_A = { PUNCH: 80, TRUNKHIT: 81, TRUNKOPEN: 82, SLOTUP: 83, GUNGET: 84, SLOTFULL: 85 };            // arsenal events 80 to 87
+export const EV_BAR = { BOARDHIT: 88, BOARDBREAK: 89, BOARDUP: 90, CRAFT: 91, BOARDFULL: 92 };                // barricade events 88 to 95
+export const EV_R = { RPART: 96, RBUILT: 97, TOWER: 98, RELAY: 99, RTX: 100, RTUNE: 101 };                     // radio events 96 to 103
+export const EV_Z = { ZSPECIAL: 104, DOGROUND: 105 };                                                          // zombies events 104 to 107
+export const EV_BOSS = { BOSS2ATK: 108, HELMET: 109 };                                                         // bosses events 108 to 111
 export const XSPARE = { VOICE: 7040, STATIONS: 7168, COMBAT: 7936 };   // who owns which part of the spare block XB
 export const EV_C = { DISCARD: 24, ARC: 25, IGNITE: 26, FREEZE: 27, SCRAP: 28, UPGRADE: 29, SPECIAL: 30, SPEC_CYCLE: 31, BLAST: 32, SPEC_OUT: 33, NOSCRAP: 34 };   // combat events, ids 24 to 39
 export const EV_B = { TPLACE: 40, TFIRE: 41, TBREAK: 42, TWIRE: 43, TLOAD: 44, TEMPTY: 45, GHIT: 46, GBREAK: 47, GBUILD: 48, PART: 49, SABOT: 50, GINSTALL: 51, GFIX: 52, KITBUY: 53, CRATEBUY: 54, PARTDROP: 55, SABKILL: 56, THURT: 57, NOPLACE: 58, NEED: 59 };   // base events, ids 40 to 59

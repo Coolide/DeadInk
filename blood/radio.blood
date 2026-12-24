@@ -1,0 +1,19 @@
+namespace deadink
+// Radio: radio parts drop from the dead, a radio is built at the workbench, the tower is installed and powered, relays are wired in each zone, and transmissions (the story) play slowly through the waves.
+// Owner: the radio work package. Round 6 base: stubs only. Spare block XR 7296 to 7423 is yours. Events 96 to 103 are yours. H_NEAR kinds 60 to 69 are yours. Pickup kind 9 (radio part, value = part id 0 to 2) is yours.
+const XR: u64 = 7296
+const E_RPART: f32 = 96.0
+const E_RBUILT: f32 = 97.0
+const E_TOWER: f32 = 98.0
+const E_RELAY: f32 = 99.0
+const E_RTX: f32 = 100.0
+const E_RTUNE: f32 = 101.0
+fn radio_init(mut s: [f32]) { }
+fn radio_step(mut s: [f32], dt: f32) { }
+fn radio_near(mut s: [f32], press: bool, best: f32) -> bool { false }
+/// Called first from the workbench branch of base_shop (powered bench). True when you took the prompt (the radio can be built).
+fn radio_bench(mut s: [f32], o: u64, press: bool) -> bool { false }
+/// Called from kill_zombie: the chance of dropping a radio part.
+fn radio_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
+/// Called from update_pickups for a touched pickup slot o of `kind`. True when you handled it (pickup kind 9); you clear s[o] yourself.
+fn radio_touch(mut s: [f32], o: u64, kind: u64) -> bool { false }

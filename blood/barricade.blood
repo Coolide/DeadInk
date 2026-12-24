@@ -1,0 +1,19 @@
+namespace deadink
+// Barricades: craft kits from scrap at the workbench, board up the windows the dead climb out of, repair boards by hand, the dead tear boards down before they get out.
+// Owner: the barricade work package. Round 6 base: stubs only. Spare block XBAR 7424 to 7551 is yours. Events 88 to 95 are yours. H_NEAR kinds 50 to 59 are yours.
+const XBAR: u64 = 7424
+const E_BOARDHIT: f32 = 88.0
+const E_BOARDBREAK: f32 = 89.0
+const E_BOARDUP: f32 = 90.0
+const E_CRAFT: f32 = 91.0
+const E_BOARDFULL: f32 = 92.0
+fn bar_init(mut s: [f32]) { }
+fn bar_step(mut s: [f32], dt: f32) { }
+/// Called from shop() before the interactable table: standing at a window that has missing boards with a kit in hand. True when you took the prompt.
+fn bar_near(mut s: [f32], press: bool, best: f32) -> bool { false }
+/// Called from the workbench branch of base_shop (o = the interactable slot; it is powered) after the radio's hook: offer to craft a kit. True when you took the prompt.
+fn bar_bench(mut s: [f32], o: u64, press: bool) -> bool { false }
+/// Called at the end of spawn_at for every new zombie at (x, z): mark it as held at a barricaded window if it spawned at one.
+fn bar_spawned(mut s: [f32], o: u64, kind: u64, x: f32, z: f32) { }
+/// Called every tick for every live zombie slot o: a multiplier on its walking speed (0 while it is tearing down a board at its window, 1 otherwise).
+fn bar_speed(mut s: [f32], o: u64, dt: f32) -> f32 { 1.0 }

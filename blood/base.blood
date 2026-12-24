@@ -611,6 +611,9 @@ fn base_shop(mut s: [f32], o: u64, press: bool) {
         }
     } else if kind == 8 {
         // the workbench: stations_gate() has already stopped us unless it is powered (hold E, stations.blood). Nothing to do once the generator exists
+        if radio_bench(mut s, o, press) { return }
+        // priority at the bench: the generator when its four parts are in, then the radio (radio_bench), then a barricade kit for scrap (bar_bench)
+        if (s[H_GEN] > 0.5 || base_part_count(s) < 4) && bar_bench(mut s, o, press) { return }
         if s[H_GEN] < 0.5 {
             let n: u64 = base_part_count(s)
             let ready: bool = n == 4

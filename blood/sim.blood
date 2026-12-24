@@ -562,6 +562,11 @@ pub fn init(mut s: [f32], seed: u32) {
     base_init(mut s)
     stations_init(mut s)
     voice_init(mut s)
+    arsenal_init(mut s)
+    bar_init(mut s)
+    radio_init(mut s)
+    z2_init(mut s)
+    b2_init(mut s)
 }
 // ---------------------------------------------------------------- spawning
 fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
@@ -685,6 +690,8 @@ fn spawn_at(mut s: [f32], kind: u64, x: f32, z: f32) {
         s[H_BCD] = 2.5
         emit(mut s, E_BOSS, x, z, s[H_BKIND], tier, 0.0)
     }
+    z2_spawned(mut s, o, kind)
+    bar_spawned(mut s, o, kind, x, z)
 }
 fn spawn_one(mut s: [f32], kind: u64) {
     let (x, z) = pick_spawn(mut s, kind >= 2)
@@ -695,7 +702,8 @@ fn pick_kind(mut s: [f32]) -> u64 {
     let r: f32 = rnd(mut s)
     let pb: f32 = if w >= 4.0 { 0.04 + (w - 4.0).min(16.0) * 0.006 } else { 0.0 }
     let pr: f32 = if w >= 2.0 { 0.12 + (w - 2.0).min(14.0) * 0.02 } else { 0.0 }
-    if r < pb { 2 } else if r < pb + pr { 1 } else { 0 }
+    let k: u64 = if r < pb { 2 } else if r < pb + pr { 1 } else { 0 }
+    z2_pick_kind(mut s, k)
 }
 fn start_wave(mut s: [f32]) {
     s[H_WAVE] += 1.0
@@ -705,6 +713,7 @@ fn start_wave(mut s: [f32]) {
     s[H_SPAWNT] = 0.5
     s[H_BREAK] = 0.0
     emit(mut s, E_WAVE, 0.0, 0.0, w, count, 0.0)
+    z2_wave_start(mut s)
     if w.to_u64() % 5 == 0 { spawn_one(mut s, 3) }
 }
 // ---------------------------------------------------------------- guns in hand: three slots
@@ -873,6 +882,8 @@ fn kill_zombie(mut s: [f32], o: u64, dx: f32, dz: f32) {
     } else if r < 0.20 {
         pickup_add(mut s, 5.0, x, z, 0.0)
     }
+    z2_on_kill(mut s, o, kind, x, z)
+    radio_on_kill(mut s, kind, x, z)
     combat_on_kill(mut s, kind, x, z)
     base_on_kill(mut s, kind, x, z)
 }
@@ -939,6 +950,9 @@ fn shop(mut s: [f32]) {
     let press: bool = s[H_IN_USE] > 0.5 && s[H_USEPREV] < 0.5
     s[H_USEPREV] = s[H_IN_USE]
     if base_near_turret(mut s, press, best) { return }
+    if arsenal_near(mut s, press, best) { return }
+    if bar_near(mut s, press, best) { return }
+    if radio_near(mut s, press, best) { return }
     if bi == IN { return }
     let o: u64 = IB + bi * IS
     let kind: f32 = s[o]
@@ -1253,7 +1267,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
             let dx: f32 = px - x
             let dz: f32 = pz - z
             let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
-            let sp: f32 = s[o + 9] * combat_speed(s, o)
+            let sp: f32 = s[o + 9] * combat_speed(s, o) * r6_speed(mut s, o, kind, dt)
             // whom it wants: the hero, a turret that is nearer, or (saboteurs) the generator
             let tmode: u64 = base_target(mut s, o, kind, x, z, d)
             // which way: straight at the hero when nothing is in the way, otherwise along the flow field
@@ -1411,7 +1425,7 @@ fn update_pickups(mut s: [f32], dt: f32) {
                 s[o + 2] += dx / d * pull * dt
                 s[o + 3] += dz / d * pull * dt
             }
-            if s[o] != 0.0 && d < 0.95 && !scrap_touch(mut s, o, kind) {
+            if s[o] != 0.0 && d < 0.95 && !scrap_touch(mut s, o, kind) && !radio_touch(mut s, o, kind) {
                 s[o] = 0.0
                 let v: f32 = s[o + 4]
                 if kind == 0 {
@@ -1491,6 +1505,11 @@ fn tick(mut s: [f32], dt: f32) {
     combat_step(mut s, d)
     base_step(mut s, d)
     stations_step(mut s, d)
+    arsenal_step(mut s, d)
+    bar_step(mut s, d)
+    radio_step(mut s, d)
+    z2_step(mut s, d)
+    b2_step(mut s, d)
     update_pickups(mut s, d)
     waves(mut s, d)
     voice_step(mut s, d)

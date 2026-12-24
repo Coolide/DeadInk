@@ -1,0 +1,5 @@
+namespace deadink
+// The one place where the round 6 per-zombie hooks are combined, so sim.blood calls a single function.
+fn r6_speed(mut s: [f32], o: u64, kind: u64, dt: f32) -> f32 {
+    bar_speed(mut s, o, dt) * z2_speed(mut s, o, kind, dt)
+}

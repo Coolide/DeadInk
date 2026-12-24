@@ -1,0 +1,3 @@
+namespace deadink
+// Round 6 sound effects, ids 142 and up (sfx2 hands them over). Owner: the sfx3 work package. Round 6 base: stub. Ids 0 to 141 must stay byte-identical.
+pub fn sfx3(id: u32, mut out: [f32]) -> u32 { 0 }
