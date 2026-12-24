@@ -88,7 +88,11 @@ npm run pack          # builds dist/ (about 1.9 MB, about 30 files)
 npm run check:dist    # loads dist/ from a plain file server and checks that it plays
 ```
 
-Upload `dist/` to any static host (GitHub Pages, Netlify, Cloudflare Pages and similar). It has been checked from a plain `python3 -m http.server`; the named hosts are examples and are not tested here. Tested in Chromium only.
+Upload `dist/` to any static host. `check:dist` serves it from a plain `python3 -m http.server` under a sub-path (`/DeadInk/`), the way GitHub Pages does. Tested in Chromium only.
+
+**Play online:** https://coolide.github.io/DeadInk/
+
+To publish a new build: commit your changes, then `npm run deploy:pages`. It builds `dist/`, pushes it to the `gh-pages` branch and leaves your working copy alone. One-time setup on GitHub: Settings, Pages, Deploy from a branch, `gh-pages`, `/ (root)`.
 
 ## Checks
 
