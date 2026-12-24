@@ -15,7 +15,7 @@ const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for 
 const get = () => page.evaluate(() => { const f = window.DEADINK.state(); const r = (a, n) => Array.from(f.slice(a, a + n)).map((v) => +v.toFixed(2)); return { mode: window.DEADINK.mode, wave: f[9], alive: f[11], hp: +f[5].toFixed(0), maxhp: f[35], coins: f[7], gun: f[13], slot: f[36], slotG: r(64, 3), slotA: r(67, 3), slotP: r(73, 3), pap: f[29], perks: r(76, 4), zones: f[12], near: r(60, 4), boss: [f[32], f[33], f[84], f[88]], tele: f[92], px: +f[1].toFixed(1), pz: +f[2].toFixed(1) }; });
 const tap = async (code, ms = 140) => { await page.keyboard.down(code); await page.waitForTimeout(ms); await page.keyboard.up(code); await page.waitForTimeout(120); };
 const goto = async (x, z, coins, settle = 350) => { await set({ 1: x, 2: z, 7: coins, 5: 100, 40: 0, 41: 0 }); await page.waitForTimeout(settle); };
-const killAll = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 16] = 0; f[11] = 0; f[10] = 0; });
+const killAll = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 await page.mouse.move(1100, 450);
@@ -43,7 +43,7 @@ await goto(39.6, -8.7, 9000, 1800); console.log('near PAP', JSON.stringify((awai
 for (let i = 0; i < 3; i++) { const c = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' PAP ->', 'level=' + g.pap, 'cost=' + (c - g.coins), 'ammo', g.slotA[g.slot]); }
 // 8. boss wave 5: kill everything, jump to wave 4, let wave 5 start
 await goto(-8, 0, 500); await killAll(); await set({ 9: 4, 24: 0.05 }); await page.mouse.down(); await page.waitForTimeout(4200); await shot('f6-boss.png'); console.log('boss', JSON.stringify(await get()));
-await page.evaluate(() => { const f = window.DEADINK.state(); const o = 128 + (f[87] | 0) * 16; f[o + 2] = f[1] + 9; f[o + 3] = f[2] + 2; });
+await page.evaluate(() => { const f = window.DEADINK.state(); const o = 128 + (f[87] | 0) * 20; f[o + 2] = f[1] + 9; f[o + 3] = f[2] + 2; });
 for (let i = 0; i < 6; i++) { await set({ 5: 200 }); await page.waitForTimeout(1500); if (i === 2) await shot('f6b-boss.png'); }
 console.log('boss later', JSON.stringify(await get())); await page.mouse.up();
 // 9. pause

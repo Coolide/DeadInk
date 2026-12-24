@@ -1,0 +1,21 @@
+namespace deadink
+// Combat features: enemy health and damage scaling with caps, Pack-a-Punch level 3, bullet elements (fire, cryo, arc, blast),
+// scrap metal and the upgrade kiosks. Owner: the combat work package. The hooks below are called from sim.blood; fill them in.
+// Header slots 93 to 101 are yours. Events 24 to 39 are yours. Interactable kinds 4 (special ammo) and 5 (scrap upgrade) are yours. Pickup kind 7 is scrap.
+const H_SCRAP: u64 = 93
+const H_UPG_DMG: u64 = 94
+const H_UPG_RATE: u64 = 95
+const H_UPG_HP: u64 = 96
+const H_SPEC: u64 = 97
+const H_SPEC_N: u64 = 98
+// H_SPEC: the active special bullet type (0 none, 1 fire, 2 cryo, 3 arc, 4 blast). H_SPEC_N + t - 1 holds the rounds left of type t (98 to 101).
+fn combat_init(mut s: [f32]) { }
+fn combat_step(mut s: [f32], dt: f32) { }
+/// A zombie of this kind died at (x, z). Scrap drops go here.
+fn combat_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
+/// Speed multiplier for the zombie in slot o (cryo slows it).
+fn combat_speed(s: [f32], o: u64) -> f32 { 1.0 }
+/// The nearest interactable is of kind 4 or 5. Set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt, and buy on press.
+fn combat_shop(mut s: [f32], o: u64, press: bool) { }
+/// A bullet (slot bi in the bullet region) with an element has just hit the zombie in slot zo at (x, z), travelling along (ux, uz).
+fn combat_on_hit(mut s: [f32], bi: u64, zo: u64, x: f32, z: f32, ux: f32, uz: f32) { }

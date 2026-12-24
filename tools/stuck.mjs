@@ -21,14 +21,14 @@ const scenes = {
 const run = async (name, [hx, hz, pts], secs = 10) => {
   await page.evaluate(([hx, hz, pts]) => {
     const f = window.DEADINK.state(); f[1] = hx; f[2] = hz; f[40] = 0; f[41] = 0; f[11] = 0; f[10] = 0; f[24] = 9999; f[12] = 4;
-    for (let i = 0; i < 100; i++) f[128 + i * 16] = 0;
-    pts.forEach(([x, z], i) => { const o = 128 + i * 16; f[o] = 1; f[o + 1] = 0; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = 100; f[o + 7] = 0; f[o + 8] = 0; f[o + 9] = 2.4; f[o + 10] = .4; f[o + 11] = 0; f[o + 12] = 100; f[o + 13] = 0; f[o + 14] = 0; f[o + 15] = 1; });
+    for (let i = 0; i < 100; i++) f[128 + i * 20] = 0;
+    pts.forEach(([x, z], i) => { const o = 128 + i * 20; f[o] = 1; f[o + 1] = 0; f[o + 2] = x; f[o + 3] = z; f[o + 4] = 0; f[o + 5] = 0; f[o + 6] = 100; f[o + 7] = 0; f[o + 8] = 0; f[o + 9] = 2.4; f[o + 10] = .4; f[o + 11] = 0; f[o + 12] = 100; f[o + 13] = 0; f[o + 14] = 0; f[o + 15] = 1; });
     f[11] = pts.length; f[92] = 0;
   }, [hx, hz, pts]);
   let t = 0, first = null; const samples = [];
   while (t < secs) {
     await page.waitForTimeout(500); t += .5;
-    const r = await page.evaluate(([hx, hz, n]) => { const f = window.DEADINK.state(); f[5] = 150; f[1] = hx; f[2] = hz; let far = 0, worst = 0, alive = 0; for (let i = 0; i < n; i++) { const o = 128 + i * 16; if (f[o] === 0) continue; alive++; const d = Math.hypot(f[o + 2] - hx, f[o + 3] - hz); worst = Math.max(worst, d); if (d > 3) far++; } return { far, worst: +worst.toFixed(1), alive, tele: f[92] }; }, [hx, hz, pts.length]);
+    const r = await page.evaluate(([hx, hz, n]) => { const f = window.DEADINK.state(); f[5] = 150; f[1] = hx; f[2] = hz; let far = 0, worst = 0, alive = 0; for (let i = 0; i < n; i++) { const o = 128 + i * 20; if (f[o] === 0) continue; alive++; const d = Math.hypot(f[o + 2] - hx, f[o + 3] - hz); worst = Math.max(worst, d); if (d > 3) far++; } return { far, worst: +worst.toFixed(1), alive, tele: f[92] }; }, [hx, hz, pts.length]);
     samples.push(r); if (r.far === 0 && first === null) first = t;
   }
   const last = samples[samples.length - 1];
@@ -37,8 +37,8 @@ const run = async (name, [hx, hz, pts], secs = 10) => {
 };
 for (const [k, v] of Object.entries(scenes)) await run(k, v);
 // health bars: hurt a crowd, screenshot
-await page.evaluate(() => { const f = window.DEADINK.state(); const pts = [[-3, -4], [-1, -5], [1, -3.5], [3, -5], [-5, -3], [5, -2.5], [-2, 4], [2, 5], [0, -6]]; f[1] = 0; f[2] = 0; f[11] = 0; for (let i = 0; i < 100; i++) f[128 + i * 16] = 0;
-  pts.forEach(([x, z], i) => { const o = 128 + i * 16, kind = i % 3 === 2 ? 2 : i % 3; const hp = [60, 100, 220][kind]; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 6] = hp * [0.2, 0.55, 0.9, 0.4, 0.7, 1, 0.3, 0.6, 0.15][i]; f[o + 12] = hp; f[o + 9] = 0.1; f[o + 15] = 1; f[o + 10] = .4; }); f[11] = pts.length; f[5] = 9999; });
+await page.evaluate(() => { const f = window.DEADINK.state(); const pts = [[-3, -4], [-1, -5], [1, -3.5], [3, -5], [-5, -3], [5, -2.5], [-2, 4], [2, 5], [0, -6]]; f[1] = 0; f[2] = 0; f[11] = 0; for (let i = 0; i < 100; i++) f[128 + i * 20] = 0;
+  pts.forEach(([x, z], i) => { const o = 128 + i * 20, kind = i % 3 === 2 ? 2 : i % 3; const hp = [60, 100, 220][kind]; f[o] = 1; f[o + 1] = kind; f[o + 2] = x; f[o + 3] = z; f[o + 6] = hp * [0.2, 0.55, 0.9, 0.4, 0.7, 1, 0.3, 0.6, 0.15][i]; f[o + 12] = hp; f[o + 9] = 0.1; f[o + 15] = 1; f[o + 10] = .4; }); f[11] = pts.length; f[5] = 9999; });
 await page.waitForTimeout(700); await page.screenshot({ path: join(root, 'shots', 's1-healthbars.png') });
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');
 await browser.close(); server.close();

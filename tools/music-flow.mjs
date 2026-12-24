@@ -21,9 +21,9 @@ const durs = await page.evaluate(() => Object.fromEntries(Object.entries(window.
 const seen = [i0.cur]; for (let k = 0; k < ROT.length; k++) { await page.evaluate(() => { const s = window.DEADINK.sound; s.mpos = s.cur.dur - 2.5; }); await page.waitForTimeout(1500); const i = await info(); seen.push(i.cur); console.log('rotate', k, JSON.stringify(i)); }
 console.log('rotation order heard:', seen.join(' > ')); check(seen.every((t, j) => j === 0 || ROT[(ROT.indexOf(seen[j - 1]) + 1) % ROT.length] === t), 'each track hands over to the next one in ROTATION'); check(new Set(seen).size === ROT.length, 'the rotation visited all six tracks'); check(!seen.includes(CALM) && seen.every((t) => ROT.includes(t)), 'the rotation never plays the calm track');
 // boss: wave 4 -> 5
-await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 16] = 0; f[11] = 0; f[10] = 0; f[9] = 4; f[24] = 0.05; });
+await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; f[9] = 4; f[24] = 0.05; });
 await page.waitForTimeout(3500); const bi = await info(); console.log('boss on  ', JSON.stringify(bi)); check(bi.cur === BOSS, 'the boss track takes over'); check(await page.evaluate(() => window.DEADINK.sound.cur.src.loop), 'the boss track loops');
-await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 16] = 0; f[11] = 0; f[10] = 0; f[32] = 0; f[5] = 9999; });
+await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; f[32] = 0; f[5] = 9999; });
 await page.waitForTimeout(2500); const di = await info(); console.log('boss dead', JSON.stringify(di)); check(ROT.includes(di.cur), 'after the boss the rotation resumes');
 await page.keyboard.press('KeyM'); await page.waitForTimeout(2800); const mi = await info(); console.log('muted    ', JSON.stringify(mi)); check(mi.busGain < 0.01, 'mute silences the music bus');
 await page.close();

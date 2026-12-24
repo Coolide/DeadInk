@@ -7,6 +7,8 @@ import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } 
 import { loadBlood } from './sim.js';
 import { Sound, TRACK_NAMES } from './audio.js';
 import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
+import { createCombatFx } from './combatfx.js';
+import { createBaseFx } from './basefx.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X } from './layout.js';
 
@@ -28,7 +30,10 @@ const sound = new Sound(blood);
 stage = new Stage($('c'), { W: 800, H: 450, w: 800, h: 450, pixel: true, bw: 640, samples: 0, comb: 0, grain: 0, bleed: 0, levels: 31, look: { ghost: .05, glow: .26, sat: 1.18, exposure: 1.22 } }); sizeStage(); addEventListener('resize', sizeStage);
 const world = buildWorld(stage), scene = stage.scene, LAMPS = world.LAMPS;
 // Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
-const reinit = (seed) => { blood.init(seed); const f = blood.view(); world.colliders.slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); world.interactables.slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); };
+// the two feature modules (combat, base defense) get a context whose helpers are filled in lazily, because most of them are defined further down
+const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT };
+const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx);
+const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); };
 reinit(1);
 const bloodDecals = bloodField(stage, 130), shadows = blobShadows(stage, 170), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 const hero = makeHero(scene); let heroGun = '';
@@ -225,6 +230,7 @@ const MK = { KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's', KeyA: 'a', Arro
 addEventListener('keydown', (e) => {
   if (MK[e.code]) { keys[MK[e.code]] = true; e.preventDefault(); }
   if (e.code === 'Tab') { e.preventDefault(); if (mode === 'play') tabHeld = true; }
+  if (mode === 'play' && !learnOpen && (cfx.key(e, blood.view()) || bfx.key(e, blood.view()))) return;
   if (e.repeat) return;
   if (learnOpen) { if (e.code === 'ArrowRight' || e.code === 'KeyD') showLearnPage(learnPage + 1); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') showLearnPage(learnPage - 1); else if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyL' || e.code === 'Enter') closeLearn(); if (e.code !== 'KeyM' && e.code !== 'Minus' && e.code !== 'Equal') return; }
   else if (e.code === 'KeyL' && mode === 'title') { openLearn(); return; }
@@ -260,6 +266,7 @@ syncVols();
 let overReady = false, overAt = 0, shake = 0, freeze = 0, muzzleT = 0, hurtFx = 0, killFlash = 0, killX = 0, killZ = 0, boomT = 0, boomX = 0, boomZ = 0, boomCol = [1, .9, .4], clockT = 0, lastTs = performance.now(), acc = 0;
 let coinChain = 0, coinChainT = 0, coinAcc = 0, coinPopT = 0, camX = -12, camZ = 0, rageOn = false, bossOn = false, fovK = 0, lastGroan = 0, lastHeart = 0, hint = 0;
 function resetWorld() {
+  cfx.reset(); bfx.reset();
   for (const z of corpses) freeZ(z.z); corpses.length = 0; for (let i = 0; i < ZN; i++) if (slotZ[i]) { freeZ(slotZ[i]); slotZ[i] = null; }
   for (let i = 0; i < PN; i++) if (slotP[i]) { freeP(slotP[i]); slotP[i] = null; }
   P.life.fill(0); bloodDecals.clear(); blockOpen.fill(0); shutOpen = 0; for (const b of blocks) if (b) { b.visible = true; b.position.y = 0; } world.shut.position.y = 0;
@@ -290,6 +297,7 @@ function handleEvents(f) {
   const pan = (x) => clamp((x - camX) / 16, -1, 1);
   for (let i = 0; i < n; i++) {
     const o = EB + i * ES, t = f[o], x = f[o + 1], z = f[o + 2], a = f[o + 3], b = f[o + 4], c = f[o + 5];
+    if (t >= 24 && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c))) continue;
     if (t === EV.SHOT) {
       const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12][g];
       sound.play(GUN_NAMES[g] === 'flamer' ? 'flame' : GUN_NAMES[g], { pan: 0 });
@@ -400,7 +408,7 @@ function updateZombies(f, dt) {
       const su = clamp((clockT - bornZ[i]) / (siteZ[i] === 3 ? .9 : .62), 0, 1), e = su * su * (3 - 2 * su), site = su < 1 ? siteZ[i] : 0, born = site ? 1 : smooth01((clockT - bornZ[i]) / .4), fl = f[o + 7], isBoss = kind === 'pressman', bs = isBoss ? [1.6, 1.5, 1.75][f[H.BKIND] | 0] * (1 + .04 * Math.min(5, f[H.BTIER] | 0)) : 1, bst = isBoss ? f[H.BSTATE] : 0, wind = bst === 1 || bst === 2 || bst === 5 ? 1 + .07 * Math.sin(clockT * 34) : 1, sc = (.4 + .6 * born) * (1 + fl * 1.1) * bs * wind;
       let X = f[o + 2], Y = -(1 - born) * .6, Zp = f[o + 3], pitch = 0;
       if (site === 1) { Zp -= (1 - e) * 1.35; Y = (1 - e) * .85 + Math.sin(su * Math.PI) * .75; pitch = (1 - e) * .95; } else if (site === 2) { X -= (1 - e) * 1.35; Y = (1 - e) * .85 + Math.sin(su * Math.PI) * .75; pitch = (1 - e) * .95; } else if (site === 3) { Y = -(1 - e) * 1.8; pitch = (1 - e) * .35; }
-      z.g.position.set(X, Y, Zp); z.g.rotation.set(pitch, yawZ[i], 0, 'YXZ'); setOutline(z, i === aimTarget); z.g.scale.set(sc * (1 - fl * .8), sc, sc * (1 - fl * .8)); poseZombie(z, f[o + 8] / (kind === 'runner' ? 7.4 : 3.6), i);
+      z.g.position.set(X, Y, Zp); z.g.rotation.set(pitch, yawZ[i], 0, 'YXZ'); setOutline(z, i === aimTarget); z.g.scale.set(sc * (1 - fl * .8), sc, sc * (1 - fl * .8)); poseZombie(z, f[o + 8] / (kind === 'runner' ? 7.4 : 3.6), i); cfx.zombie(i, z, f); bfx.zombie(i, z, f);
       shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : kind === 'pressman' ? 1.7 * bs * 1.3 : .72);
     } else if (z) {
       const x = z.g.position.x, zz = z.g.position.z, kind = KINDS.indexOf(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
@@ -495,7 +503,8 @@ function updateHud(f, dt) {
   const px = f[H.PX], zn = f[H.ZONES] | 0, near = f[H.NEAR] | 0; let msg = '', buy = '';
   if (near) {
     const id = f[H.NEARID] | 0, price = f[H.NEARPRICE], fl = f[H.NEARFLAG] | 0, afford = fl & 1, ammo = fl & 2, maxed = fl & 4;
-    const name = near === 1 ? PERKS[id].name + ' ' + ROMAN[Math.min(4, (f[H.PERK + id] | 0) + 1)] : near === 2 ? GUN_LABEL[id] + (ammo ? ' AMMO' : '') : 'PACK-A-PUNCH ' + GUN_LABEL[f[H.GUN] | 0];
+    const nl = near > 3 ? (cfx.nearLabel(near, id, f, fl) || bfx.nearLabel(near, id, f, fl)) : null;
+    const name = nl ? nl.name : near === 1 ? PERKS[id].name + ' ' + ROMAN[Math.min(4, (f[H.PERK + id] | 0) + 1)] : near === 2 ? GUN_LABEL[id] + (ammo ? ' AMMO' : '') : 'PACK-A-PUNCH ' + GUN_LABEL[f[H.GUN] | 0];
     if (maxed) msg = name.replace(/ I+V?$| IV$/, '') + ' is maxed out'; else buy = `<div class="prompt${afford ? '' : ' poor'}">${BTN_KEYS('E')}<span class="pn">${name}</span><span class="pp"><svg width="26" height="26" viewBox="0 0 46 46"><circle cx="23" cy="23" r="20" fill="#f1c232" stroke="#05040c" stroke-width="5"/><circle cx="23" cy="23" r="12" fill="none" stroke="#a8761a" stroke-width="4"/></svg>${fmt(price)}</span></div>`;
   } else if (zn < 4) { const gx = gateX[zn - 1], pr = f[H.PRICE0 + zn - 1]; if (Math.abs(px - gx) < 9) msg = f[H.COINS] >= pr ? 'walk into the gate' : 'zone ' + (zn + 1) + ' gate costs ' + fmt(pr) + ' coins'; }
   if (performance.now() > msgLock) say(msg, buy);
@@ -537,7 +546,7 @@ function frame(ts) {
   if (sound.cur && sound.cur.track !== lastTrack) { lastTrack = sound.cur.track; if (mode === 'play') toast('♪', TRACK_NAMES[lastTrack] || ''); }
   if (mode === 'play') { hint += dt; if (hint > 14) el.keys.style.display = 'none'; sound.music(true, 1 + Math.min(f[H.WAVE] - 1, 16) * .004, f[H.BOSSHP] > 0, dt); }
   // visuals
-  shadows.reset(); updateHero(f, dt); updateZombies(f, dt); updateCorpses(dt); updatePickups(f, dt); updateGates(f, dt); updateParticles(dt); updateHud(f, dt);
+  shadows.reset(); updateHero(f, dt); updateZombies(f, dt); updateCorpses(dt); updatePickups(f, dt); updateGates(f, dt); updateParticles(dt); cfx.frame(dt, f); bfx.frame(dt, f); updateHud(f, dt); cfx.hud(f); bfx.hud(f);
   // camera: follow, lead toward the aim a little
   const aimLead = mode === 'play' ? 1.6 : 0, lx = f[H.IN_AX] - f[H.PX], lz = f[H.IN_AZ] - f[H.PZ], ll = Math.hypot(lx, lz) || 1, k = Math.min(1, dt * 4.5);
   const tx = clamp(f[H.PX] + lx / ll * aimLead + 3.2, -13, 44), tz = clamp(f[H.PZ] + lz / ll * aimLead * .6, -5.2, 5.2); camX += (tx - camX) * k; camZ += (tz - camZ) * k;
@@ -581,6 +590,6 @@ function frame(ts) {
 }
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
-window.DEADINK = { fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
+window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen

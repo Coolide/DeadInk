@@ -78,40 +78,56 @@ const H_BTIER: u64 = 88
 const H_FLOWOK: u64 = 90
 const H_FLOWZ: u64 = 91
 const H_TELE: u64 = 92
+// header slots 93 to 101 belong to combat.blood, 102 to 127 to base.blood (their names are defined there)
 // ---------------------------------------------------------------- regions
+// Round 4 layout. Pools grew and strides widened so the combat and base-defense features have room; flow field regions are last so the map can grow.
+// zombie slot: 0 alive, 1 kind, 2 x, 3 z, 4 vx, 5 vz, 6 hp, 7 hurt flash, 8 phase, 9 speed, 10..15 as before, 16 burn timer, 17 slow timer, 18 target mode (base), 19 spare
 const ZB: u64 = 128
 const ZN: u64 = 100
-const ZS: u64 = 16
-const BB: u64 = 1728
-const BN: u64 = 96
-const BS: u64 = 8
-const PB: u64 = 2496
-const PN: u64 = 64
+const ZS: u64 = 20
+// bullet: 0 alive, 1 x, 2 z, 3 vx, 4 vz, 5 life, 6 damage, 7 pierce, 8 element (0 none, 1 fire, 2 cryo, 3 arc, 4 blast), 9 owner (0 hero, 1 turret)
+const BB: u64 = 2128
+const BN: u64 = 128
+const BS: u64 = 10
+// pickup: 0 alive, 1 kind (0 coin, 1 ammo, 2 medkit, 3 rage, 4 shotgun, 5 flamer, 6 minigun, 7 scrap, 8 generator part), 2 x, 3 z, 4 value, 5 life, 6 spin, 7 spare
+const PB: u64 = 3408
+const PN: u64 = 96
 const PS: u64 = 8
-const EB: u64 = 3008
-const EN: u64 = 160
+const EB: u64 = 4176
+const EN: u64 = 256
 const ES: u64 = 6
-// props the player and the dead cannot walk through: x, z, half width, half depth (< 0: a circle of radius half width), turn about y, then cos and sin of the turn (filled in here)
-const CB: u64 = 3968
-const CN: u64 = 48
+// props the player and the dead cannot walk through: x, z, half width, half depth (< 0: a circle of radius half width), turn about y, then cos and sin of the turn (filled in by the sim)
+const CB: u64 = 5712
+const CN: u64 = 128
 const CS: u64 = 7
-// things you can buy by standing close and pressing use: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch), x, z, id, price
-const IB: u64 = 4304
-const IN: u64 = 16
+// things you can buy by standing close and pressing use: kind, x, z, id, price, spare.
+// kinds: 1 perk machine, 2 wall gun, 3 Pack-a-Punch, 4 special ammo (id 1 fire, 2 cryo, 3 arc, 4 blast), 5 scrap upgrade (id 0 caliber, 1 fire rate, 2 armor),
+//        6 turret dispenser, 7 turret ammo crate, 8 workbench, 9 generator pad
+const IB: u64 = 6608
+const IN: u64 = 40
 const IS: u64 = 6
-// the flow field: a 1 m grid over the arena. blocked flags for small and big walkers, distance to the hero for both, and a queue
+// turrets (owned by base.blood): 8 slots of 16 floats. The generator and other base state sit in the base block. XB is a spare block for whoever needs one.
+const TB: u64 = 6848
+const TN: u64 = 8
+const TS: u64 = 16
+const GB: u64 = 6976
+const GBN: u64 = 64
+const XB: u64 = 7040
+const XN: u64 = 1024
+// the flow field: a 1 m grid over the arena. blocked flags for small and big walkers, distance to the hero for both, distance to the generator, and a queue
 const GW: u64 = 70
 const GH: u64 = 23
 const NC: u64 = 1610
-const FB0: u64 = 4400
-const FB1: u64 = 6010
-const FD0: u64 = 7620
-const FD1: u64 = 9230
-const FQ: u64 = 10840
+const FB0: u64 = 8064
+const FB1: u64 = 9674
+const FD0: u64 = 11284
+const FD1: u64 = 12894
+const FD2: u64 = 14504
+const FQ: u64 = 16114
 const GX0: f32 = -20.0
 const GZ0: f32 = -11.5
 const INF: f32 = 9999.0
-pub const STATE_LEN: u64 = 12544
+pub const STATE_LEN: u64 = 17920
 // ---------------------------------------------------------------- events
 const E_SHOT: f32 = 1.0
 const E_HIT: f32 = 2.0
@@ -509,6 +525,8 @@ pub fn init(mut s: [f32], seed: u32) {
     s[H_GATE0] = -2.0
     s[H_GATE0 + 1] = 20.6
     s[H_GATE0 + 2] = 36.0
+    combat_init(mut s)
+    base_init(mut s)
 }
 // ---------------------------------------------------------------- spawning
 fn pickup_add(mut s: [f32], kind: f32, x: f32, z: f32, value: f32) {
@@ -599,6 +617,10 @@ fn spawn_at(mut s: [f32], kind: u64, x: f32, z: f32) {
     s[o + 13] = 0.0
     s[o + 14] = 0.0
     s[o + 15] = 1.0
+    s[o + 16] = 0.0
+    s[o + 17] = 0.0
+    s[o + 18] = 0.0
+    s[o + 19] = 0.0
     s[H_ALIVE] += 1.0
     emit(mut s, E_SPAWN, x, z, kind.to_f32(), 0.0, 0.0)
     if kind == 3 {
@@ -675,6 +697,8 @@ fn bullet_add(mut s: [f32], x: f32, z: f32, vx: f32, vz: f32, life: f32, dmg: f3
     s[o + 5] = life
     s[o + 6] = dmg
     s[o + 7] = pierce
+    s[o + 8] = 0.0
+    s[o + 9] = 0.0
 }
 fn fire(mut s: [f32]) {
     let g: u64 = gun_now(s)
@@ -790,6 +814,8 @@ fn kill_zombie(mut s: [f32], o: u64, dx: f32, dz: f32) {
     } else if r < 0.20 {
         pickup_add(mut s, 5.0, x, z, 0.0)
     }
+    combat_on_kill(mut s, kind, x, z)
+    base_on_kill(mut s, kind, x, z)
 }
 fn hurt_player(mut s: [f32], dmg: f32, fromx: f32, fromz: f32) {
     if s[H_HURT] > 0.0 || s[H_STATE] != 1.0 { return }
@@ -853,9 +879,14 @@ fn shop(mut s: [f32]) {
     s[H_NEARFLAG] = 0.0
     let press: bool = s[H_IN_USE] > 0.5 && s[H_USEPREV] < 0.5
     s[H_USEPREV] = s[H_IN_USE]
+    if base_near_turret(mut s, press) { return }
     if bi == IN { return }
     let o: u64 = IB + bi * IS
     let kind: f32 = s[o]
+    if kind > 3.5 {
+        if kind < 5.5 { combat_shop(mut s, o, press) } else { base_shop(mut s, o, press) }
+        return
+    }
     let id: u64 = s[o + 3].to_u64()
     let price: f32 = 0.0
     let maxed: bool = false
@@ -1006,6 +1037,7 @@ fn update_bullets(mut s: [f32], dt: f32) {
                                 s[zo + 4] += ux * push
                                 s[zo + 5] += uz * push
                                 emit(mut s, E_HIT, bx, bz, kind.to_f32(), ux, uz)
+                                if s[o + 8] > 0.5 { combat_on_hit(mut s, o, zo, bx, bz, ux, uz) }
                                 if s[o + 7] > 0.0 { s[o + 7] -= 1.0 } else { s[o] = 0.0 }
                             }
                             if s[zo] != 0.0 {
@@ -1157,7 +1189,7 @@ fn update_zombies(mut s: [f32], dt: f32) {
             let dx: f32 = px - x
             let dz: f32 = pz - z
             let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
-            let sp: f32 = s[o + 9]
+            let sp: f32 = s[o + 9] * combat_speed(s, o)
             // which way: straight at the hero when nothing is in the way, otherwise along the flow field
             if d > 1.6 && (tick + i) % 4 == 0 {
                 s[o + 15] = if line_clear(s, x, z, px, pz, r + 0.1) { 1.0 } else { 0.0 }
@@ -1367,6 +1399,8 @@ pub fn step(mut s: [f32], dt: f32) {
     weapons(mut s, d)
     update_bullets(mut s, d)
     update_zombies(mut s, d)
+    combat_step(mut s, d)
+    base_step(mut s, d)
     update_pickups(mut s, d)
     waves(mut s, d)
 }

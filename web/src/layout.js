@@ -1,5 +1,5 @@
 // Mirrors the constants at the top of blood/sim.blood. Blood owns the numbers; this file only names the slots.
-export const STATE_LEN = 12544;
+export const STATE_LEN = 17920;
 export const H = { T: 0, PX: 1, PZ: 2, PVX: 3, PVZ: 4, HP: 5, FACE: 6, COINS: 7, SCORE: 8, WAVE: 9, TOSPAWN: 10, ALIVE: 11, ZONES: 12, GUN: 13, TGUN: 14, TLEFT: 15, AMMO: 16, RES: 17,
   CD: 18, RELOAD: 19, RAGE: 20, RNG: 21, SPAWNT: 22, STATE: 23, BREAK: 24, HURT: 25, COMBO: 26, COMBOT: 27, KILLS: 28, LEVEL: 29, EVN: 30, RECOIL: 31, BOSSHP: 32, BOSSMAX: 33, LEFT: 34,
   MAXHP: 35, SLOT: 36, REGEN: 37,
@@ -7,9 +7,15 @@ export const H = { T: 0, PX: 1, PZ: 2, PVX: 3, PVZ: 4, HP: 5, FACE: 6, COINS: 7,
   PRICE0: 50, GATE0: 57, NEAR: 60, NEARID: 61, NEARPRICE: 62, NEARFLAG: 63,
   SLOTG: 64, SLOTA: 67, SLOTR: 70, SLOTP: 73, PERK: 76,
   BSTATE: 80, BTIME: 81, BDX: 82, BDZ: 83, BKIND: 84, BPHASE: 85, BCD: 86, BIDX: 87, BTIER: 88, TELE: 92 };
-export const ZB = 128, ZN = 100, ZS = 16, BB = 1728, BN = 96, BS = 8, PB = 2496, PN = 64, PS = 8, EB = 3008, EN = 160, ES = 6;
-export const CB = 3968, CN = 48, CS = 7;   // props the hero and the dead cannot walk through: x, z, half width, half depth (-1 = circle), turn (the sim adds cos and sin)
-export const IB = 4304, IN = 16, IS = 6;   // things you buy with the use key: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch), x, z, id, price
+export const ZB = 128, ZN = 100, ZS = 20, BB = 2128, BN = 128, BS = 10, PB = 3408, PN = 96, PS = 8, EB = 4176, EN = 256, ES = 6;
+export const CB = 5712, CN = 128, CS = 7;   // props the hero and the dead cannot walk through: x, z, half width, half depth (-1 = circle), turn (the sim adds cos and sin)
+export const IB = 6608, IN = 40, IS = 6;   // things you buy with the use key: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch, 4 special ammo, 5 scrap upgrade, 6 turret dispenser, 7 turret ammo, 8 workbench, 9 generator pad), x, z, id, price
+export const TB = 6848, TN = 8, TS = 16, GB = 6976, GBN = 64, XB = 7040, XN = 1024;   // turrets and the base block (base.blood), and a spare block
+// Header slots and events of the two feature packages live on their own lines, so the packages do not touch each other's lines.
+export const HC = { SCRAP: 93, UPG_DMG: 94, UPG_RATE: 95, UPG_HP: 96, SPEC: 97, SPEC_N: 98 };   // combat.blood: 93 to 101
+export const HB = { PARTS: 102, GEN: 103, GENHP: 104, GENMAX: 105, KITS: 106, TAMMO: 107, PLACE: 108, SABT: 109, SABN: 110 };   // base.blood: 102 to 127
+export const EV_C = {};   // combat events, ids 24 to 39
+export const EV_B = {};   // base events, ids 40 to 59
 export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21, SPLASH: 22, IMPACT: 23 };
 export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];
 export const GUN_LABEL = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];

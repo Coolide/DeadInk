@@ -1,0 +1,24 @@
+namespace deadink
+// Base defense: turrets, the generator, the workbench, the saboteurs that attack the generator, and zombies that attack turrets.
+// Owner: the base-defense work package. The hooks below are called from sim.blood; fill them in.
+// Header slots 102 to 127 are yours. Events 40 to 59 are yours. Interactable kinds 6 (turret dispenser), 7 (turret ammo), 8 (workbench), 9 (generator pad) are yours.
+// Pickup kind 8 is a generator part (value = part id). Zombie kind 4 is the saboteur. Regions: TB (turrets), GB (base block), FD2 (distance to the generator).
+const H_PARTS: u64 = 102
+const H_GEN: u64 = 103
+const H_GENHP: u64 = 104
+const H_GENMAX: u64 = 105
+const H_KITS: u64 = 106
+const H_TAMMO: u64 = 107
+const H_PLACE: u64 = 108
+const H_SABT: u64 = 109
+const H_SABN: u64 = 110
+// H_PARTS: bit mask of the generator parts collected. H_GEN: 0 not built, 1 built and carried, 2 installed and running, 3 installed but broken.
+// H_KITS: turret kits carried. H_TAMMO: turret ammo crates carried. H_PLACE: 1 while placing a turret. H_SABT: seconds to the next saboteur. H_SABN: saboteurs alive.
+fn base_init(mut s: [f32]) { }
+fn base_step(mut s: [f32], dt: f32) { }
+/// A zombie of this kind died at (x, z). Generator part drops go here.
+fn base_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
+/// The nearest interactable is of kind 6, 7, 8 or 9. Set H_NEAR, H_NEARID, H_NEARPRICE and H_NEARFLAG for the prompt, and act on press.
+fn base_shop(mut s: [f32], o: u64, press: bool) { }
+/// Placed turrets are not in the interactable table. Return true when a turret is the nearest thing and has been handled (prompt set, action done on press).
+fn base_near_turret(mut s: [f32], press: bool) -> bool { false }
