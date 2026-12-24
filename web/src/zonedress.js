@@ -32,7 +32,26 @@ export function dressZones(Z, g, o = {}) {
     P.bin(-18.6, 10.8); P.bin(-2.8, 10.55, 'bagK'); for (const x of [-15.2, -9.3, -7.4, -1.9]) P.bollard(x, 10.5, x > -9 ? 'yellow' : 'inkM');
   }
   // ================================================================ zone 2, main street: left in a hurry
-  function zone2() { }
+  function zone2() {
+    // suitcases dropped by people running for the east gate, one burst open; a teddy bear nobody went back for
+    P.suitcase(2.6, -1.5, .5, 'leather'); P.suitcase(3.4, -.9, -.4, 'denim', .56, .36, .18, .1); P.suitcase(12.2, 1.9, .3, 'redPl', .6, .4, .2); P.suitcase(15.9, -1.8, 1.9, 'bluePl', .54, .36, .18, -.08); P.suitcase(7.4, 4.1, -1.1, 'leather', .66, .42, .2);
+    P.cloth(13.1, 2.9, .5, .55, .42, .05, 'clothB'); P.cloth(12.6, 3.3, 2, .4, .3, .06, 'clothR'); P.cloth(16.6, -1.2, 1, .45, .35, .05, 'clothR'); P.teddy(8.4, 2.6, .7);
+    // a sandbag line that was never finished, and a few boxes of belongings
+    for (let i = 0; i < 7; i++) P.sandbag(12.2 + i * .52, 0, -5.9 + Math.sin(i * .8) * .35, .15 + i * .1, 1); P.sandbag(13.1, .18, -5.7, .5, .9); P.sandbag(15.4, 0, -4.4, 1.3); P.sandbag(10.9, 0, -5.0, -.4);
+    P.box(5.0, -6.3, .2, .55, .3, .4, 'cardPrint'); P.box(5.5, -5.7, -.5, .4, .22, .34, 'card'); P.box(17.0, 5.6, .9, .5, .26, .4, 'cardPrint'); P.box(1.4, 6.0, .1, .6, .2, .42, 'card'); P.box(1.6, 6.5, 0, .4, .12, .3, 'card', .2);
+    // the police car's litter: a riot shield, a megaphone, a cap; and tipped-over plastic barriers
+    P.board(8.2, 5.4, .5, .9, .55, 0, 0, 'galv'); P.pot(9.1, 5.5, 'inkC', .2, true); P.board(14.2, 7.0, 1.4, 1.1, .35, 0, 0, 'tape'); P.board(15.4, 7.5, 1.3, 1.1, .35, 0, 0, 'white');
+    // spilled shopping
+    for (let i = 0; i < 9; i++) { const a = i * 2.4; P.can(6.0 + Math.cos(a) * .5, -6.6 + Math.sin(a) * .35, a); } for (let i = 0; i < 5; i++) P.fruit(6.8 + i * .12, -6.9 + (i % 2) * .15, i % 2 ? 'orange' : 'apple'); P.bag(6.2, -6.2, .5, .7, 'bagG');
+    // bikes, pushchair wheels, a coil of cable
+    P.bike(5.4, 3.4, -.5); P.bike(18.0, 3.2, 1.2); P.coil(2.6, -8.9, 'cable', 2, .32, .03);
+    // bundles in front of the shops: yesterday's paper
+    P.bundle(2.5, -9.7, .1, .55, .36, .18); P.bundle(8.4, -9.8, -.1, .5, .34, .16); P.sheets(15.6, -9.5, .6, .46, .3, .06); P.bundle(15.0, -9.7, 0, .5, .34, .2);
+    litter(-1.2, 20, -9.3, 9.3, 24);
+    // south strip: parking meters, benches, dead planters, bins, a hydrant, bollards
+    for (const x of [3.2, 9.0, 13.6, 19.0]) P.meter(x, 10.55, .05); P.bench(1.6, 10.9, 0); P.bench(12.4, 10.9, 0); for (const x of [-.2, 7.9, 14.8, 18.0]) P.planter(x, 10.8, 0, true); P.bin(5.2, 10.8); P.bin(17.0, 10.6, 'bagK'); P.hydrant(10.8, 10.6);
+    for (const x of [1.0, 4.4, 8.5, 11.8, 15.4]) P.bollard(x, 10.5, x > 10 ? 'yellow' : 'inkM');
+  }
   // ================================================================ zone 3, the pressworks yard
   function zone3() { }
   // ================================================================ zone 4, the loading dock
