@@ -149,9 +149,9 @@ export const TOWER = { H: 8.6, MAST_DZ: -2.1, PLATFORM: 4.4, CABIN: [2.4, 2.25, 
  *           win (material of the lit window), tops: world heights of the lights, base: ground pad mesh holder }.
  */
 export function makeTower(parent) {
-  const g = group(parent), [CW, CH, CD] = TOWER.CABIN, mz = TOWER.MAST_DZ;
+  const g = group(parent), st = group(g), [CW, CH, CD] = TOWER.CABIN, mz = TOWER.MAST_DZ;   // st: everything that never moves (the shell merges it into a few meshes with batchStatic)
   // ---- the cabin
-  const plinth = new Build().ink('#8a8898'); bevel(plinth, CW + .3, .16, CD + .3, 0, .08, 0, .04); plinth.mesh(plainM(), g, { crease: 40 });
+  const plinth = new Build().ink('#8a8898'); bevel(plinth, CW + .3, .16, CD + .3, 0, .08, 0, .04); plinth.mesh(plainM(), st, { crease: 40 });
   const cm = mat({ map: cabinT(), glow: .06 });
   const cb = new Build().ink('#ffffff'), y0 = .16, hw = CW / 2, hd = CD / 2;
   // faces with their own part of the atlas: front, the two sides, the back (the side again) and the roof
@@ -159,38 +159,35 @@ export function makeTower(parent) {
   cb.region(...cell(256, 128, 122, 0, 78, 110)).quad([hw, y0, hd], [hw, y0, -hd], [hw, y0 + CH, -hd], [hw, y0 + CH, hd], 2, 3).quad([-hw, y0, -hd], [-hw, y0, hd], [-hw, y0 + CH, hd], [-hw, y0 + CH, -hd], 2, 3);
   cb.region(...cell(256, 128, 122, 0, 78, 110)).quad([hw, y0, -hd], [-hw, y0, -hd], [-hw, y0 + CH, -hd], [hw, y0 + CH, -hd], 4, 3);
   cb.region(...cell(256, 128, 202, 0, 54, 110)).quad([-hw - .08, y0 + CH, hd + .08], [hw + .08, y0 + CH, hd + .08], [hw + .08, y0 + CH, -hd - .08], [-hw - .08, y0 + CH, -hd - .08], 3, 2);
-  cb.mesh(cm, g, { crease: 40 });
+  cb.mesh(cm, st, { crease: 40 });
   const trim = new Build().ink('#3a3e4c'); for (const sx of [-1, 1]) for (const sz of [-1, 1]) trim.box(.1, CH + .06, .1, sx * (hw + .02), y0 + CH / 2, sz * (hd + .02));
   trim.box(CW + .22, .1, CD + .22, 0, y0 + CH + .03, 0); trim.ink('#e8b82a').box(CW + .24, .035, CD + .24, 0, y0 + CH - .12, 0);
   trim.ink('#4a4e5e').at(-.8, 0, -.5).tube(.08, .08, .45, 8, y0 + CH).ink('#262a36').tube(.12, .05, .08, 8, y0 + CH + .45).at();   // a roof vent with its cap
   trim.ink('#262a36').at(-.9, y0 + CH + .14, .2, 0, .4, 0).box(.5, .28, .36).at();            // an air conditioner box on the roof
-  trim.mesh(steelM(), g, { crease: 40 });
+  trim.mesh(steelM(), st, { crease: 40 });
   // a cable duct down the west corner and into the plinth
-  const duct = new Build().ink('#14141c').beam([-hw - .12, y0 + CH - .15, hd - .1], [-hw - .12, .2, hd - .1], .09, .09).beam([-hw - .12, .2, hd - .1], [-hw - .5, .08, hd + .3], .09, .09); duct.mesh(plainM(), g);
+  const duct = new Build().ink('#14141c').beam([-hw - .12, y0 + CH - .15, hd - .1], [-hw - .12, .2, hd - .1], .09, .09).beam([-hw - .12, .2, hd - .1], [-hw - .5, .08, hd + .3], .09, .09); duct.mesh(plainM(), st);
   // the lit window of the door (it glows warm only while the tower is on)
   const win = mat({ glow: .0, tint: '#ffcf80' }); new Build().ink('#ffffff').quad([-hw + .2, y0 + 1.46, hd + .012], [-hw + .37, y0 + 1.46, hd + .012], [-hw + .37, y0 + 1.7, hd + .012], [-hw + .2, y0 + 1.7, hd + .012]).mesh(win, g);
   // the sign: its own lit panel over the console, so it can glow (the painted one under it is the unlit frame)
   const sign = mat({ map: signLitT(), glow: 1.0, unlit: true, alpha: 'add', opacity: 0 });
   new Build().ink('#ffffff').quad([.0, y0 + 1.76, hd + .016], [.76, y0 + 1.76, hd + .016], [.76, y0 + 2.07, hd + .016], [.0, y0 + 2.07, hd + .016]).mesh(sign, g).renderOrder = 3;
   // ---- the console: a slanted box in front of the recess, with the radio slot, a dial, lamps and a screen
-  const con = group(g, .6, y0, hd + .02);
-  const cbody = new Build().ink('#ffffff');
-  cbody.region(0, 0, 1, 1).quad([-.5, 0, .0], [.5, 0, .0], [.5, .78, -.02], [-.5, .78, -.02]);   // the back plate (hidden)
-  cbody.mesh(plainM(), con);
+  const con = group(g, .6, y0, hd + .02), conSt = group(st, .6, y0, hd + .02);
   const cfront = new Build().ink('#ffffff'); cfront.quad([-.46, .64, .3], [.46, .64, .3], [.46, 1.0, .06], [-.46, 1.0, .06]);
-  cfront.mesh(mat({ map: consoleT(), glow: .12 }), con);
+  cfront.mesh(mat({ map: consoleT(), glow: .12 }), conSt);
   const csides = new Build().ink('#3a4054'); bevel(csides, .96, .62, .34, 0, .31, .16, .04); csides.ink('#262a36').box(1.0, .05, .38, 0, .64, .16).box(.05, .3, .3, -.5, .8, .12).box(.05, .3, .3, .5, .8, .12);
-  csides.mesh(steelM(), con, { crease: 40 });
+  csides.mesh(steelM(), conSt, { crease: 40 });
   // the lamps (green, amber, red) and the screen are separate materials the shell tints
   const lamps = [0, 1, 2].map((i) => { const m = lampMat(['#3ad06a', '#ffb23a', '#ff3a2a'][i], .15); new Build().ink('#ffffff').box(.065, .02, .02, -.285 + i * .1, .0, 0).mesh(m, con).position.set(0, .74, .27 - .004); return m; });
   const screen = mat({ map: tex(64, 24, (c) => { rect(c, 0, 0, 64, 24, '#04140c'); c.strokeStyle = '#4dff9a'; c.lineWidth = 1.2; c.beginPath(); for (let x = 0; x < 64; x++) { const y = 12 + Math.sin(x * .5) * 5 * Math.sin(x * .09) + Math.sin(x * 1.7) * 2; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); for (let y = 0; y < 24; y += 3) rect(c, 0, y, 64, 1, 'rgba(0,0,0,.35)'); }, { cap: 64 }), glow: .0, unlit: false, tint: '#7fffb0' });
   new Build().ink('#ffffff').quad([-.14, .0, 0], [.14, .0, 0], [.14, .1, -.0], [-.14, .1, 0]).mesh(screen, con).position.set(.1, .78, .275);
   // the radio set that sits in the slot once installed: the same field radio, upright
-  const radioSet = makeRadio(con); radioSet.g.position.set(-.26, .69, .2); radioSet.g.rotation.x = -.5; radioSet.g.scale.setScalar(1.15); radioSet.g.visible = false;
+  const radioSet = makeRadio(con); radioSet.g.position.set(-.17, .76, .21); radioSet.g.rotation.x = -.58; radioSet.g.scale.setScalar(1.25);   // lying in the slot of the slanted panel radioSet.g.visible = false;
   // ---- the mast: a tapering four-legged lattice, painted in red and white bands, with a platform, a dish and lights
-  const mast = group(g, 0, 0, mz), H = TOWER.H, W0 = .66, W1 = .2, N = 7, SEC = H / N, wAt = (y) => W0 + (W1 - W0) * Math.min(1, y / H);
+  const mast = group(g, 0, 0, mz), mastSt = group(st, 0, 0, mz), H = TOWER.H, W0 = .66, W1 = .2, N = 7, SEC = H / N, wAt = (y) => W0 + (W1 - W0) * Math.min(1, y / H);
   const lat = [new Build(), new Build()];   // [white bands, red bands]
-  const base = new Build().ink('#8a8898'); bevel(base, W0 * 2 + .5, .22, W0 * 2 + .5, 0, .11, 0, .05); base.mesh(plainM(), mast, { crease: 40 });
+  const base = new Build().ink('#8a8898'); bevel(base, W0 * 2 + .5, .22, W0 * 2 + .5, 0, .11, 0, .05); base.mesh(plainM(), mastSt, { crease: 40 });
   for (let s = 0; s < N; s++) {
     const y0s = .22 + s * (H - .22) / N, y1s = y0s + (H - .22) / N, wa = wAt(y0s), wb = wAt(y1s), b = lat[s % 2], c = s % 2 ? '#c8382e' : '#e4e0dc';
     b.ink(c);
@@ -200,7 +197,7 @@ export function makeTower(parent) {
       s % 2 ? b.beam([ax * wa, y0s, az * wa], [bx * wb, y1s, bz * wb], .042, .042) : b.beam([bx * wa, y0s, bz * wa], [ax * wb, y1s, az * wb], .042, .042);   // the diagonal
     }
   }
-  lat[0].mesh(mat({ glow: .12 }), mast, { crease: 40 }); lat[1].mesh(mat({ glow: .1 }), mast, { crease: 40 });
+  lat[0].mesh(mat({ glow: .11 }), mastSt, { crease: 40 }); lat[1].mesh(mat({ glow: .11 }), mastSt, { crease: 40 });
   // a ladder up the front-left leg, a platform with a rail, a lamp bracket, and the top whip
   const hw2 = new Build().ink('#2a2d38'); const wl = wAt(1) + .02;
   hw2.box(.04, H * .55, .04, -wl + .12, H * .55 / 2 + .2, wl + .04).box(.04, H * .55, .04, -wl + .32, H * .55 / 2 + .2, wl + .04); for (let k = 0; k < 14; k++) hw2.box(.2, .025, .025, -wl + .22, .5 + k * .3, wl + .04);
@@ -211,7 +208,7 @@ export function makeTower(parent) {
   hw2.ink('#c8d0dc').tube(.018, .01, 1.4, 6, H).ink('#2a2d38').tube(.05, .05, .2, 8, H - .1);                                                   // the whip antenna and its collar
   // a yagi on the west face of the platform: a boom with four elements
   hw2.ink('#9aa4b4').box(.04, .04, 1.1, -pw - .18, PY + .55, 0); for (let k = 0; k < 4; k++) hw2.box(.04, .04, .7 - k * .1, -pw - .18, PY + .55, -.45 + k * .3).at().box(.7 - k * .1, .03, .03, -pw - .18, PY + .55, -.45 + k * .3);
-  hw2.mesh(steelM(), mast, { crease: 40 });
+  hw2.mesh(steelM(), mastSt, { crease: 40 });
   // the dish: a bowl on a yoke, turning about the mast (yaw), looking out horizontally (+z) with a little lift
   const dish = group(mast, 0, PY + .62, pw + .02), pivot = group(dish, 0, 0, .16); pivot.rotation.x = Math.PI / 2 - .1;   // the bowl's axis (+y) points out along +z
   const rings = []; const R = .8, DEP = .3; for (let i = 0; i <= 7; i++) { const r = R * i / 7; rings.push(Build.ring(Math.max(.01, r), Math.max(.01, r), DEP * (i / 7) ** 2, 18)); }
@@ -224,39 +221,40 @@ export function makeTower(parent) {
   const beacon = lampMat('#ff3030', 1.6), beacon2 = lampMat('#ff3030', 1.3);
   new Build().ink('#ffffff').ball(.1, .1, .1, 8, 5).mesh(beacon, mast).position.set(0, H + .02, 0);
   new Build().ink('#ffffff').ball(.085, .085, .085, 8, 5).mesh(beacon2, mast).position.set(pw, PY + .62, pw);
-  const bracket = new Build().ink('#2a2d38').box(.06, .12, .06, 0, H - .06, 0); bracket.mesh(plainM(), mast);
-  return { g, mast, dish, pivot, bowl: bm, beacon, beacon2, lamps, screen, radioSet, sign, win, con, tops: { top: [0, H + .02, mz], mid: [pw, PY + .62, mz + pw], dish: [0, PY + .62, mz + pw] }, H, PY };
+  const bracket = new Build().ink('#2a2d38').box(.06, .12, .06, 0, H - .06, 0); bracket.mesh(plainM(), mastSt);
+  return { g, st, mast, dish, pivot, bowl: bm, beacon, beacon2, lamps, screen, radioSet, sign, win, con, tops: { top: [0, H + .02, mz], mid: [pw, PY + .62, mz + pw], dish: [0, PY + .62, mz + pw] }, H, PY };
 }
 // ---------------------------------------------------------------- a relay box: a steel cabinet on a plinth with a numbered door, a signal-bar panel, a lamp and an antenna stub
 /** Returns { g, lamp (material, tinted by the shell), tip (material of the antenna tip), cable (loose end: a dark cable that lies on the ground, hidden when wired) }. The front faces +z. About .8 x 1.5 m. */
 export function makeRelay(parent, n) {
-  const g = group(parent);
-  const pl = new Build().ink('#8a8898'); bevel(pl, 1.0, .12, .66, 0, .06, 0, .03); pl.mesh(plainM(), g, { crease: 40 });
+  const g = group(parent), st = group(g);   // st: the parts that never move (merged by the shell)
+  const pl = new Build().ink('#8a8898'); bevel(pl, 1.0, .12, .66, 0, .06, 0, .03); pl.mesh(plainM(), st, { crease: 40 });
   const body = new Build().ink('#5a6c7a'); bevel(body, .8, 1.2, .46, 0, .72, 0, .045);
-  body.mesh(plainM(), g, { crease: 50 });
+  body.mesh(plainM(), st, { crease: 50 });
   // the painted door: its own quad on the front face (the loft of a bevel would squeeze a texture into one eighth), 1.5 cm proud
-  const front = new Build().ink('#ffffff').quad([-.36, .16, .245], [.36, .16, .245], [.36, 1.28, .245], [-.36, 1.28, .245]); front.mesh(mat({ map: relayT(n), glow: .06 }), g);
+  const front = new Build().ink('#ffffff').quad([-.36, .16, .245], [.36, .16, .245], [.36, 1.28, .245], [-.36, 1.28, .245]); front.mesh(mat({ map: relayT(n), glow: .06 }), st);
   const top = new Build().ink('#3a3e4c'); bevel(top, .86, .06, .52, 0, 1.35, 0, .02); top.ink('#262a36').tube(.04, .04, .1, 8, 1.38).ink('#c8d0dc').tube(.016, .01, .9, 6, 1.48);   // roof, antenna foot, the whip
   top.ink('#4a4e5e').box(.08, .5, .04, -.43, .72, .0).box(.08, .5, .04, .43, .72, .0);   // side straps
-  top.mesh(steelM(), g, { crease: 40 });
+  top.mesh(steelM(), st, { crease: 40 });
   const lamp = lampMat('#ffb23a', .6); new Build().ink('#ffffff').ball(.06, .05, .06, 8, 5).mesh(lamp, g).position.set(.28, 1.42, .14);
-  const tip = lampMat('#7fe8ff', .5); new Build().ink('#ffffff').ball(.026, .026, .026, 6, 4).mesh(tip, g).position.set(0, 2.4, 0);
+  new Build().ink('#bfeaff').ball(.026, .026, .026, 6, 4).mesh(plainM(), st).position.set(0, 2.4, 0);   // the tip of the antenna (its glow is a sprite)
   // a loose cable end that lies on the ground beside it until the relay is wired
   const loose = new Build().ink('#14141c'); let px = .4, pz = .0; for (let i = 0; i < 6; i++) { const nx = px + .14, nz = pz + .09 + Math.sin(i * 1.3) * .06; loose.beam([px, .05, pz], [nx, .05, nz], .06, .05); px = nx; pz = nz; }
-  loose.ink('#e8b82a').box(.1, .08, .1, px + .04, .06, pz); const cable = loose.mesh(plainM(), g);
-  return { g, lamp, tip, cable };
+  loose.ink('#e8b82a').box(.1, .08, .1, px + .04, .06, pz); loose.mesh(plainM(), st);   // a spare length of cable with a plug lies beside the box
+  return { g, st, lamp };
 }
 /** A wooden wire pole with a cross-arm and two glass insulators. Returns { g, ins: [world-local positions of the insulators], top }. Not solid. */
 export function makePole(parent, h = 4.6) {
   const g = group(parent);
   const b = new Build().ink('#ffffff').tube(.1, .085, h, 8, 0); b.mesh(mat({ map: poleT(), glow: .04 }), g, { crease: 60 });
-  const h2 = new Build().ink('#4a3a26').box(1.1, .1, .1, 0, h - .35, 0).beam([-.4, h - .9, .06], [-.1, h - .4, .06], .04, .04).beam([.4, h - .9, .06], [.1, h - .4, .06], .04, .04);
-  for (const s of [-1, 1]) h2.ink('#7fd8c8').tube(.045, .03, .12, 8, h - .3).at(); h2.mesh(plainM(), g);
-  const ins = []; for (const s of [-.42, .42]) { new Build().ink('#7fd8c8').tube(.045, .03, .12, 8, 0).mesh(mat({ glow: .35 }), g).position.set(s, h - .3, 0); ins.push([s, h - .18, 0]); }
+  const h2 = new Build().ink('#4a3a26').box(1.1, .1, .1, 0, h - .35, 0).beam([-.4, h - .9, .06], [-.1, h - .4, .06], .04, .04).beam([.4, h - .9, .06], [.1, h - .4, .06], .04, .04); h2.mesh(plainM(), g);
+  const glass = new Build().ink('#7fd8c8'); for (const x of [-.42, .42]) glass.at(x, h - .3, 0).tube(.045, .03, .12, 8, 0).at(); glass.mesh(plainM(), g);
+  const ins = [[-.42, h - .18, 0], [.42, h - .18, 0]];
   return { g, ins, top: h };
 }
 /** A cable that droops between two points (world or parent space): beams in a catenary-ish curve. Returns the mesh; `pts` are on userData. */
-export function wireBetween(parent, a, b, sag = .5, width = .045, color = '#14141c') {
-  const N = 12, pts = []; for (let i = 0; i <= N; i++) { const u = i / N; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(u * Math.PI) * sag, a[2] + (b[2] - a[2]) * u]); }
-  const c = new Build().ink(color); for (let i = 0; i < N; i++) c.beam(pts[i], pts[i + 1], width, width); const m = c.mesh(plainM(), parent); m.userData.pts = pts; return m;
+export function wireBetween(parent, spans, color = '#14141c') {   // spans: [[a, b, sag, width], ...] in one mesh; `pts` of the first span are on userData (for the light that runs along it)
+  const N = 12, c = new Build().ink(color); let first = null;
+  for (const [a, b, sag = .5, width = .045] of spans) { const pts = []; for (let i = 0; i <= N; i++) { const u = i / N; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(u * Math.PI) * sag, a[2] + (b[2] - a[2]) * u]); } if (!first) first = pts; for (let i = 0; i < N; i++) c.beam(pts[i], pts[i + 1], width, width); }
+  const m = c.mesh(plainM(), parent); m.userData.pts = first; return m;
 }

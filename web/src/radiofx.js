@@ -6,6 +6,7 @@ import { decal } from './world.js';
 import { H, XRI, RD, EV_R, PB, PN, PS } from './layout.js';
 import { makeTower, makeRelay, makePole, makeRadio, radioPartModel, wireBetween, padTexture, ringTexture, PART_NAMES, PART_COLORS, SPEAKERS } from './radio_art.js';
 import { normalise, pieces, hintFor, gapsFor } from './radio_text.js';
+import { batchStatic } from './batch.js';
 import { voice } from './voice.js';
 const TAU = Math.PI * 2, rr = (a, b) => a + Math.random() * (b - a);
 const POLES = RD.POLES;   // a wire pole beside each relay (decoration, not solid)
@@ -67,7 +68,7 @@ export function createRadioFx(ctx) {
   let root = null, air2 = null, lastBegin = -1, built = false, ck = 0, t = 0;
   const S = () => air2 ||= new Sprites(900, ctx.scene);
   const begin = () => { const c = ctx.clock(); if (c !== lastBegin) { lastBegin = c; S().begin(); } return air2; };
-  const R = () => root ||= group(ctx.scene);
+  const R = () => { if (!root) { root = group(ctx.scene); root.userData.radio = true; } return root; };
   const snd = (name, o) => { try { const s = ctx.sound; if (s && s.ready && s.bufs && s.bufs[name]) s.play(name, o); } catch (e) { } };   // a name the sound package has not added is silent
   let tw = null, pad = null, ring = null, belt = null; const relays = [], poles = [], wires = [], partMeshes = [null, null, null];
   let script = normalise(null), scriptLoaded = false;
@@ -79,21 +80,23 @@ export function createRadioFx(ctx) {
   const build = () => {
     if (built) return; built = true;
     const parent = R();
-    tw = makeTower(parent); tw.g.position.set(RD.CABIN[0], 0, RD.CABIN[1]);
+    const tag = (n0) => { for (let i = n0; i < ctx.scene.children.length; i++) ctx.scene.children[i].userData.radio = true; };   // the merged meshes (tools/radio.mjs counts them)
+    let n0 = ctx.scene.children.length;
+    tw = makeTower(parent); tw.g.position.set(RD.CABIN[0], 0, RD.CABIN[1]); tw.g.updateMatrixWorld(true); batchStatic([tw.st], ctx.scene); tag(n0);   // the cabin, the console box, the mast and the platform never move: a handful of meshes instead of two dozen
     pad = decal(ctx.stage, padTexture(), RD.TOWER[0], RD.TOWER[1] + .1, 3.0, 2.3, 0, { glow: .22, opacity: .95, y: .034 }); pad.renderOrder = 2.4;
     ring = decal(ctx.stage, ringTexture(), RD.TOWER[0], RD.TOWER[1] + .1, 2.2, 2.2, 0, { glow: 1.2, opacity: .0, tint: '#7fe8ff', y: .037 }); ring.renderOrder = 2.5;
     for (let k = 0; k < 6; k++) {
       const r = makeRelay(parent, k + 1); r.g.position.set(RD.RELAYS[k][0], 0, RD.RELAYS[k][1]); relays.push(r);
-      const p = makePole(parent); p.g.position.set(POLES[k][0], 0, POLES[k][1]); poles.push(p); wires.push(null);
+      const p = makePole(parent); p.g.position.set(POLES[k][0], 0, POLES[k][1]); poles.push(p); wires.push(null); r.g.updateMatrixWorld(true); p.g.updateMatrixWorld(true); n0 = ctx.scene.children.length; batchStatic([r.st, p.g], ctx.scene); tag(n0);
     }
     belt = makeRadio(null);
   };
   const wireOf = (k) => {   // the cable of a wired relay: from the side of its cabinet up to the cross-arm of its pole, and a second span from the pole away to the east (off to the next pole)
     if (wires[k]) return wires[k];
     const [rx, rz] = RD.RELAYS[k], [px, pz] = POLES[k], gg = group(R());
-    const a = [rx + .43, .7, rz - .1], b = [px - .42, poles[k].top - .18, pz]; wireBetween(gg, a, [b[0], b[1], b[2]], .55, .05);
-    wireBetween(gg, [px + .42, poles[k].top - .18, pz], [px + 7, poles[k].top - 1.0, pz - 1.4], .5, .035);
-    wires[k] = { g: gg, pts: gg.children[0].userData.pts }; return wires[k];
+    const dir = rx < px ? 1 : -1, a = [rx + .43 * dir, .7, rz - .1], top = poles[k].top - .18;   // from the side of the box up to the near insulator of the pole, then on from the far one to the next pole
+    const m = wireBetween(gg, [[a, [px - .42 * dir, top, pz], .55, .05], [[px + .42 * dir, top, pz], [px + 7 * dir, top - 1.0, pz - 1.4], .5, .035]]);
+    wires[k] = { g: gg, pts: m.userData.pts }; return wires[k];
   };
   // ---- little effects
   const sparks = (x, y, z, n, c = [1, .8, .3], spd = 4, up = 3) => { for (let k = 0; k < n; k++) ctx.emit(3, x, y, z, rr(-spd, spd), rr(1, up + 3), rr(-spd, spd), rr(.25, .6), rr(.05, .1), c[0], c[1], c[2], 1, 14); };
@@ -187,15 +190,15 @@ export function createRadioFx(ctx) {
     // ---- the relays
     const wireSet = nextUnwired(f);
     for (let k = 0; k < 6; k++) {
-      const r = relays[k], [rx, rz] = RD.RELAYS[k], near2 = Math.abs(hx - rx) < 46; r.g.visible = poles[k].g.visible = near2; if (wires[k]) wires[k].g.visible = near2 && wired(f, k); if (!near2) continue;
-      const w = wired(f, k); relayFlash[k] = Math.max(0, relayFlash[k] - dt * 1.4); r.cable.visible = !w;
-      const lu = r.lamp.uniforms, tu = r.tip.uniforms, br = .5 + .5 * Math.sin(ck * 2.6 + k);
-      if (w) { lu.uTint.value.set(.3, 1, .5); lu.uGlow.value = .5 + 1.3 * br; tu.uTint.value.set(.45, .9, 1); tu.uGlow.value = .9 + .7 * br * (on ? 1 : .2); }
-      else if (installed) { const open = (f[H.ZONES] | 0) > k; lu.uTint.value.set(1, .65, .18); lu.uGlow.value = open ? .4 + 1.5 * br * br : .1; tu.uGlow.value = .05; }
-      else { lu.uTint.value.set(.8, .3, .2); lu.uGlow.value = .12; tu.uGlow.value = .0; }
+      const r = relays[k], [rx, rz] = RD.RELAYS[k], near2 = Math.abs(hx - rx) < 46; r.g.visible = near2; if (wires[k]) wires[k].g.visible = near2 && wired(f, k); if (!near2) continue;
+      const w = wired(f, k); relayFlash[k] = Math.max(0, relayFlash[k] - dt * 1.4);
+      const lu = r.lamp.uniforms, br = .5 + .5 * Math.sin(ck * 2.6 + k);
+      if (w) { lu.uTint.value.set(.3, 1, .5); lu.uGlow.value = .5 + 1.3 * br; }
+      else if (installed) { const open = (f[H.ZONES] | 0) > k; lu.uTint.value.set(1, .65, .18); lu.uGlow.value = open ? .4 + 1.5 * br * br : .1; }
+      else { lu.uTint.value.set(.8, .3, .2); lu.uGlow.value = .12; }
       lu.uGlow.value += relayFlash[k] * 2;
       if (w) { const wr = wireOf(k); wr.g.visible = true; const pts = wr.pts; if (on) for (let q = 0; q < 3; q++) { const u = (ck * .7 + q / 3 + k * .21) % 1, p = pts[Math.min(pts.length - 1, Math.floor(u * (pts.length - 1)))]; air.put(1, p[0], p[1] + .05, p[2], .26, .35, .9, 1, .9, { add: 1 }); } if (on && Math.random() < dt * 1.2) sparks(POLES[k][0] + .4, poles[k].top - .2, POLES[k][1], 1, [.5, .9, 1], 1.2, 1); }
-      if (w) air.put(1, rx + .28, 1.42, rz + .14, .5 + .3 * br, .3, 1, .5, .4 * (.5 + br), { add: 1 }); else if (installed && (f[H.ZONES] | 0) > k) air.put(1, rx + .28, 1.42, rz + .14, .55 + .3 * br, 1, .65, .2, .35 * br, { add: 1 });
+      if (w) { air.put(1, rx + .28, 1.42, rz + .14, .5 + .3 * br, .3, 1, .5, .4 * (.5 + br), { add: 1 }); air.put(1, rx, 2.4, rz, .36 + .2 * br * (on ? 1 : .2), .45, .9, 1, .5 + .4 * br * (on ? 1 : .2), { add: 1 }); } else if (installed && (f[H.ZONES] | 0) > k) air.put(1, rx + .28, 1.42, rz + .14, .55 + .3 * br, 1, .65, .2, .35 * br, { add: 1 });
       if (w && relayFlash[k] > 0) air.put(1, rx, 1.2, rz, 3.2 * relayFlash[k], .4, 1, .6, .5 * relayFlash[k], { add: 1 });
       holdRing(air, f, 2 + k, rx, rz, f[XRI.RPROG + k]);
     }
