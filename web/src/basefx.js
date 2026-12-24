@@ -291,7 +291,9 @@ export function createBaseFx(ctx) {
   function hudUpdate(f) {
     HUD ||= hudInit(); if (!HUD) return; const h = HUD, gs = f[HB.GEN] | 0, mask = f[HB.PARTS] | 0, kits = f[HB.KITS] | 0, crates = f[HB.TAMMO] | 0, tn = f[HB.TNUM] | 0, sab = f[HB.SABN] | 0;
     // part pips: only before the generator exists
-    const showParts = gs === 0; if (h.pips.style.display !== (showParts ? 'flex' : 'none')) h.pips.style.display = showParts ? 'flex' : 'none';
+    // the generator panel: parts only while Tab is held; once a generator exists its status, health and counts stay up (they matter during a fight)
+    const tab = ctx.hud.classList.contains('tabon'), showPanel = tab || gs >= 1; if (h.p.style.display !== (showPanel ? '' : 'none')) h.p.style.display = showPanel ? '' : 'none';
+    const showParts = gs === 0 && tab; if (h.pips.style.display !== (showParts ? 'flex' : 'none')) h.pips.style.display = showParts ? 'flex' : 'none';
     const ps = mask + ':' + showParts; if (ps !== h.pipSig) { h.pipSig = ps; h.pipC.forEach((c, i) => { const on = (mask >> i) & 1, g = c.getContext('2d'); g.clearRect(0, 0, 46, 40); g.save(); g.translate(23, 21); g.scale(1.7, 1.7); partGlyph(g, i, 0, 0, on); g.restore(); c.classList.toggle('on', !!on); c.title = PART_NAMES[i]; }); }
     // status and its health bar
     const sig = [gs, sab > 0, kits, crates, tn, Math.ceil(f[HB.GENHP])].join(',');

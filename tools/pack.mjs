@@ -8,6 +8,7 @@ const out = join(root, 'dist'), web = join(root, 'web'), three = join(root, 'nod
 for (const need of [join(web, 'wasm/deadink.wasm'), join(three, 'build/three.module.js')]) if (!existsSync(need)) { console.error('missing ' + need.replace(root, '') + ' (run npm install and npm run build:wasm)'); process.exit(1); }
 await rm(out, { recursive: true, force: true }); await mkdir(join(out, 'vendor/three/addons/utils'), { recursive: true });
 await copyFile(join(web, 'game.html'), join(out, 'index.html'));
+for (const f of ['icon.svg', 'icon-32.png', 'apple-touch-icon.png', 'icon-512.png']) await copyFile(join(web, f), join(out, f));   // the browser-tab logo (tools/icon.mjs draws it)
 for (const d of ['src', 'kit', 'fonts', 'wasm']) await cp(join(web, d), join(out, d), { recursive: true });
 if (existsSync(join(web, 'voice'))) await cp(join(web, 'voice'), join(out, 'voice'), { recursive: true });   // the hero voice clips (index.json and the mp3 files); the game also runs without them
 await copyFile(join(three, 'build/three.module.js'), join(out, 'vendor/three/three.module.js'));

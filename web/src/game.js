@@ -149,18 +149,13 @@ function chunks(x, z, dx, dz, n) { for (let i = 0; i < n; i++) emit(0, x, rr(.6,
 // ---------------------------------------------------------------- HUD: the /ps2 game HUD (radar, stars, gold title, round buttons) and /low-poly yellow captions
 const BTN_KEYS = (label) => { const wide = label.length > 1, w = wide ? 150 : 92; return `<svg class="btn${wide ? ' wide' : ''}" viewBox="0 0 ${w} 92"><${wide ? `rect x="3" y="6" width="${w - 6}" height="84" rx="40"` : 'circle cx="46" cy="50" r="43"'} fill="#05040c" opacity=".7"/><${wide ? `rect x="4" y="3" width="${w - 8}" height="80" rx="40"` : 'circle cx="46" cy="46" r="42"'} fill="#23233c" stroke="#8d90b4" stroke-width="4"/><path d="M${wide ? 24 : 14} 34a${wide ? 50 : 34} 30 0 0 1 ${wide ? 100 : 64} 0" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="5" stroke-linecap="round"/><text x="${w / 2}" y="${wide ? 62 : 64}" text-anchor="middle" font-family="Archivo Black" font-size="${wide ? 40 : 52}" fill="#f4f1ff">${label}</text></svg>`; };
 const heart = `<svg width="44" height="40" viewBox="0 0 44 40" style="flex:none;filter:drop-shadow(0 3px 0 #05040c)"><path d="M22 37C8 26 2 19 2 11 2 5 6 2 11 2c4 0 8 2 11 7 3-5 7-7 11-7 5 0 9 3 9 9 0 8-6 15-20 26z" fill="#e8303e" stroke="#05040c" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/><path d="M10 9c2-2 5-2 7 1" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/></svg>`;
-const tallyOf = (n) => { // chalk tally marks: groups of five, the fifth a slash
-  let out = '', x = 0, y = 0; const G = Math.floor(n / 5), rest = n % 5, mark = (i, sl) => i < 4 ? `<rect x="${x + i * 14}" y="${y}" width="6" height="44" rx="2" fill="#f2ece0"/>` : '';
-  const groups = Math.min(G + (rest ? 1 : 0), 10);
-  for (let g = 0; g < groups; g++) { const full = g < G, n4 = full ? 4 : rest; x = (g % 5) * 80; y = Math.floor(g / 5) * 56; for (let i = 0; i < n4; i++) out += `<rect x="${x + i * 14}" y="${y}" width="6" height="44" rx="2" fill="#f4ede0" stroke="#05040c" stroke-width="2"/>`; if (full) out += `<path d="M${x - 6} ${y + 36} L${x + 62} ${y + 6}" stroke="#e8382e" stroke-width="7" stroke-linecap="round"/>`; }
-  return `<svg width="410" height="${Math.ceil(groups / 5) * 56}" viewBox="0 0 410 ${Math.ceil(groups / 5) * 56}" style="overflow:visible">${out}</svg>`;
-};
 hud.innerHTML = `
  <div id="gh" style="inset:0"><div id="rage"></div><div id="vig"></div>
  <div id="ps2">
   <div id="tl" style="left:44px;top:26px;width:520px;display:flex;flex-direction:column;align-items:flex-start;gap:14px">
    <div id="zonecard"><div class="zk">ZONE <b id="zn">1</b> OF 6</div><div class="zv serif" id="zname">the plaza</div><div class="zdots"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
    <div id="perks" style="display:flex;gap:8px"></div>
+   <div id="toast" style="position:relative;min-height:38px"></div>
   </div>
   <div id="tr" style="right:44px;top:22px;width:520px;display:flex;flex-direction:column;align-items:flex-end;gap:10px">
    <div id="vitals">${heartIcon()}<div id="vbar"><i id="vfill"></i><svg class="ecg" viewBox="0 0 600 34" preserveAspectRatio="none"><path d="${'M0 17H40L46 17L52 7L58 27L64 17H76L82 13L90 17H150'.repeat(1)}" transform="translate(0 0)" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/><path d="M150 17H190L196 17L202 7L208 27L214 17H226L232 13L240 17H300" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/><path d="M300 17H340L346 17L352 7L358 27L364 17H376L382 13L390 17H450" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/><path d="M450 17H490L496 17L502 7L508 27L514 17H526L532 13L540 17H600" fill="none" stroke="#ffd9d9" stroke-width="2" stroke-linejoin="round"/></svg><span class="tk"></span></div><div class="num" id="hp">100</div><i class="drip" style="left:70px;animation-delay:.2s"></i><i class="drip" style="left:190px;animation-delay:1.6s"></i><i class="drip" style="left:280px;animation-delay:2.7s"></i></div>
@@ -171,8 +166,7 @@ hud.innerHTML = `
    <div id="threat"><span class="zk">THREAT</span><div id="skulls"></div></div>
    <div class="serif" id="combo" style="font-size:38px;display:none"></div>
   </div>
-  <div id="wavebox" style="left:36px;bottom:30px;width:520px">
-   <div id="tally" style="position:absolute;left:4px;bottom:150px;opacity:.95"></div>
+  <div id="wavebox" style="left:36px;bottom:62px;width:520px">
    <div id="waveN" class="wn">1</div>
    <div id="waveLeft" class="cap sm" style="position:absolute;left:8px;bottom:0"></div>
   </div>
@@ -184,11 +178,11 @@ hud.innerHTML = `
   <div id="keys" class="serif" style="left:290px;width:790px;bottom:24px;text-align:center;font-size:24px;line-height:2.3">${BTN_KEYS('W')}${BTN_KEYS('A')}${BTN_KEYS('S')}${BTN_KEYS('D')} Move &nbsp; ${BTN_KEYS('CLICK')} Fire &nbsp; ${BTN_KEYS('E')} Buy<br>${BTN_KEYS('R')} Reload &nbsp; ${BTN_KEYS('1')}${BTN_KEYS('2')}${BTN_KEYS('3')} Guns &nbsp; ${BTN_KEYS('Q')} Next &nbsp; ${BTN_KEYS('M')} Music</div>
   <div id="banner"></div>
  </div>
- <div id="cap" style="inset:0"><div id="msg" style="left:0;width:1600px;bottom:226px;text-align:center"></div><div id="toast" style="left:44px;top:200px"></div><div id="pops" style="inset:0;overflow:hidden"></div></div>
+ <div id="cap" style="inset:0"><div id="msg" style="left:0;width:1600px;bottom:226px;text-align:center"></div><div id="pops" style="inset:0;overflow:hidden"></div></div>
  <svg id="aim" viewBox="0 0 1600 900"><line id="aimline" x1="0" y1="0" x2="0" y2="0" stroke="#000" stroke-opacity=".5" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/><line id="aimline2" x1="0" y1="0" x2="0" y2="0" stroke="#fff21a" stroke-opacity=".85" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/></svg>
  <div id="cross"><svg viewBox="-21 -21 42 42"><circle r="14" fill="none" stroke="#000" stroke-width="5" stroke-opacity=".7"/><circle class="r" r="14" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#000" stroke-width="5" stroke-opacity=".7"/><path class="r" d="M0-21V-9M0 9V21M-21 0H-9M9 0H21" stroke="#fff" stroke-width="2.4"/><rect x="-2" y="-2" width="4" height="4" fill="#fff21a" stroke="#000" stroke-width="1.5"/></svg></div></div>
  <div id="tab" class="screen"></div><div id="title" class="screen"></div><div id="over" class="screen"></div><div id="pausescr" class="screen"></div><div id="learn" class="screen"></div>`;
-const el = Object.fromEntries(['waveN', 'waveLeft', 'tally', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'vfill', 'vitals', 'skulls', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'gh', 'zn', 'zname', 'zonecard', 'toast', 'hp', 'tab', 'learn'].map((k) => [k, $(k)]));
+const el = Object.fromEntries(['waveN', 'waveLeft', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'vfill', 'vitals', 'skulls', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'gh', 'zn', 'zname', 'zonecard', 'toast', 'hp', 'tab', 'learn'].map((k) => [k, $(k)]));
 const put = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
 const sty = (e, k, v) => { const c = e._s || (e._s = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };   // style write only when the value changed (the browser re-styles on every write, even of the same value)
 const ZNAMES = ZONE_NAMES, GNAMES = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];
@@ -552,8 +546,8 @@ let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1, lastWaveShown = -1,
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 function updateHud(f, dt) {
   const wv = f[H.WAVE] | 0;
-  if (wv !== lastWaveShown) { lastWaveShown = wv; put(el.waveN, wv); el.tally.innerHTML = tallyOf(wv); el.waveN.classList.remove('wavepulse'); void el.waveN.offsetWidth; el.waveN.classList.add('wavepulse'); }
-  const showTab = tabHeld && mode === 'play'; if (showTab !== el.tab._on) { el.tab._on = showTab; el.tab.classList.toggle('on', showTab); } if (showTab) { const sg = statsStrip(f, true); if (sg !== tabSig) { tabSig = sg; el.tab.innerHTML = `<div class="tabbox"><div class="serif" style="font-size:44px;text-align:center;margin-bottom:18px">still breathing</div>${sg}</div>`; } }
+  if (wv !== lastWaveShown) { lastWaveShown = wv; put(el.waveN, wv); el.waveN.classList.remove('wavepulse'); void el.waveN.offsetWidth; el.waveN.classList.add('wavepulse'); }
+  const showTab = tabHeld && mode === 'play'; if (showTab !== el.tab._on) { el.tab._on = showTab; el.tab.classList.toggle('on', showTab); hud.classList.toggle('tabon', showTab); } if (showTab) { const sg = statsStrip(f, true); if (sg !== tabSig) { tabSig = sg; el.tab.innerHTML = `<div class="tabbox"><div class="serif" style="font-size:44px;text-align:center;margin-bottom:18px">still breathing</div>${sg}</div>`; } }
   put(el.waveLeft, f[H.BREAK] > 0 ? 'next wave in ' + Math.ceil(f[H.BREAK]) : (f[H.LEFT] | 0) + ' left');
   const heat = clamp(Math.ceil(wv / 2), 1, 5); if (heat !== starsLit) { if (heat > starsLit && starsLit) { const g = SKULLS[heat - 1]; g.classList.remove('skpop'); void g.getBoundingClientRect(); g.classList.add('skpop'); } starsLit = heat; SKULLS.forEach((q, i) => q.classList.toggle('on', i < heat)); }
   put(el.coins, '$' + String(Math.floor(f[H.COINS])).padStart(6, '0'));
