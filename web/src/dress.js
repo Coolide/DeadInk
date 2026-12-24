@@ -49,7 +49,7 @@ function cone(S, x, z, rot, g, tilt = 0) {
   pipe(r.ink('#ff6a1c'), [0, .03, 0], [0, .2, 0], .15, 8, .105); pipe(r.ink('#ece6da'), [0, .2, 0], [0, .31, 0], .105, 8, .082); pipe(r.ink('#ff6a1c'), [0, .31, 0], [0, .5, 0], .082, 8, .04); S.at();
 }
 function kerb(S, x, z, rot, g, L = 1.6) {
-  S.at(x, 0, z, rot); const b = S.b(PLAIN()); prism(b.ink('#8e8c9a'), [[-.2, 0], [.2, 0], [.2, .1], [.14, .2], [-.14, .2], [-.2, .1]], L);
+  S.at(x, 0, z, rot); const b = S.b(PLAIN()); prism(b.ink('#6c6a7a'), [[-.2, 0], [.2, 0], [.2, .1], [.14, .2], [-.14, .2], [-.2, .1]], L);
   for (const s of [-1, 1]) { b.ink('#e0a41e'); b.box(.3, .012, .3, 0, .206, s * (L / 2 - .17)); b.ink('#1c1a24'); b.box(.3, .013, .06, 0, .207, s * (L / 2 - .17)); b.box(.3, .013, .06, 0, .207, s * (L / 2 - .29)); } S.at();
 }
 function rubble(S, x, z, rot, g, n = 7) {
@@ -76,7 +76,7 @@ function cablerun(S, x, z, rot, g, L = 4) {
   S.at();
 }
 function hoseline(S, x, z, rot, g) {
-  S.at(x, 0, z, rot); const r = S.b(PLAIN(), 50).ink('#6a2824'); let px = 0, pz = 0;
+  S.at(x, 0, z, rot); const r = S.b(PLAIN(), 50).ink('#2e3a4a'); let px = 0, pz = 0;
   for (let i = 1; i <= 6; i++) { const a = i * .5, nx = px + .3, nz = Math.sin(a) * .5; pipe(r, [px, .06, pz], [nx, .06, nz], .06, 6); px = nx; pz = nz; }
   lathe(r.ink('#8a8e9c'), [[.07, .0], [.07, .14], [.03, .14]], 8, px, pz); S.at();
 }

@@ -140,6 +140,10 @@ function paintSide(g, x, y, w, h, D, seed) {
   words(g, `${D.code} ${(400000 + seed * 91357) % 999999} 4`, w * .2, h - 22, 11, 'rgba(240,236,224,.85)', { max: w * .34 }); words(g, '22G1', w * .88, h - 22, 11, 'rgba(240,236,224,.8)', { max: 40 });
   for (let i = 0; i < 9; i++) { const sx = rnd() * w, L = 12 + rnd() * 50; shade(g, sx, 10, 2 + rnd() * 3, L, 'rgba(110,52,20,.55)', 'rgba(110,52,20,0)'); }   // rust runs from the top rail
   for (let i = 0; i < 6; i++) { const sx = rnd() * w, sy = 14 + rnd() * (h - 30); rect(g, sx, sy, 8 + rnd() * 26, 4 + rnd() * 10, `rgba(0,0,0,${.06 + rnd() * .1})`); }   // dents and scuffs
+  for (let i = 0; i < 3; i++) { const px = 14 + rnd() * (w - 70), pw = 26 + rnd() * 44, ph = h * (.26 + rnd() * .3), py = 12 + rnd() * (h - ph - 26); rect(g, px, py, pw, ph, `rgba(${rnd() < .5 ? '255,255,255' : '0,0,0'},.10)`); rect(g, px, py, pw, 1, 'rgba(0,0,0,.28)'); rect(g, px, py + ph, pw, 1, 'rgba(255,255,255,.14)'); }   // repainted panels
+  for (let i = 0; i < 5; i++) { const dx = 10 + rnd() * (w - 30), dy = 16 + rnd() * (h - 44), r = 6 + rnd() * 10; shade(g, dx - r, dy - r * .6, r * 2, r * 1.2, 'rgba(255,255,255,.16)', 'rgba(0,0,0,.26)'); rect(g, dx - r, dy - r * .6, r * 2, 1, 'rgba(0,0,0,.32)'); rect(g, dx - r * .8, dy + r * .6, r * 1.6, 1, 'rgba(255,255,255,.22)'); }   // dents with a dark top lip and a lit lower lip
+  for (let i = 0; i < 16; i++) blot(g, rnd() * w, h - 14 + rnd() * 8, 4 + rnd() * 9, 0x7a3a18, .5); blot(g, 4, 10, 11, 0x7a3a18, .55); blot(g, w - 4, 10, 11, 0x7a3a18, .55); blot(g, w * .5, 6, 14, 0x7a3a18, .3);   // rust at the foot, at the corners and along the top rail
+  rect(g, w * .62, h * .52, 20, 9, 'rgba(30,28,36,.55)'); words(g, 'CSC', w * .62 + 10, h * .52 + 4.5, 8, 'rgba(235,232,220,.85)', { max: 18 });                 // the safety approval plate
   speckle(g, 0, 0, w, h, 260, .22, .12, 2); grime(g, 0, 0, w, h, 30, .2); g.restore();
 }
 function paintEnd(g, x, y, w, h, door) {
@@ -194,6 +198,11 @@ function paintSteel(g, x, y, w, h) {
   g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); rect(g, 0, 0, w, h, '#a4a8b6'); shade(g, 0, 0, w, h, 'rgba(255,255,255,.2)', 'rgba(0,0,0,.2)');
   for (let i = 0; i < 12; i++) shade(g, rnd() * w, 0, 3, h * (.3 + rnd() * .6), 'rgba(110,56,26,.45)', 'rgba(110,56,26,0)'); speckle(g, 0, 0, w, h, 140, .3, .12, 1); grime(g, 0, 0, w, h, 14, .24); g.restore();
 }
+function paintPlate(g, x, y, w, h) {                  // the data panel on a wagon's solebar: tare, load, number
+  g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); rect(g, 0, 0, w, h, '#26242c'); rect(g, 1, 1, w - 2, 1, 'rgba(255,255,255,.2)');
+  words(g, 'TARE 24.6 T', w * .2, 8, 9, '#e8e2d2', { max: 46 }); words(g, 'LOAD 62 T', w * .2, 18, 9, '#e8e2d2', { max: 46 }); words(g, '31 70 4821 903-6', w * .66, 9, 10, '#f2e6c0', { max: 72 }); rect(g, w * .45, 15, w * .5, 2, '#c8302a'); words(g, 'HLWY RAIL', w * .7, 20, 6, '#c8c4b4', { max: 50 });
+  speckle(g, 0, 0, w, h, 40, .3, .1, 1); g.restore();
+}
 function paintHazard(g, x, y, w, h) { g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); rect(g, 0, 0, w, h, '#1c1a24'); hazardRect(g, 0, 0, w, h, 9, 1); speckle(g, 0, 0, w, h, 60, .3, .1, 1); g.restore(); }
 
 /** Shelf-packs cells {id, w, h, paint(g, x, y, w, h)} into an atlas W wide. Returns { map, R } with R[id] = the uv region. */
@@ -203,6 +212,22 @@ export function packAtlas(W, cells, o = {}) {
   const map = tex(W, H, (g) => { rect(g, 0, 0, W, H, '#8a8a96'); for (const c of cells) c.paint(g, c.x, c.y, c.w, c.h); }, { cap: Math.round(Math.max(W, H) * (o.squeeze ?? .55)), ...(o.tex || {}) });
   return { map, R, W, H };
 }
+/** Small signs that live in the yard atlas (so they cost no draw call of their own): key -> [label, background, ink, second line] */
+export const ATLAS_SIGNS = { visitors: ['ALL VISITORS', '#c8282c', '#f4efe0', 'REPORT HERE'], gate4: ['GATE 4', '#1c1a24', '#ffd23a', ''], crane: ['CRANE', '#1c1a24', '#ffd23a', 'KEEP CLEAR'], fire: ['FIRE', '#c8302a', '#f4efe0', ''],
+  dock1: ['DOCK 1', '#1c1a24', '#ffd23a', ''], dock2: ['DOCK 2', '#1c1a24', '#ffd23a', ''], dock3: ['DOCK 3', '#1c1a24', '#ffd23a', ''], danger: ['DANGER', '#c8282c', '#f4efe0', 'OVERHEAD LOAD'], track: ['TRACK', '#e0a41e', '#1c1a24', 'KEEP CLEAR'] };
+function paintSignCell(g, x, y, w, h, label, bg, fg, sub) {
+  g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); rect(g, 0, 0, w, h, bg); g.strokeStyle = fg; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6);
+  words(g, label, w / 2, sub ? 14 : h / 2, sub ? 16 : 20, fg, { max: w - 14 }); if (sub) words(g, sub, w / 2, 27, 8, fg, { max: w - 16 }); speckle(g, 0, 0, w, h, 30, .3, .1, 1); grime(g, 0, 0, w, h, 4, .3); g.restore();
+}
+/** A sign from the atlas, facing 'pz', 'nz', 'px' or 'nx' (the same facings as signPanel). */
+export function atlasSign(S, key, x, y, z, w, h, facing) {
+  const Y = yardAtlas(), b = S.b(Y.mat).ink('#ffffff'), hw = w / 2, hh = h / 2; b.region(...Y.R['sg_' + key]);
+  if (facing === 'pz') b.quad([x - hw, y - hh, z], [x + hw, y - hh, z], [x + hw, y + hh, z], [x - hw, y + hh, z]);
+  else if (facing === 'nz') b.quad([x + hw, y - hh, z], [x - hw, y - hh, z], [x - hw, y + hh, z], [x + hw, y + hh, z]);
+  else if (facing === 'px') b.quad([x, y - hh, z + hw], [x, y - hh, z - hw], [x, y + hh, z - hw], [x, y + hh, z + hw]);
+  else b.quad([x, y - hh, z - hw], [x, y - hh, z + hw], [x, y + hh, z + hw], [x, y + hh, z - hw]);
+  b.region(0, 0, 1, 1); return b;
+}
 let yardAtlasMemo = null;
 /** The yard atlas and the regions in it. */
 export function yardAtlas() {
@@ -211,7 +236,9 @@ export function yardAtlas() {
   cells.push({ id: 'door', w: 112, h: 120, paint: (g, x, y, w, h) => paintEnd(g, x, y, w, h, true) }, { id: 'blank', w: 112, h: 120, paint: (g, x, y, w, h) => paintEnd(g, x, y, w, h, false) },
     { id: 'croof', w: 224, h: 90, paint: paintRoof }, { id: 'tar', w: 230, h: 180, paint: paintTar }, { id: 'clad', w: 128, h: 64, paint: paintClad }, { id: 'roller', w: 80, h: 90, paint: paintRoller },
     { id: 'planks', w: 70, h: 60, paint: paintPlanks }, { id: 'tank', w: 70, h: 60, paint: paintTank }, { id: 'box', w: 70, h: 36, paint: paintBox }, { id: 'steel', w: 70, h: 36, paint: paintSteel },
-    { id: 'hazard', w: 64, h: 30, paint: paintHazard }, { id: 'white', w: 40, h: 30, paint: (g, x, y, w, h) => rect(g, x, y, w, h, '#ffffff') });
+    { id: 'hazard', w: 64, h: 30, paint: paintHazard }, { id: 'white', w: 40, h: 30, paint: (g, x, y, w, h) => rect(g, x, y, w, h, '#ffffff') },
+    { id: 'plate', w: 128, h: 24, paint: paintPlate });
+  for (const [k, [label, bg, fg, sub]] of Object.entries(ATLAS_SIGNS)) cells.push({ id: 'sg_' + k, w: 96, h: 36, paint: (g, x, y, w, h) => paintSignCell(g, x, y, w, h, label, bg, fg, sub) });
   const A = packAtlas(640, cells, { squeeze: .5 });
   return yardAtlasMemo = { map: A.map, R: A.R, mat: bmat(A.map), matEnv: bmat(A.map, { env: .25 }) };
 }
@@ -232,13 +259,59 @@ export function container(S, x, y0, z, rot, design, o = {}) {
   for (const sx of [-1, 1]) for (const sy of [0, 1]) for (const sz of [-1, 1]) cbox(p, .24, .22, .24, sx * (W / 2 - .1), sy ? Hh - .1 : .1, sz * (Dp / 2 - .1), { c: .04 });    // corner castings
   p.ink('#4a4854'); for (const zz of [-.9, -.3, .3, .9]) { p.box(.06, 2.3, .07, W / 2 + .035, 1.3, zz); p.box(.1, .12, .1, W / 2 + .06, 1.0, zz); }   // locking rods and cams on the door end
   p.box(.08, .1, Dp - .2, W / 2 + .03, .2, 0); p.box(.08, .1, Dp - .2, W / 2 + .03, 2.4, 0);
+  containerGear(S, W, Hh, Dp, D, R, o);
   S.at(); return D;
+}
+/** raised ribs on a flat face: n vertical ridges (a crest of width w and depth d) from y0 to y1, spread over x0..x1 at z0. dir = +1 faces +z, -1 faces -z */
+export function ribs(b, x0, x1, y0, y1, z0, dir, n, d = .035, w = .09) {
+  for (let i = 0; i < n; i++) {
+    const cx = x0 + (i + .5) * (x1 - x0) / n, xs = [cx - w * .8, cx - w * .4, cx + w * .4, cx + w * .8], zs = [z0, z0 + dir * d, z0 + dir * d, z0], o = dir > 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+    for (let k = 0; k < 3; k++) { const a = o[k], c = o[k + 1]; b.quad([xs[a], y0, zs[a]], [xs[c], y0, zs[c]], [xs[c], y1, zs[c]], [xs[a], y1, zs[a]]); }
+  }
+  return b;
+}
+function containerGear(S, W, Hh, Dp, D, R, o) {
+  const Y = yardAtlas(), rb = S.b(Y.mat).region(...R.white).ink(D.base);
+  for (const dz of [-1, 1]) { rb.ink(dz > 0 ? D.base : D.band); ribs(rb, -W / 2 + .3, W / 2 - .3, .3, Hh - .3, dz * (Dp / 2 + .004), dz, 28, .035, .1); }
+  rb.region(0, 0, 1, 1);
+  const p = S.b(PLAIN()); p.ink('#3a3844');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(.13, Hh - .3, .1, sx * (W / 2 - .09), Hh / 2, sz * (Dp / 2 + .01));        // the corner posts
+  p.ink('#2a2830'); for (const sz of [-1, 1]) for (const x of [-1.15, 1.15]) p.box(.5, .12, .05, x, .27, sz * (Dp / 2 + .03));     // forklift pockets
+  p.ink('#4a4854'); for (const sz of [-1, 1]) { p.box(W - .5, .1, .08, 0, Hh - .09, sz * (Dp / 2 + .02)); p.box(W - .5, .1, .08, 0, .12, sz * (Dp / 2 + .02)); }   // top and bottom side rails
+  p.ink('#c8c4b4'); p.box(.04, .22, .16, W / 2 + .06, 1.2, .74); p.ink('#e8e2d2'); p.box(.04, .16, .3, W / 2 + .06, 1.9, -.3);          // a seal and the data plate on the door end
+  p.ink('#3a3844'); for (const sz of [-.9, .9]) for (const y of [.5, 1.2, 2.0]) p.box(.08, .1, .1, W / 2 + .05, y, sz);                     // door hinges
+}
+
+
+/** what hangs under and round a wagon: brake gear, axleboxes and springs, round buffer heads, coupling hooks and chain links, air hoses, hand brake, number plates */
+function wagonGear(S, p) {
+  const Y = yardAtlas(), R = Y.R, tank = p.kind === 'tank'; S.at(p.x, 0, p.z, p.rot);
+  const pl = S.b(PLAIN()), rd = S.b(PLAIN(), 50), pt = S.b(Y.mat).ink('#ffffff');
+  // under the floor: the brake reservoir and cylinder between the bogies, and the rods that run to each bogie
+  pipe(rd.ink('#5a5864'), [-.9, .36, .38], [.5, .36, .38], .2, 10); pipe(rd.ink('#4a4854'), [-.5, .38, -.4], [.3, .38, -.4], .16, 8);
+  pl.ink('#3a3844'); cbox(pl, .5, .2, .3, 1.0, .38, -.38, { c: .03 }); pl.box(3.2, .04, .05, 0, .5, .12); pl.box(.04, .04, .6, 1.4, .5, 0); pl.box(.04, .04, .6, -1.4, .5, 0);
+  // each wheelset: axleboxes outside the wheels with a leaf spring over them
+  for (const sx of [-2.05, 2.05]) for (const sz of [-1, 1]) { for (const ax of [-.65, .65]) cbox(pl.ink('#26242c'), .26, .22, .16, sx + ax, .43, sz * 1.0, { c: .03 }); pl.ink('#4a4854'); pl.box(1.5, .04, .1, sx, .62, sz * .98); pl.box(1.1, .04, .1, sx, .66, sz * .98); pl.box(.06, .2, .06, sx - .72, .52, sz * .98); pl.box(.06, .2, .06, sx + .72, .52, sz * .98); }
+  // the buffer heads are round discs on the rods, and the coupling is a hook with chain links between the wagons
+  const e = S.b(PLAIN(), 50);
+  for (const sx of [-1, 1]) {
+    const coupled = tank ? sx > 0 : sx < 0, hx = sx * (coupled ? 3.27 : 3.45);
+    for (const sz of [-.8, .8]) pipe(e.ink('#7a7884'), [hx - sx * .04, .76, sz], [hx + sx * .03, .76, sz], .2, 10);
+    pl.ink('#2a2830'); cbox(pl, .5, .1, .16, sx * 3.35, .5, 0, { c: .02 }); pl.ink('#4a4854'); cbox(pl, .12, .12, .3, sx * 3.5, .5, 0, { c: .02 });
+    if (coupled) { e.ink('#3a3844'); for (let k = 0; k < 3; k++) pipe(e, [sx * (3.2 + k * .06), .56, -.07], [sx * (3.2 + k * .06), .56, .07], .08, 8); }
+    e.ink('#6a2824'); pipe(e, [sx * 3.3, .62, -.5], [sx * 3.4, .5, -.58], .035, 6); pipe(e.ink('#e0a41e'), [sx * 3.4, .5, -.58], [sx * 3.42, .38, -.58], .045, 6);    // the air hose
+  }
+  // the hand brake: a staff with a wheel at one end, and the data plates on the solebars
+  const hb = S.b(PLAIN(), 50); hb.ink('#5a5864'); pipe(hb, [-2.95, .9, -1.1], [-2.95, 1.7, -1.1], .03, 6);
+  for (let k = 0; k < 4; k++) { const a = k * .785; pipe(hb, [-2.95 - Math.cos(a) * .17, 1.72, -1.1 - Math.sin(a) * .17], [-2.95 + Math.cos(a) * .17, 1.72, -1.1 + Math.sin(a) * .17], .02, 4); }
+  pt.region(...R.plate); pt.quad([-1.0, .56, 1.012], [1.0, .56, 1.012], [1.0, .76, 1.012], [-1.0, .76, 1.012]); pt.quad([1.0, .56, -1.012], [-1.0, .56, -1.012], [-1.0, .76, -1.012], [1.0, .76, -1.012]); pt.region(0, 0, 1, 1);
+  S.at();
 }
 
 export function tankWagon(S, p) {
   const Y = yardAtlas(), R = Y.R; S.at(p.x, 0, p.z, p.rot); const f = S.b(PLAIN());
   cbox(f.ink('#2c2a34'), 6.2, .3, 2.0, 0, .66, 0, { c: .04 }); cbox(f, 6.1, .14, .5, 0, .5, 0, { c: .03 }); f.ink('#6a2a2a'); for (const sx of [-1, 1]) cbox(f, .24, .42, 2.4, sx * 3.0, .76, 0, { c: .04 });
-  f.ink('#4a4854'); for (const sx of [-1, 1]) for (const sz of [-.8, .8]) { pipe(S.b(PLAIN(), 40).ink('#3a3844'), [sx * 3.1, .76, sz], [sx * 3.38, .76, sz], .15, 8); cbox(f, .08, .3, .3, sx * 3.42, .76, sz, { c: .02 }); }
+  f.ink('#4a4854'); for (const sx of [-1, 1]) for (const sz of [-.8, .8]) { pipe(S.b(PLAIN(), 40).ink('#3a3844'), [sx * 3.1, .76, sz], [sx * (sx > 0 ? 3.2 : 3.38), .76, sz], .15, 8); cbox(f, .08, .3, .3, sx * (sx > 0 ? 3.24 : 3.42), .76, sz, { c: .02 }); }
   for (const sx of [-2.05, 2.05]) { cbox(f.ink('#22202a'), 1.9, .26, 1.8, sx, .4, 0, { c: .04 }); for (const ax of [-.65, .65]) for (const sz of [-.88, .88]) wheel(S, sx + ax, .43, sz, .43); }
   const t = S.b(Y.mat, 50).ink('#ffffff'); t.region(...R.tank); pipe(t, [-2.7, 1.6, 0], [2.7, 1.6, 0], .85, 16); t.region(0, 0, 1, 1);
   const r = S.b(PLAIN(), 50).ink('#24222c'); for (const x of [-2.2, -.75, .75, 2.2]) pipe(r, [x - .06, 1.6, 0], [x + .06, 1.6, 0], .89, 16);
@@ -246,17 +319,17 @@ export function tankWagon(S, p) {
   const g = S.b(Y.mat); g.region(...R.steel); cbox(g.ink('#7a7e8c'), 4.6, .05, .5, 0, 2.5, 0, { c: .01, all: R.steel, noEdge: true }); g.ink('#3a3844'); for (const x of [-2.2, 0, 2.2]) for (const z of [-.25, .25]) g.box(.05, .45, .05, x, 2.75, z);
   g.ink('#8a8e9a'); g.box(4.6, .04, .04, 0, 2.98, -.25); g.box(4.6, .04, .04, 0, 2.98, .25);
   for (const z of [-.18, .18]) g.box(.05, 1.8, .05, 3.15, 1.6, z); for (let k = 0; k < 6; k++) g.box(.05, .05, .4, 3.15, .8 + k * .3, 0);   // a ladder on the end
-  S.at();
+  wagonGear(S, p); S.at();
 }
 export function flatWagon(S, p) {
   const Y = yardAtlas(), R = Y.R; S.at(p.x, 0, p.z, p.rot); const f = S.b(PLAIN());
   cbox(f.ink('#2c2a34'), 6.2, .3, 2.0, 0, .66, 0, { c: .04 }); f.ink('#6a2a2a'); for (const sx of [-1, 1]) cbox(f, .24, .42, 2.4, sx * 3.0, .76, 0, { c: .04 });
-  for (const sx of [-1, 1]) for (const sz of [-.8, .8]) { pipe(S.b(PLAIN(), 40).ink('#3a3844'), [sx * 3.1, .76, sz], [sx * 3.38, .76, sz], .15, 8); cbox(f.ink('#4a4854'), .08, .3, .3, sx * 3.42, .76, sz, { c: .02 }); }
+  for (const sx of [-1, 1]) for (const sz of [-.8, .8]) { pipe(S.b(PLAIN(), 40).ink('#3a3844'), [sx * 3.1, .76, sz], [sx * (sx < 0 ? 3.2 : 3.38), .76, sz], .15, 8); cbox(f.ink('#4a4854'), .08, .3, .3, sx * (sx < 0 ? 3.24 : 3.42), .76, sz, { c: .02 }); }
   for (const sx of [-2.05, 2.05]) { cbox(f.ink('#22202a'), 1.9, .26, 1.8, sx, .4, 0, { c: .04 }); for (const ax of [-.65, .65]) for (const sz of [-.88, .88]) wheel(S, sx + ax, .43, sz, .43); }
   const d = S.b(Y.mat).ink('#ffffff'); cbox(d, 6.4, .2, 2.5, 0, .9, 0, { c: .04, reg: { py: R.planks, pz: R.steel, nz: R.steel, px: R.steel, nx: R.steel }, edge: R.steel, edgeInk: '#4a4854', nu: 3 });
   f.ink('#4a4854'); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { f.box(.1, .9, .1, sx * 3.05, 1.45, sz * 1.2); }
   f.ink('#5a5864'); f.box(.08, .08, 1.6, 3.1, 1.2, 0); f.box(.05, 1.3, .05, -3.0, 1.55, 1.1); pipe(S.b(PLAIN(), 40).ink('#6a2a2a'), [-3.0, 2.2, 1.1 - .2], [-3.0, 2.2, 1.1 + .2], .32, 10);
-  const [cx, cz] = rotPt(p.x, p.z, p.rot, 0, 0); container(S, cx, 1.0, cz, p.rot, p.design ?? 3); S.at();
+  const [cx, cz] = rotPt(p.x, p.z, p.rot, 0, 0); container(S, cx, 1.0, cz, p.rot, p.design ?? 3); wagonGear(S, p); S.at();
 }
 
 const SIGNS = new Map();

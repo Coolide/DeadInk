@@ -22,7 +22,7 @@ page.on('response', (r) => r.status() >= 400 && log.push('HTTP ' + r.status() + 
 const set = (o) => page.evaluate((o) => { const f = window.DEADINK.state(); for (const [k, v] of Object.entries(o)) f[+k] = v; }, o);
 const kill = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) f[128 + i * 20] = 0; f[11] = 0; f[10] = 0; });
 const addZombies = (pts) => page.evaluate((pts) => { const f = window.DEADINK.state(); pts.forEach(([x, z, k], i) => { const o = 128 + i * 20; f.set([1, k || 0, x, z, 0, 0, [10, 10, 40, 400][k || 0], 0, i, [1.9, 4, 1.5, 2.3][k || 0] * .8, .4, 0, 40, 0, 0, 1, 0, 0, 0, 0], o); }); f[11] = pts.length; }, pts);
-await page.goto(`${base}/web/game.html?px=2`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
+await page.goto(`${base}/web/game.html?px=2${arg('q', '') === true ? '' : arg('q', '')}`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await page.mouse.move(1100, 420);
 const calm = () => set({ 12: 6, 5: 100000, 35: 100000, 24: 99999, 9: 1, 7: 99999, 40: 0, 41: 0 });
 const goto = async (x, z, wait = 2100) => { await set({ 1: x, 2: z, 3: 0, 4: 0, 5: 100000 }); await page.waitForTimeout(wait); };
@@ -48,7 +48,7 @@ for (const [name, x, z] of stops) {
 }
 // ---- high 3/4 views from a fixed camera: [name, camera pos, look at, fov]
 const hi = [['h5-sw', [44, 26, 22], [58, 0, 0]], ['h5-se', [76, 26, 22], [64, 0, 0]], ['h5-top', [62, 50, 4], [62, 0, 0]], ['h6-sw', [70, 26, 22], [84, 0, 0]], ['h6-se', [106, 26, 22], [92, 0, 0]], ['h6-top', [88, 50, 4], [88, 0, 0]]];
-const closeUps = [['c5-rails', [60, 7, 15.5], [62, 0, 8.6]], ['c5-containers', [52, 8, 7], [56, 0, -1]], ['c5-crane', [47, 8, 1], [51.4, 0, -8.5]], ['c5-warehouse', [58, 8, 11], [64, 0, 3]], ['c5-forklift', [52, 6, 14], [55, 0, 8.7]],
+const closeUps = [['c5-rails', [60, 13, 15.5], [62, 0, 8.6]], ['c5-containers', [52, 8, 7], [56, 0, -1]], ['c5-crane', [58, 9, 1], [51.8, 0, -8.4]], ['c5-warehouse', [58, 8, 11], [64, 0, 3]], ['c5-forklift', [52, 12, 14.5], [55, 0, 8.7]],
   ['c6-channel', [82, 7, 9], [86, 0, 0]], ['c6-pit', [90, 8, 10], [96.5, 0, 0]], ['c6-slag', [94, 6, 12], [98.2, 0, 5.8]], ['c6-furnace-n', [80, 8, -1], [85, 0, -7]], ['c6-west-gate', [77, 7, 8], [76, 0, 0]]];
 await kill(); await goto(60, 0, 300);
 const camAt = async (name, pos, look, fov = 42) => { await page.evaluate(([pos, look, fov]) => window.DEADINK.camera({ pos, look, fov }), [pos, look, fov]); await page.waitForTimeout(1300); await snap(name); };
