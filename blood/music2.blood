@@ -1223,6 +1223,38 @@ test "the bass-boosted track has the most low end, and the bright inspirational 
     assert s11 < 0.5
     assert s9 > s11 + 0.25
 }
+test "the mono bass pass keeps left plus right, takes a low side tone out and leaves a high side tone alone" {
+    let n: u64 = 24000
+    let out: Vec<f32> = blank(n * 2)
+    let d: Vec<f32> = blank(n * 2)
+    let sum0: Vec<f32> = blank(n)
+    for i in 0..n {
+        let t: f32 = i.to_f32() / 48000.0
+        let side: f32 = 0.4 * (TAU * 50.0 * t).sin() + 0.4 * (TAU * 2000.0 * t).sin()   // a 50 Hz and a 2 kHz tone, opposite in the two ears
+        let mid: f32 = 0.2 * (TAU * 100.0 * t).sin()                                      // a 100 Hz tone, the same in both
+        out[i * 2] = mid + side
+        out[i * 2 + 1] = mid - side
+        sum0[i] = 2.0 * mid
+    }
+    m2_monobass(mut out, mut d, n, 0.035)
+    let worst: f32 = 0.0
+    for i in 0..n { let e: f32 = (out[i * 2] + out[i * 2 + 1] - sum0[i]).abs(); if e > worst { worst = e } }
+    assert worst < 0.0001
+    // the side of whole cycles in the middle of the buffer: 8 cycles of 50 Hz, 320 of 2 kHz
+    let lo: f32 = 0.0
+    let hi: f32 = 0.0
+    for q in 0..7680 {
+        let i: u64 = 8640 + q
+        let t: f32 = i.to_f32() / 48000.0
+        let sd: f32 = (out[i * 2] - out[i * 2 + 1]) * 0.5
+        lo += sd * (TAU * 50.0 * t).sin()
+        hi += sd * (TAU * 2000.0 * t).sin()
+    }
+    lo = lo * 2.0 / 7680.0
+    hi = hi * 2.0 / 7680.0
+    assert lo.abs() < 0.04
+    assert hi > 0.39 && hi < 0.41
+}
 test "tracks 13 and over are not tracks, and a stem id renders its track without the master" {
     let buf: Vec<f32> = blank(4400000)
     assert music(mut buf, 13) == 0
