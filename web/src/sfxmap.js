@@ -76,6 +76,7 @@ export const SFX6 = {   // name: id
   hound_patter: 223, hound_patter2: 224, dog_round: 225, maxammo_take: 226, burner_hiss: 227, burner_boom: 228, burner_boom2: 229, fire_pool: 230,
   helmet_crack: 231, warden_roar: 232, warden_windup: 233, warden_slam: 234, warden_charge_wind: 235, warden_charge: 236, shield_bash: 237, shield_bash2: 238, turret_rip: 239,
   whistle: 240, whistle2: 241, lantern_clink: 242, lantern_clink2: 243, chain_rattle: 244, chain_lash: 245, warden_intro: 246, houndmaster_intro: 247, grenade_boom: 248,
+  window_climb2: 249, board_reach2: 250, burner_hiss2: 251, punch_hit2b: 252, craft_kit2: 253, chain_rattle2: 254,
   //SFX6-END
 };
 export const VOL6 = {   // name: gain (the buffers are all normalised to a 0.8 peak, so this sets the level the player gets)
@@ -109,6 +110,8 @@ export const VARIANTS6 = {   // name: [names of renders to pick from at random, 
   radio_relay: ['radio_relay', 'radio_relay2'], radio_static: ['radio_static', 'radio_static2', 'radio_static3', 'radio_static4'],
   crawler_scrape: ['crawler_scrape', 'crawler_scrape2', 'crawler_scrape3'], hound_bark: ['hound_bark', 'hound_bark2', 'hound_bark3'], hound_patter: ['hound_patter', 'hound_patter2'],
   burner_boom: ['burner_boom', 'burner_boom2'], whistle: ['whistle', 'whistle2'], lantern_clink: ['lantern_clink', 'lantern_clink2'],
+  window_climb: ['window_climb', 'window_climb2'], board_reach: ['board_reach', 'board_reach2'], burner_hiss: ['burner_hiss', 'burner_hiss2'], punch_hit2: ['punch_hit2', 'punch_hit2b'],
+  craft_kit: ['craft_kit', 'craft_kit2'], chain_rattle: ['chain_rattle', 'chain_rattle2'],
   //VARIANTS6-END
 };
 Object.assign(SFX2, SFX6); Object.assign(VOL2, VOL6); Object.assign(GAP2, GAP6); Object.assign(VARIANTS2, VARIANTS6);
