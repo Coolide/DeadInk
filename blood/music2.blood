@@ -1167,6 +1167,12 @@ priv fn m2_loop_ok(buf: [f32], n: u64) -> bool {
     let edge: f32 = buf[0].abs() + buf[1].abs() + buf[n * 2 - 1].abs() + buf[n * 2 - 2].abs()
     sum == sum && n > 1900000 && n < 2150000 && peak > 0.84 && peak <= 0.86 && sum / (n.to_f32() * 2.0) > 0.04 && left > 0.0 && right > 0.0 && quietest > 0.012 && edge < 0.001
 }
+/// the mean share of the energy below 150 Hz over 16 windows spread across a rendered track (sound.blood's `low_share`, a DFT of the mono mix)
+priv fn m2_low_mean(buf: [f32], n: u64) -> f32 {
+    let s: f32 = 0.0
+    for q in 0..16 { s += low_share(buf, 1000 + q * (n - 6000) / 16) / 16.0 }
+    s
+}
 test "music track 8 (Gravity Well, the glam-funk stomp) renders one full stereo loop at a safe level" {
     let buf: Vec<f32> = blank(4400000)
     let n = music(mut buf, 8)
@@ -1178,6 +1184,7 @@ test "music track 9 (Undertow, the bass-boosted score) renders one full stereo l
     let n = music(mut buf, 9)
     assert n.to_u64() == 2016000
     assert m2_loop_ok(buf, n.to_u64())
+    assert m2_low_mean(buf, n.to_u64()) > 0.7   // bass-boosted: most of the energy is under 150 Hz (0.83 when written; the other new tracks 0.17 to 0.62)
 }
 test "music track 10 (Last Edition, the emotional piece) renders one full stereo loop at a safe level" {
     let buf: Vec<f32> = blank(4400000)
@@ -1190,6 +1197,7 @@ test "music track 11 (First Light, the inspirational piece) renders one full ste
     let n = music(mut buf, 11)
     assert n.to_u64() == 2027520
     assert m2_loop_ok(buf, n.to_u64())
+    assert m2_low_mean(buf, n.to_u64()) < 0.45   // the bright track: under 0.45, so it sits at least 0.25 under track 9's bar of 0.7 (0.29 when written)
 }
 test "music track 12 (Redline, the angry track) renders one full stereo loop at a safe level" {
     let buf: Vec<f32> = blank(4400000)
@@ -1207,21 +1215,6 @@ test "the new tracks are whole bars at their tempo and fit the worker's buffer" 
         assert m2_six(t) * bpm[q] * 4 == 2880000
         assert want[q] * 2 <= 4400000
     }
-}
-test "the bass-boosted track has the most low end, and the bright inspirational track the least" {
-    let a: Vec<f32> = blank(4400000)
-    let n9 = music(mut a, 9)
-    let f9: u64 = n9.to_u64()
-    let s9: f32 = 0.0
-    for q in 0..16 { s9 += low_share(a, 1000 + q * (f9 - 6000) / 16) / 16.0 }
-    let b: Vec<f32> = blank(4400000)
-    let n11 = music(mut b, 11)
-    let f11: u64 = n11.to_u64()
-    let s11: f32 = 0.0
-    for q in 0..16 { s11 += low_share(b, 1000 + q * (f11 - 6000) / 16) / 16.0 }
-    assert s9 > 0.7
-    assert s11 < 0.5
-    assert s9 > s11 + 0.25
 }
 test "the mono bass pass keeps left plus right, takes a low side tone out and leaves a high side tone alone" {
     let n: u64 = 24000
