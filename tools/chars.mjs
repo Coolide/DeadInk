@@ -61,6 +61,7 @@ for (let i = 0; i < 6; i++) {
   check(`${NAMES[i]}: the card overlaps nothing else on the title`, hit.out.length === 0 && hit.n > 10, JSON.stringify(hit));
   await page.evaluate(() => window.DEADINK.card.at(null));
   await page.keyboard.press('Enter'); await page.waitForTimeout(1600); q = await info();
+  await page.evaluate(() => window.DEADINK.arm());   // the round 6 hero starts with fists and a small, slow first wave until a gun has been held: these checks are about the survivors, not the start
   check(`${NAMES[i]}: Enter starts the run with H.CHAR = ${i} and hero ${i}`, q.mode === 'play' && q.H === i && q.hero === i && q.quiet === false, JSON.stringify(q));
   await page.evaluate(([HP, ZB, ZN, ZS, ALIVE, LEFT, WAVE]) => { const f = window.DEADINK.state(); f[HP] = 100; for (let k = 0; k < ZN; k++) f[ZB + k * ZS] = 0; f[ALIVE] = 0; f[LEFT] = 0; f[WAVE] = 1; }, [H.HP, ZB, ZN, ZS, H.ALIVE ?? 11, H.LEFT ?? 10, H.WAVE ?? 9]);
   await shot(`ch-game-${i}.png`);
