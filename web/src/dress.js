@@ -80,10 +80,10 @@ export function makeDress(parent, g) {
   P.board = (x, z, ry, l = 1, w = .1, y = 0, tilt = 0, c = 'wood', col = '#ffffff') => { at(x, y + .015, z, ry, 0, tilt); sw(c, col).box(l, .03, w, 0, 0, 0); done(); shadow(x, z, l, w, .04 + y, ry); };
   P.plank = P.board;
   P.pole = (x, z, ry, l = 1.8, r = .035, c = 'woodOld', y = 0) => { at(x, r + y, z, ry, 0, Math.PI / 2); sw(c, '#e0d4c0').tube(r, r, l, 7, -l / 2); done(); shadow(x, z, l, r * 2, r * 2, ry + Math.PI / 2); };
-  P.pallet = (x, z, ry = 0, broken = 0) => {
-    at(x, 0, z, ry); sw('woodOld', '#d8c8b0'); for (const zz of [-.42, 0, .42]) D.box(1.2, .075, .1, 0, .0375, zz);                  // three stringers: it is hollow underneath
+  P.pallet = (x, z, ry = 0, broken = 0, y = 0) => {
+    at(x, y, z, ry); sw('woodOld', '#d8c8b0'); for (const zz of [-.42, 0, .42]) D.box(1.2, .075, .1, 0, .0375, zz);                  // three stringers: it is hollow underneath
     for (let i = 0; i < 5; i++) if (!(broken && i === 2)) { sw('wood', i % 2 ? '#e8d8c0' : '#ffffff'); D.box(.1, .026, 1.0, -.5 + i * .25, .088, 0); }   // five deck boards (one missing when it is broken)
-    done(); shadow(x, z, 1.2, 1.0, .1, ry); if (broken) P.board(...loc(x, z, ry, -.15, .55), ry + 1.1, .8, .1, 0, .1);
+    done(); shadow(x, z, 1.2, 1.0, .1 + y, ry); if (broken) P.board(...loc(x, z, ry, -.15, .55), ry + 1.1, .8, .1, 0, .1);
   };
   P.sack = (x, z, ry = 0, s = 1, c = 'burlap') => { sw(c).at(x, .1 * s, z, 0, ry, 0).ball(.34 * s, .1 * s, .2 * s, 8, 4); const [rx, rz] = loc(x, z, ry, .3 * s, 0); sw('rope').at(rx, .1 * s, rz, 0, ry, 0).ball(.07 * s, .06 * s, .1 * s, 6, 3); done(); shadow(x, z, .7 * s, .4 * s, .2 * s, ry); };
   P.bag = (x, z, ry = 0, s = 1, c = 'bagK') => { sw(c).at(x, .12 * s, z, 0, ry, 0).ball(.24 * s, .15 * s, .21 * s, 8, 5); sw(c, '#d0d0e0').at(x, .26 * s, z, 0, ry, 0).tube(.045 * s, .015 * s, .08 * s, 6, 0); done(); shadow(x, z, .5 * s, .44 * s, .2 * s, ry); };

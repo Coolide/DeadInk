@@ -53,7 +53,40 @@ export function dressZones(Z, g, o = {}) {
     for (const x of [1.0, 4.4, 8.5, 11.8, 15.4]) P.bollard(x, 10.5, x > 10 ? 'yellow' : 'inkM');
   }
   // ================================================================ zone 3, the pressworks yard
-  function zone3() { }
+  function zone3() {
+    // the ink store: a pallet of tins, a few knocked over, a bucket on its side (its spill and the trail down to the drain are painted in ground.js)
+    P.pallet(23.2, -3.2, .1); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if (!(i === 3 && j === 2)) P.tin(22.65 + i * .3, -3.7 + j * .3, ['inkC', 'inkM', 'inkY', 'inkK'][(i + j) % 4], .09);
+    P.tin(24.5, -2.3, 'inkM', 0, .8, true, .13, .085); P.tin(24.9, -1.6, 'inkC', 0, 2.1, true, .13, .085); P.tin(23.9, -1.7, 'inkY', 0, 1.2, true, .13, .085); P.pot(25.7, 2.3, 'inkM', .5, true); P.tin(26.4, 2.9, 'inkM', 0, 0, true, .1, .06);
+    // paper bay: loaded pallets, offcuts, a hand truck; reels' cores
+    P.pallet(23.7, 6.2, -.1); P.sheets(23.5, 6.2, -.1, .95, .7, .2, .09); P.pallet(27.6, 2.6, .15); P.sheets(27.4, 2.5, .15, .9, .66, .2, .09); P.bundle(27.9, 2.9, .5, .4, .3, .1, 'paper', .29);
+    P.handTruck(34.1, -3.4, .3); P.handTruck(21.9, 1.0, 2.6); P.roller(34.6, 3.7, .3, 1.0, .09); P.roller(22.6, -7.4, -.3, .9, .08);
+    // by the first press: the delivery, strapped bundles of the last edition, a toolbox, a wrench, a thermos
+    for (let i = 0; i < 4; i++) P.bundle(33.2, -5.8 + i * .42, .05 + i * .03, .52, .34, .19, 'news'); P.bundle(34.0, -5.4, 1.1, .5, .34, .19, 'news'); P.box(30.9, -3.1, .3, .5, .22, .26, 'redPl'); P.board(31.6, -3.2, .5, .38, .05, 0, 0, 'chrome'); P.tin(29.3, -3.2, 'can', 0, 0, false, .18, .04);
+    // under the second press: spilled ink tins and a pile of rags
+    P.tin(29.1, 5.3, 'inkK', 0, 1, true, .13, .085); P.cloth(32.8, 5.2, .8, .6, .5, .08, 'clothB'); P.cloth(33.3, 5.7, 2.2, .5, .4, .07, 'clothR'); P.box(27.6, 5.3, .5, .45, .2, .35, 'cardPrint');
+    P.coil(33.9, .9, 'hose', 3, .4, .04); P.coil(25.2, -6.2, 'cable', 2, .3, .03); P.coil(34.8, 8.4, 'hose', 2, .34, .035);
+    // the dumpster's side and the wall bases
+    P.bag(27.4, 8.5, .6); P.bag(27.9, 9.2, 1.7, .8, 'bagG'); P.sheets(31.9, 8.4, .3, .5, .36, .12); P.sheets(32.3, 9.0, 1.1, .42, .3, .08); P.bag(32.6, 8.6, 2.1, .6); P.pallet(21.9, -6.8, .2, 1); P.pallet(35.0, 6.4, -.1, 0);
+    P.bundle(21.8, -9.6, 0, .55, .36, .2); P.bundle(35.2, -9.6, .15, .5, .34, .18); P.sheets(35.0, -9.1, .8, .4, .3, .06); P.sheets(22.4, 9.4, .2, .5, .36, .1);
+    litter(21.2, 35.6, -9.3, 9.3, 22);
+    // the south strip: yellow bollards, bins, a stack of spare pallets
+    for (const x of [21.5, 26.7, 31.0, 34.6]) P.bollard(x, 10.5, 'yellow'); P.bin(24.3, 10.8, 'bagK'); P.bin(33.0, 10.7); for (let i = 0; i < 5; i++) P.pallet(29.4, 10.95, .02 * i, 0, i * .1); P.hydrant(22.9, 10.6);
+  }
   // ================================================================ zone 4, the loading dock
-  function zone4() { }
+  function zone4() {
+    // the dock: a truck that never came. Loaded pallets are waiting, plates are down, the straps are cut
+    P.checkerPlate(47.0, -6.6, 0, 1.6, 1.0); P.checkerPlate(47.1, 3.3, 0, 1.6, 1.0); P.checkerPlate(37.7, 7.7, .1, 1.3, .9);
+    for (const [x, z, r] of [[39.4, -5.4, .1], [42.9, -6.5, -.15], [37.9, 4.9, 0], [46.0, 6.0, .1], [41.2, 8.5, .05]]) { P.pallet(x, z, r); P.box(x + .25, z + .15, r, .55, .2, .42, 'cardPrint', .09); P.box(x - .28, z - .2, r + .2, .5, .18, .4, 'card', .09); }
+    P.handTruck(40.4, -1.3, .5); P.handTruck(45.2, 4.0, -2.6); P.roller(38.6, -3.3, 1.2, 1.1, .09);
+    // burst sacks and paper tails round the rolls
+    P.sack(42.3, -3.3, .3); P.sack(42.7, -2.4, 1.2, .9); P.sack(46.4, .5, 2.0); P.sack(41.8, -.2, .4, .8); for (let i = 0; i < 6; i++) P.sheets(43.0 + (i % 3) * .5, -4.9 + (i / 3 | 0) * 4.8 + (i % 2) * .3, i * 1.3, .4, .3, .04 + (i % 2) * .03);
+    P.coil(47.0, -1.0, 'bluePl', 2, .35, .03); P.coil(39.6, 3.4, 'rope', 3, .3, .03); P.coil(37.7, -8.6, 'cable', 2, .3, .03);
+    P.tyre(46.8, 8.4); P.tyre(47.7, 7.7, 0, 1, .9); P.tyre(38.4, 9.0, 0, .4, .95);
+    P.crateOpen(38.0, -7.7, .3, 0, 0); P.tin(37.9, -7.7, 'inkK', .05); P.tin(38.2, -7.6, 'inkC', .05); P.tin(38.0, -7.9, 'inkM', .05); P.crateOpen(44.2, 8.2, -.3, .5, 0);
+    for (const [x, z, r, l] of [[40.6, -8.4, .3, 1.0], [43.6, 2.8, 1.2, .8], [37.4, 1.1, .1, .9], [47.4, -3.0, 1.5, .8], [45.0, -5.4, .6, .7], [41.9, 3.1, 2.0, .6]]) P.board(x, z, r, l, .1);
+    P.bundle(37.6, -9.5, .1, .5, .34, .18); P.bundle(48.4, -9.2, .3, .5, .34, .16); P.sheets(47.8, -9.5, .9, .4, .3, .06); P.bag(48.2, 9.0, .3); P.bag(48.7, 8.5, 1.2, .7, 'bagG');
+    litter(36.6, 48.6, -9.3, 9.3, 20);
+    // the south strip
+    for (const x of [37.2, 40.5, 43.6, 46.8]) P.bollard(x, 10.5, 'yellow'); P.bin(39.0, 10.8, 'bagK'); P.bin(45.0, 10.7); for (let i = 0; i < 4; i++) P.pallet(42.0, 10.95, .03 * i, 0, i * .1); P.hydrant(47.8, 10.6);
+  }
 }

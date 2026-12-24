@@ -96,7 +96,24 @@ export function dressGround(g, o = {}) {
     g.add('shards', 12.4, 5.4, .2, 1, 1);
   }
   // ================================================================ zone 3: the pressworks yard
-  function zone3() { scatter(['crack1', 'crack2', 'crack3', 'crack4'], 8, 21, 35.5, -9, 9); scatter(['sheetP1', 'sheetP2', 'sheetP3', 'plate', 'core', 'news1'], 14, 21.5, 35, -9, 9); }
+  function zone3() {
+    scatter(['crack1', 'crack2', 'crack3', 'crack4'], 8, 21, 35.5, -9, 9); scatter(['sheetP1', 'sheetP2', 'sheetP3', 'plate', 'core', 'news1'], 14, 21.5, 35, -9, 9);
+    // the floor of a working yard: stencilled bays and a forklift lane with tyre tracks
+    add('t_presshall', 28.4, -2.4, 0); add('t_inkstore', 24.4, -5.2, 0); add('t_paperbay', 24.2, 4.2, 0); add('t_forkliftlane', 28.6, 1.1, 0);
+    for (const x of [23.2, 27.2, 31.2, 34.6]) { add('yline', x, -.3, PI / 2); add('yline', x, 2.5, PI / 2); }
+    add('tread', 25.0, -2.9, .05); add('tread', 31.4, 3.4, -.08); add('tread', 22.8, 1.6, .02); add('stopbar', 22.4, -.2, PI / 2); add('corner', 21.8, 8.6, 0);
+    // ink everywhere: a spill under each press, the knocked bucket and its trail to the drain
+    add('inkC', 28.0, -4.4, .4, 1.1); add('inkY', 32.4, -4.5, 2, .9); add('inkK', 30.6, 5.0, 1.1, 1); add('inkM', 25.7, 2.6, .3, 1.3); add('inkK', 29.8, -3.0, 0, .5);
+    g.add('trail', 23.8, 3.3, -.35, 1, 1, [.9, .15, .5]); add('drain', 21.7, 4.6, .3); add('drain', 33.4, -1.1, 0); add('gutter', 33.4, .5, PI / 2);
+    add('oil1', 27.0, -5.4, .6); add('oil2', 31.2, 5.1, 1.9); add('burn', 34.4, 2.4, 0, .7); add('hatch', 22.6, -7.6, 0, .9);
+  }
   // ================================================================ zone 4: the loading dock
-  function zone4() { scatter(['crack1', 'crack2', 'crack3', 'crack4'], 8, 36.5, 49, -9, 9); scatter(['plank', 'strap', 'wrap', 'pallet'], 10, 37, 48.5, -9, 9); }
+  function zone4() {
+    scatter(['crack1', 'crack2', 'crack3', 'crack4'], 8, 36.5, 49, -9, 9); scatter(['plank', 'strap', 'wrap', 'pallet'], 10, 37, 48.5, -9, 9);
+    // dock bays and rules painted on the floor, a truck's tracks, wheel chocks that held nothing
+    add('t_dock2', 41.2, -2.6, 0); add('t_dock3', 41.4, 2.0, 0); add('t_loadonly', 46.8, 4.9, 0); add('t_keepclear', 38.6, 3.4, 0); add('t_exit', 37.9, -3.9, 0); add('stopbar', 37.0, -.2, PI / 2); add('hatch', 46.4, -3.6, 0, 1);
+    for (const x of [39.5, 43.6]) add('yline', x, 6.3, PI / 2); add('yline', 39.5, -7.0, PI / 2); add('tread', 44.5, 6.8, .12); add('tread', 40.9, 5.5, -.1); add('tread', 47.0, 2.0, 1.5, .8);
+    add('chock', 44.6, 5.6, .1); add('chock', 44.6, 7.8, -.1); add('chock', 45.5, -5.9, .2); add('strap', 42.1, 5.0, .4); add('wrap', 45.4, -4.3, .3); add('wrap', 40.1, 4.4, 1.4, 1.2);
+    add('inkK', 45.5, -7.4, .5, 1.2); add('oil3', 43.4, -.4, .2); add('oil1', 39.6, 6.4, 1.7); add('burn', 47.6, 8.4, 0, .6); add('drain', 40.9, -4.6, 0); add('gutter', 40.9, -3.7, PI / 2);
+  }
 }
