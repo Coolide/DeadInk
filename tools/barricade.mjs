@@ -35,7 +35,7 @@ const tap = async (code, ms = 150) => { await page.keyboard.down(code); await pa
 const cam = (x, z, o = {}) => page.evaluate(([x, z, o]) => window.DEADINK.camera(x === null ? null : { pos: [x + (o.dx || 0), o.h || 6.4, z + (o.d || 7.2)], look: [x, o.ly ?? 1.4, z - .6], fov: o.fov || 38 }), [x, z, o]);
 const calls = () => page.evaluate(() => window.DEADINK.rinfo().calls);
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
-await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(800, 300);
+await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.evaluate(() => window.DEADINK.arm()); await page.waitForTimeout(300); await page.mouse.move(800, 300);   // the round 6 hero starts with fists, and the first wave is small and slow until a gun has been held
 // every barricade event (88 to 95) the game dispatches is recorded here
 await page.evaluate(() => { window.__ev = []; const c = window.DEADINK.cfx, o = c.event.bind(c); c.event = (t, x, z, a, b, cc) => { if (t >= 88 && t <= 95) window.__ev.push([t, +x.toFixed(2), +z.toFixed(2), a, +b.toFixed(3), cc]); return o(t, x, z, a, b, cc); }; });
 const evs = (t) => page.evaluate((t) => window.__ev.filter((e) => e[0] === t), t);

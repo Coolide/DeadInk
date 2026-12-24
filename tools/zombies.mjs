@@ -69,7 +69,7 @@ if (want('sim')) {
   }
   // 4b. a long game: a hero who cannot die and a minigun that never runs dry, from wave 1 to 13 across all six zones; what comes when, and that the pool of 100 never overflows
   {
-    let f = S.mk(); f[H.BREAK] = 1.6; f[H.WAVE] = 0; f[H.ZONES] = 6; f[H.GUN] = 5; f[H.IN_FIRE] = 1; f[H.PX] = 30; f[H.PZ] = 0;
+    let f = S.mk(); f[H.BREAK] = 1.6; f[H.WAVE] = 0; f[H.ZONES] = 6; f[7566] = 6; f = S.step(1); f[H.GUN] = 5; f[H.IN_FIRE] = 1; f[H.PX] = 30;   /* XAR.ARM: the round 6 hero starts with fists; arm(minigun) gives the gun that never runs dry */ f[H.PZ] = 0;
     const spawns = {}, perWave = {}, maxAlive = { all: 0, 5: 0, 6: 0, 7: 0 }; let lastWave = 0, steps = 0, tornEvents = 0, bit = 0, hp0 = f[H.HP];
     while (f[H.WAVE] < 13 && steps < 60 * 60 * 25) {
       let best = 1e9, tx = 0, tz = 0, n = 0; const cnt = { 5: 0, 6: 0, 7: 0 };
