@@ -28,7 +28,7 @@ function paintCell(g, cx, cy, c, R) {
   // tone: long darker and lighter streaks along the grain, then thin grain lines
   for (let i = 0; i < 9; i++) { const y = oy + 4 + R() * 30, h = 1 + R() * 3; g.fillStyle = R() < .5 ? 'rgba(20,10,4,.16)' : 'rgba(255,225,170,.10)'; g.fillRect(ox + R() * 40, y, 80 + R() * 110, h); }
   g.lineWidth = 1;
-  for (let i = 0; i < 13; i++) { const y = oy + 5 + R() * 30; g.strokeStyle = `rgba(30,16,6,${.22 + R() * .3})`; g.beginPath(); g.moveTo(ox + R() * 30, y); let x = ox + R() * 30; while (x < ox + CW) { x += 14 + R() * 22; g.lineTo(x, y + (R() - .5) * 2.4); } g.stroke(); }
+  for (let i = 0; i < 13; i++) { const y = oy + 5 + R() * 30; g.strokeStyle = `rgba(30,16,6,${.14 + R() * .16})`; g.beginPath(); g.moveTo(ox + R() * 30, y); let x = ox + R() * 30; while (x < ox + CW) { x += 14 + R() * 22; g.lineTo(x, y + (R() - .5) * 2.4); } g.stroke(); }
   // a knot or two
   for (let k = 0; k < 1 + (R() < .5); k++) { const x = ox + 26 + R() * 140, y = oy + 12 + R() * 16; g.fillStyle = face[1]; g.beginPath(); g.ellipse(x, y, 5 + R() * 3, 3 + R() * 2, 0, 0, TAU); g.fill(); g.strokeStyle = 'rgba(20,10,4,.6)'; g.beginPath(); g.ellipse(x, y, 8 + R() * 3, 5 + R() * 2, 0, 0, TAU); g.stroke(); g.fillStyle = 'rgba(255,220,160,.18)'; g.beginPath(); g.ellipse(x - 1, y - 1, 2, 1.4, 0, 0, TAU); g.fill(); }
   if (c === 1) { g.fillStyle = 'rgba(245,242,232,.92)'; words(g, 'DEAD INSIDE', ox + CW / 2, oy + 21, 21, '#f4f0e4', { max: 150 }); for (const dx of [-60, -18, 31, 63]) { const x = ox + CW / 2 + dx + R() * 6; g.fillRect(x, oy + 27, 2, 4 + R() * 6); } }   // spray paint and its drips
@@ -36,8 +36,7 @@ function paintCell(g, cx, cy, c, R) {
   if (c === 3) { g.save(); g.beginPath(); g.rect(ox + 22, oy + 4, 58, 32); g.clip(); for (let x = -40; x < 90; x += 16) { g.fillStyle = '#e8b81c'; g.beginPath(); g.moveTo(ox + 22 + x, oy + 40); g.lineTo(ox + 22 + x + 8, oy + 40); g.lineTo(ox + 22 + x + 28, oy); g.lineTo(ox + 22 + x + 20, oy); g.fill(); } g.fillStyle = 'rgba(20,14,8,.35)'; for (let x = -40; x < 90; x += 16) { g.beginPath(); g.moveTo(ox + 22 + x + 8, oy + 40); g.lineTo(ox + 22 + x + 16, oy + 40); g.lineTo(ox + 22 + x + 36, oy); g.lineTo(ox + 22 + x + 28, oy); g.fill(); } g.restore(); g.strokeStyle = '#1a1208'; g.lineWidth = 1.5; g.strokeRect(ox + 22, oy + 4.5, 58, 31); }   // hazard tape wound round the board
   // the cut ends, and nails with a rust streak under each
   g.fillStyle = '#35220f'; g.fillRect(ox, oy + 4, 3, 32); g.fillRect(ox + CW - 3, oy + 4, 3, 32);
-  for (const [nx, ny] of [[11, 12], [11, 27], [CW - 12, 12], [CW - 12, 27]]) { const x = ox + nx, y = oy + ny; g.fillStyle = 'rgba(120,52,20,.55)'; g.fillRect(x - 1, y + 2, 3, 6 + R() * 5); g.fillStyle = '#16141c'; g.beginPath(); g.arc(x, y, 3.4, 0, TAU); g.fill(); g.fillStyle = '#8c8ea0'; g.beginPath(); g.arc(x, y, 2.3, 0, TAU); g.fill(); g.fillStyle = '#e8ecf8'; g.fillRect(x - 1, y - 1.5, 1.4, 1.4); }
-  if (c !== 4) { g.fillStyle = 'rgba(8,4,2,.22)'; for (let i = 0; i < 90; i++) g.fillRect(ox + R() * CW, oy + 4 + R() * 32, 1 + R() * 2, 1); }   // pits
+  for (const [nx, ny] of [[11, 12], [11, 27], [CW - 12, 12], [CW - 12, 27]]) { const x = ox + nx, y = oy + ny; g.fillStyle = 'rgba(120,52,20,.55)'; g.fillRect(x - 1, y + 2, 3, 6 + R() * 5); g.fillStyle = '#16141c'; g.beginPath(); g.arc(x, y, 3.8, 0, TAU); g.fill(); g.fillStyle = '#7c7e92'; g.beginPath(); g.arc(x, y, 2.6, 0, TAU); g.fill(); g.fillStyle = '#b4b8cc'; g.beginPath(); g.arc(x - .8, y - .8, 1.3, 0, TAU); g.fill(); }
 }
 function makeAtlas() {
   const R = mulberry(907);
@@ -60,7 +59,7 @@ function makeInst(geo, material, cap, scene) {
   const g = geo.clone(), iuv = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); iuv.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iUv', iuv);
   const im = new THREE.InstancedMesh(g, material, cap); im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const white = new THREE.Color(1, 1, 1); for (let i = 0; i < cap; i++) im.setColorAt(i, white); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(im); let n = 0; const col = new THREE.Color();
-  return { im, begin() { n = 0; }, add(mx, cell, k = 1) { if (n >= cap) return; im.setMatrixAt(n, mx); const [u, v] = cellUV(cell); iuv.array[n * 2] = u; iuv.array[n * 2 + 1] = v; im.setColorAt(n, col.setRGB(k, k * .97, k * .93)); n++; }, end() { im.count = n; im.instanceMatrix.needsUpdate = true; iuv.needsUpdate = true; im.instanceColor.needsUpdate = true; }, get n() { return n; } };
+  return { im, begin() { n = 0; }, add(mx, cell, k = 1) { if (n >= cap) return; im.setMatrixAt(n, mx); const [u, v] = cellUV(cell); iuv.array[n * 2] = u; iuv.array[n * 2 + 1] = v; im.setColorAt(n, col.setRGB(k, k * .97, k * .93)); n++; }, end() { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; iuv.needsUpdate = true; im.instanceColor.needsUpdate = true; }, get n() { return n; } };
 }
 const glowTex = () => tex(64, 64, (g) => { const q = g.createRadialGradient(32, 38, 2, 32, 34, 34); q.addColorStop(0, 'rgba(255,196,110,1)'); q.addColorStop(.45, 'rgba(255,128,48,.62)'); q.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }, { soft: true, mip: false });
 
@@ -71,7 +70,8 @@ function buildTable(world) {
   const cols = world.colliders || [], T = [];
   const north = (x, id) => {
     const L = glassOf(x) + .36; let x0 = x - L / 2, x1 = x + L / 2;
-    for (const [cx, cz, hx, hz, rot] of cols) {
+    const boards = (world.shop || []).filter((q) => q.kind === 2 && q.mz < -10).map((q) => [q.mx, SCREEN_Z, 1.9, .5, 0]);   // the wall guns' boards stand 0.6 m out of the wall, in the plane of the screens
+    for (const [cx, cz, hx, hz, rot] of [...cols, ...boards]) {
       const ez = hz < 0 ? hx : (Math.abs(rot) > .01 ? Math.max(hx, hz) : hz), ex = hz < 0 ? hx : (Math.abs(rot) > .01 ? Math.max(hx, hz) : hx);
       if (cz + ez < SCREEN_Z - .12 || cz - ez > SCREEN_Z + .12) continue;
       const o0 = cx - ex, o1 = cx + ex; if (o1 < x0 || o0 > x1) continue;
@@ -213,13 +213,27 @@ export function createBarricadeFx(ctx) {
     }
     // the debris
     stepDebris(dt); for (const d of debris) { if (!d.on) continue; E.set(d.r.x, d.yaw + d.r.y, d.r.z, 'YXZ'); Q.setFromEuler(E); S.set(d.len, 1, 1); mx.compose(d.p, Q, S); planks.add(mx, d.cell, d.k); }
-    planks.end(); beams.end(); glow.count = gn; glow.instanceMatrix.needsUpdate = true; if (glow.instanceColor) glow.instanceColor.needsUpdate = true;
+    planks.end(); beams.end(); glow.count = gn; glow.visible = gn > 0; glow.instanceMatrix.needsUpdate = true; if (glow.instanceColor) glow.instanceColor.needsUpdate = true;
     // hammer taps while E is held at a window: a spark and a puff at the ends of the board being fitted, three per board
     if (hold) {
       const W = T[hold - 1], b = f[BARX.BOARDS + hold - 1] | 0, n = Math.floor(fitp * 3 + 1e-3), n0 = lastHold === hold ? Math.floor(lastFitp * 3 + 1e-3) : n;
       if (b < NP && n > n0 && fitp < 1) { const p = plankPos(W, b, V), side = (n % 2 ? -1 : 1) * W.L * .42, q = at(W, W.c + side, p.y, .08, new THREE.Vector3()); nails(q.x, q.y, q.z, 5); dust(q.x, q.y, q.z, 1, .4); }
     }
     lastHold = hold; lastFitp = fitp;
+    hammerFrame(dt, hold, fitp);
+  }
+  // ---- the hero hammers: a hammer in the right hand while E is held at a window, the arm winds up and strikes three times per board (the hits above are tied to the same beat)
+  let hammer = null;
+  function hammerFrame(dt, hold, fitp) {
+    const h = ctx.hero; if (!h || !h.arm) return;
+    if (!hammer) {
+      hammer = group(null); new Build().ink('#6a4a2a').box(.032, .30, .032, 0, -.15, 0).mesh(mat({}), hammer); new Build().ink('#7a7e8e').box(.07, .06, .15, 0, -.31, .0).ink('#a6aabc').box(.075, .02, .16, 0, -.34, 0).mesh(mat({ env: .3 }), hammer);
+      hammer.visible = false; h.arm.R.hand.add(hammer); hammer.position.set(0, -.06, .03); hammer.rotation.set(-1.25, 0, 0);
+    }
+    if (hammer.parent !== h.arm.R.hand) h.arm.R.hand.add(hammer);
+    const on = hold > 0 && (ctx.f[H.STATE] | 0) === 1; hammer.visible = on; if (!on) return;
+    const u = (fitp * 3) % 1, wind = u < .6 ? ease(u / .6) : 1 - clamp01((u - .6) / .12), hit = u > .6 && u < .8 ? Math.sin(clamp01((u - .6) / .2) * Math.PI) : 0;
+    h.reach('R', .12, .34 + .36 * wind, .30 + .26 * (1 - wind) + .04 * hit, [1, -.6, 0]); h.torso.rotation.x += .1 * (1 - wind) + .04;
   }
   const ctxColor = new THREE.Color(), V3a = new THREE.Vector3(), V3b = new THREE.Vector3(), V3c = new THREE.Vector3(), V3d = new THREE.Vector3(), AX = new THREE.Vector3(1, 0, 0);
   // ---- the dead at the planks: arms up and pounding while they tear, a hand through the gap when the hero is close, and an eased climb out of the empty frame
