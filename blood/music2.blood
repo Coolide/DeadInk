@@ -448,6 +448,18 @@ priv fn m2_fill(mut out: [f32], mut bus: [f32], b0: u64, six: u64, kind: u64, ve
         kick(mut out, mut bus, (b0 + 12) * six, 1.0 * vel, kflo, 80.0, 7.0, 1.5)
     }
 }
+/// A 5 ms fade in at the first frame and out at the last one, so the end of the loop meets its start at silence whatever the drums do there.
+priv fn m2_edges(mut out: [f32], frames: u64) {
+    let n: u64 = 240
+    for i in 0..n {
+        let g: f32 = 0.5 - 0.5 * (3.1415927 * i.to_f32() / n.to_f32()).cos()
+        out[i * 2] = out[i * 2] * g
+        out[i * 2 + 1] = out[i * 2 + 1] * g
+        let j: u64 = frames - 1 - i
+        out[j * 2] = out[j * 2] * g
+        out[j * 2 + 1] = out[j * 2 + 1] * g
+    }
+}
 /// Plays one bar of a bass riff string: the fuzz bass on each note, optionally the same note an octave up (`octv`, a brighter fuzz) and a palm-muted guitar (`gtr`).
 priv fn m2_riff(mut out: [f32], mut bus: [f32], b0: u64, six: u64, root: f32, pat: str, vel: f32, drive: f32, octv: f32, gtr: f32, seed: u64) {
     for st in 0..16 {
@@ -599,6 +611,121 @@ priv fn track_gravity(mut out: [f32], mut bus: [f32], six: u64, stem: u64) {
     }
 }
 
+// ---------------------------------------------------------------- 9 Undertow
+// C# minor, 80 BPM, 14 bars of 3 s (42 s). A bass-boosted score. A sub drone that loops exactly (a whole number of cycles in the loop), 808 sub hits that start on bar 1 and
+// get busier, a low brass braam that swells in bar 4 and hits on every chord from bar 6, eighth-note pulses in the low strings, taiko on the beat, choir from bar 4, high strings
+// from bar 8, a Shepard riser and a sub drop into the climax at bar 10 (C#m, A, E, B twice). The master adds low end (lo_gain 0.9): see the 40-120 Hz share in tools/music-check.mjs.
+/// the chord of a bar: 0 C#m, 1 A, 2 E, 3 B (bars 0-5 stay on C#m)
+priv fn m2_u_ci(bar: u64) -> u64 { if bar < 6 { 0 } else { (bar - 6) % 4 } }
+priv fn m2_u_hi(ci: u64, k: u64) -> f32 {
+    if ci == 0 { pick4(k, 68.0, 73.0, 76.0, 80.0) } else if ci == 1 { pick4(k, 69.0, 73.0, 76.0, 81.0) } else if ci == 2 { pick4(k, 71.0, 76.0, 80.0, 83.0) } else { pick4(k, 66.0, 71.0, 75.0, 78.0) }
+}
+/// A pedal drone that loops exactly: a saturated sine with a whole number of cycles in `frames`, swelling toward the climax. `hz` is rounded to the nearest such pitch.
+priv fn m2_drone(mut out: [f32], frames: u64, hz: f32, vel: f32) {
+    let cycles: f32 = (hz * frames.to_f32() / SR).round()
+    let ph: f32 = 0.0
+    let w: f32 = TAU * cycles / frames.to_f32()
+    for i in 0..frames {
+        let u: f32 = i.to_f32() / frames.to_f32()
+        let a: f32 = 0.5 + 0.5 * (TAU * (u - 0.8)).cos()
+        ph = w * i.to_f32()
+        let y: f32 = (1.6 * ph.sin()).tanh() * vel * (0.45 + 0.55 * a)
+        emit_frame(mut out, i, y, y)
+    }
+}
+/// stem groups of track 9: 0 taiko, anvil and crash, 1 808, sub drops and the drone, 2 low brass, 3 low strings, 4 high strings, 5 choir, 6 risers
+priv fn track_undertow(mut out: [f32], mut bus: [f32], six: u64, stem: u64) {
+    let bar_f: u64 = 16 * six
+    let frames: u64 = 14 * bar_f
+    if m2_on(stem, 1) { m2_drone(mut out, frames, 34.65, 0.12) }
+    for bar in 0..14 {
+        let b0: u64 = bar * 16
+        let at0: u64 = b0 * six
+        let bf: f32 = bar.to_f32()
+        let sd: u64 = 41000 + bar * 50
+        let ci: u64 = m2_u_ci(bar)
+        let sr: f32 = pick4(ci, 37.0, 33.0, 40.0, 35.0)
+        let sb: f32 = pick4(ci, 37.0, 33.0, 28.0, 35.0)
+        let climax: bool = bar >= 10
+        // ---- 808 sub hits
+        if m2_on(stem, 1) {
+            if bar == 1 { m2_808(mut out, mut bus, at0, sb, 12 * six, 0.8, 1.2, 2.6, 1.5, 0.05) }
+            if bar >= 2 && bar < 6 {
+                m2_808(mut out, mut bus, at0, sb, 9 * six, 0.85, 1.2, 2.6, 1.6, 0.05)
+                m2_808(mut out, mut bus, at0 + 10 * six, sb, 4 * six, 0.7, 1.0, 2.6, 2.4, 0.05)
+            }
+            if bar >= 6 && bar < 10 {
+                m2_808(mut out, mut bus, at0, sb, 5 * six, 0.95, 1.4, 2.8, 1.6, 0.05)
+                m2_808(mut out, mut bus, at0 + 6 * six, sb + 12.0, 3 * six, 0.55, 1.0, 2.6, 3.0, 0.05)
+                m2_808(mut out, mut bus, at0 + 10 * six, sb, 5 * six, 0.85, 1.2, 2.8, 2.0, 0.05)
+            }
+            if climax {
+                m2_808(mut out, mut bus, at0, sb, 3 * six, 1.0, 1.6, 3.0, 1.5, 0.05)
+                m2_808(mut out, mut bus, at0 + 3 * six, sb, 2 * six, 0.6, 1.0, 2.8, 3.0, 0.05)
+                m2_808(mut out, mut bus, at0 + 6 * six, sb + 12.0, 3 * six, 0.7, 1.0, 2.6, 3.0, 0.05)
+                m2_808(mut out, mut bus, at0 + 10 * six, sb, 3 * six, 0.95, 1.4, 3.0, 2.0, 0.05)
+                m2_808(mut out, mut bus, at0 + 14 * six, sb, 2 * six, 0.7, 1.0, 2.8, 3.0, 0.05)
+            }
+            if bar == 10 { m2_subdrop(mut out, mut bus, at0, 3 * six + 30000, 130.0, 33.0, 0.7, 0.05) }
+            if bar == 13 { m2_subdrop(mut out, mut bus, at0 + 8 * six, 8 * six, 90.0, 30.0, 0.55, 0.05) }
+        }
+        // ---- the low brass
+        if m2_on(stem, 2) {
+            if bar == 4 { braam(mut out, mut bus, at0, 37.0, 2 * bar_f, 40000, 2 * bar_f - 6000, 0.55, 1.8, 1800.0, 9, 0.3, sd) }
+            if bar >= 6 {
+                braam(mut out, mut bus, at0, sr, bar_f, 40000, 2500, 0.85 + 0.01 * bf, 2.6, 2600.0, 9, 0.3, sd + 1)
+                braam(mut out, mut bus, at0, sr + 12.0, bar_f, 40000, 2500, 0.45, 1.5, 1500.0, 5, 0.2, sd + 2)
+            }
+        }
+        // ---- the pulse: eighths in the low strings, a heartbeat of taiko before them
+        if m2_on(stem, 3) && bar >= 2 {
+            for j in 0..8 {
+                let at: u64 = (b0 + 2 * j) * six
+                let acc: f32 = if j % 2 == 0 { 1.0 } else { 0.62 }
+                let v: f32 = (0.5 + 0.035 * bf) * acc
+                let ln: u64 = 2 * six * 4 / 5
+                strn(mut out, mut bus, at, sr, ln, v, 0.12, 700, 1, 0.2, sd + 10 + j)
+                if bar >= 4 { strn(mut out, mut bus, at, sr + 12.0, ln, v * 0.7, 0.25, 700, 0, 0.25, sd + 30 + j) }
+                if bar >= 8 && j % 2 == 0 { strn(mut out, mut bus, at, sr + 19.0, ln, v * 0.45, 0.4, 700, 0, 0.3, sd + 50 + j) }
+            }
+        }
+        if m2_on(stem, 0) {
+            if bar < 4 {
+                taiko(mut out, mut bus, at0, 69.3, 0.4, 0.0, 4.0, 0.3)
+                taiko(mut out, mut bus, at0 + 6 * six, 69.3, 0.28, 0.0, 4.0, 0.3)
+            }
+            if bar >= 4 && bar < 10 {
+                taiko(mut out, mut bus, at0, 69.3, 0.6, 0.0, 3.2, 0.4)
+                taiko(mut out, mut bus, at0 + 8 * six, 69.3, 0.5, 0.0, 3.2, 0.4)
+                if bar >= 6 { taiko(mut out, mut bus, at0 + 4 * six, 92.4, 0.35, -0.2, 4.0, 0.3); taiko(mut out, mut bus, at0 + 12 * six, 92.4, 0.4, 0.2, 4.0, 0.3) }
+            }
+            if climax {
+                for j in 0..4 { taiko(mut out, mut bus, (b0 + 4 * j) * six, if j % 2 == 0 { 69.3 } else { 92.4 }, 0.7, if j % 2 == 0 { -0.1 } else { 0.1 }, 3.2, 0.4) }
+                for j in 0..4 { taiko(mut out, mut bus, (b0 + 2 + 4 * j) * six, 110.0, 0.35 + 0.04 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 5.0, 0.3) }
+            }
+            if bar == 10 { crash(mut out, mut bus, at0, 0.6, 2.0, 0.3) }
+            if bar == 10 || bar == 12 { anvil(mut out, mut bus, at0, 138.6, 0.45, 1.3, 0.0, 0.5) }
+            if bar == 9 { for j in 0..8 { framedrum(mut out, mut bus, (b0 + 8 + j) * six, 120.0 + 7.0 * j.to_f32(), 0.25 + 0.09 * j.to_f32(), if j % 2 == 0 { -0.3 } else { 0.3 }, 0.3) } }
+        }
+        // ---- the voices
+        if m2_on(stem, 5) && bar >= 4 {
+            let cv: f32 = 0.36 + 0.02 * bf
+            choir(mut out, mut bus, at0, sr + 12.0, bar_f - 3000, 14000, cv, 0.0, 0.8, 0.55, sd + 60)
+            choir(mut out, mut bus, at0, sr + 19.0, bar_f - 3000, 14000, cv * 0.8, 0.0, 0.8, 0.55, sd + 61)
+            if bar >= 8 { choir(mut out, mut bus, at0, sr + 24.0, bar_f - 3000, 14000, cv * 0.7, 0.3, 1.0, 0.55, sd + 62) }
+        }
+        if m2_on(stem, 4) && bar >= 8 {
+            for k in 0..3 { strn(mut out, mut bus, at0, m2_u_hi(ci, k), bar_f - 4000, 0.38 + 0.015 * bf, 0.4 + 0.03 * bf, 30000, 1, 0.45, sd + 70 + k) }
+            if climax { strn(mut out, mut bus, at0, m2_u_hi(ci, 3), bar_f - 4000, 0.5, 0.7, 30000, 1, 0.45, sd + 74) }
+        }
+        // ---- the riser into the climax
+        if m2_on(stem, 6) && bar == 8 {
+            shepard(mut out, mut bus, at0, 2 * bar_f, 0.9, 55.0, 1.0, 0.4)
+            swell(mut out, mut bus, at0, 2 * bar_f, 0.8, 300.0, 9000.0, 0.4)
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the dispatcher
 /// Renders music track `track` (8 to 12) as interleaved stereo into `out`; returns the frames. It zeroes `out` itself (sound.blood's `music` does that only for 0 to 7).
 /// Ids 1000 and up are for measuring, not for the game: 1000 + 100 * (track - 8) + stem renders that track with only the stem groups of the mask `stem` (0 = all),
@@ -614,13 +741,14 @@ pub fn music2(mut out: [f32], track: u32) -> u32 {
     for i in 0..out.len() { out[i] = 0.0 }
     let bus: Vec<f32> = []
     for i in 0..out.len() { bus.push(0.0) }
-    if t == 8 { track_gravity(mut out, mut bus, six, stem) }
+    if t == 8 { track_gravity(mut out, mut bus, six, stem) } else if t == 9 { track_undertow(mut out, mut bus, six, stem) }
     fold(mut out, frames)
     fold(mut bus, frames)
     let arc: [f32; 5] = [1.0, 1.0, 1.0, 1.0, 1.0]
-    if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) }
+    if t == 8 { hall(mut out, bus, frames, 0.3, 0.78, 0.45, 0.55) } else if t == 9 { hall(mut out, bus, frames, 0.5, 0.9, 0.3, 1.15) }
     if !stems {
-        if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) }
+        if t == 8 { master(mut out, frames, 0.3, 0.3, 1.0, 1.9, 0.66, arc, 0.85) } else if t == 9 { master(mut out, frames, 0.9, 0.25, 1.0, 2.2, 0.58, arc, 0.85) }
+        m2_edges(mut out, frames)
     }
     frames.to_u32()
 }
