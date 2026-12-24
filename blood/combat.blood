@@ -327,6 +327,7 @@ fn combat_on_hit(mut s: [f32], bi: u64, zo: u64, x: f32, z: f32, ux: f32, uz: f3
 fn close(a: f32, b: f32) -> bool { (a - b).abs() < 0.001 }
 /// A bare arena for testing one rule at a time: no props, the first wave held back, the hero out of the way and unkillable.
 fn lab(mut s: [f32]) {
+    ar_arm(mut s, 0)   // the real start is with fists (arsenal.blood); the combat tests begin with the pistol
     s[H_BREAK] = 9999.0
     s[H_WAVE] = 1.0
     s[H_ZONES] = 4.0

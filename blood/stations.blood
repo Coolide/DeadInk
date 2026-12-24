@@ -28,17 +28,19 @@ const XS_RELEASE: u64 = 7173
 const XS_HX: u64 = 7174
 const XS_HZ: u64 = 7175
 // seconds of holding E to power a station (tune here)
-const STN_N: u64 = 6
+// ids 6 (the Bandolier machine) and 7 (the Mule Kick machine) are the arsenal package's: their progress is in AR_POW6 and AR_POW7 (H_POW0 + 6 would be H_HOLD)
+const STN_N: u64 = 8
 const STN_T_PERK: f32 = 5.0
 const STN_T_PAP: f32 = 8.0
 const STN_T_BENCH: f32 = 8.0
 const STN_STEPS: f32 = 8.0
-/// The station an interactable stands for: kind 1 is the perk id (0 to 3), Pack-a-Punch (kind 3) is 4, the workbench (kind 8) is 5, anything else 99.
+/// The station an interactable stands for: kind 1 is the perk id (0 to 3; the perks 4 and 5 are the stations 6 and 7), Pack-a-Punch (kind 3) is 4, the workbench (kind 8) is 5, anything else 99.
 fn stn_id_of(s: [f32], o: u64) -> u64 {
     let kind: u64 = s[o].to_u64()
     if kind == 1 {
         let id: u64 = s[o + 3].to_u64()
-        if id > 3 { return 3 }
+        if id > 5 { return 3 }
+        if id > 3 { return id + 2 }
         return id
     }
     if kind == 3 { return 4 }
@@ -51,16 +53,23 @@ fn stn_secs(id: u64) -> f32 {
     if id == 5 { return STN_T_BENCH }
     STN_T_PERK
 }
-fn stn_powered(s: [f32], id: u64) -> bool { s[H_POW0 + id] >= 1.0 }
+/// Power progress of station `id` (0 to 1).
+fn stn_pow(s: [f32], id: u64) -> f32 {
+    if id < 6 { s[H_POW0 + id] } else if id == 6 { s[AR_POW6] } else { s[AR_POW7] }
+}
+fn stn_setpow(mut s: [f32], id: u64, v: f32) {
+    if id < 6 { s[H_POW0 + id] = v } else if id == 6 { s[AR_POW6] = v } else { s[AR_POW7] = v }
+}
+fn stn_powered(s: [f32], id: u64) -> bool { stn_pow(s, id) >= 1.0 }
 fn stn_count(s: [f32]) -> u64 {
     let n: u64 = 0
     for i in 0..STN_N {
-        if s[H_POW0 + i] >= 1.0 { n += 1 }
+        if stn_pow(s, i) >= 1.0 { n += 1 }
     }
     n
 }
 fn stations_init(mut s: [f32]) {
-    for i in 0..STN_N { s[H_POW0 + i] = 0.0 }
+    for i in 0..STN_N { stn_setpow(mut s, i, 0.0) }
     s[H_HOLD] = 0.0
     s[H_HOLDP] = 0.0
     for i in 0..16 { s[XS + i] = 0.0 }
@@ -79,22 +88,22 @@ fn stations_step(mut s: [f32], dt: f32) {
         let hz: f32 = s[XS_HZ]
         if hit {
             // a zombie got to you: the hold is broken, E has to be pressed again
-            emit(mut s, E_HOLDHIT, hx, hz, id.to_f32(), s[H_POW0 + id], 0.0)
+            emit(mut s, E_HOLDHIT, hx, hz, id.to_f32(), stn_pow(s, id), 0.0)
             s[H_HOLD] = 0.0
             s[H_HOLDP] = 0.0
             s[XS_RELEASE] = 1.0
         } else if !down || cand != hold {
             // let go, or walked out of reach: the progress is kept
-            emit(mut s, E_HOLDEND, hx, hz, id.to_f32(), s[H_POW0 + id], 0.0)
+            emit(mut s, E_HOLDEND, hx, hz, id.to_f32(), stn_pow(s, id), 0.0)
             s[H_HOLD] = 0.0
             s[H_HOLDP] = 0.0
         } else {
-            let p0: f32 = s[H_POW0 + id]
+            let p0: f32 = stn_pow(s, id)
             let p1: f32 = (p0 + dt / stn_secs(id)).min(1.0)
-            s[H_POW0 + id] = p1
+            stn_setpow(mut s, id, p1)
             s[H_HOLDP] = p1
             if p1 >= 1.0 {
-                s[H_POW0 + id] = 1.0
+                stn_setpow(mut s, id, 1.0)
                 s[H_HOLD] = 0.0
                 s[H_HOLDP] = 0.0
                 emit(mut s, E_POWERED, hx, hz, id.to_f32(), 1.0, stn_count(s).to_f32())
@@ -107,10 +116,10 @@ fn stations_step(mut s: [f32], dt: f32) {
     } else if cand > 0 && down && !before && !hit && s[XS_RELEASE] < 0.5 {
         // a fresh press next to an unpowered station starts a hold
         s[H_HOLD] = cand.to_f32()
-        s[H_HOLDP] = s[H_POW0 + cand - 1]
+        s[H_HOLDP] = stn_pow(s, cand - 1)
         s[XS_HX] = s[XS_CX]
         s[XS_HZ] = s[XS_CZ]
-        emit(mut s, E_HOLDSTART, s[XS_CX], s[XS_CZ], (cand - 1).to_f32(), s[H_POW0 + cand - 1], 0.0)
+        emit(mut s, E_HOLDSTART, s[XS_CX], s[XS_CZ], (cand - 1).to_f32(), stn_pow(s, cand - 1), 0.0)
     }
     s[XS_CAND] = 0.0
     s[XS_USEPREV] = s[H_IN_USE]
@@ -164,7 +173,7 @@ fn stn_stand(mut s: [f32], id: u64) {
 }
 /// Every station powered at once (for the tests of things that are sold or built once the power is on).
 fn stn_power_all(mut s: [f32]) {
-    for i in 0..STN_N { s[H_POW0 + i] = 1.0 }
+    for i in 0..STN_N { stn_setpow(mut s, i, 1.0) }
 }
 /// Holds E down for n steps of 1/60 s, starting with a fresh press (E up for one step first).
 fn stn_hold(mut s: [f32], n: u64) {

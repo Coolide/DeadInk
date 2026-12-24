@@ -1,17 +1,23 @@
 namespace deadink
 // Arsenal: the hero starts UNARMED and punches; the first gun is in the police car's trunk (break in); gun slots start at 1 and Mule Kick adds more; the two new perks.
-// Owner: the arsenal work package. Spare block XA 7552 to 7615 is yours. Events 80 to 87 are yours. H_NEAR kinds 40 to 49 are yours.
+// Owner: the arsenal work package. Spare block XA 7552 to 7615 is yours. Events 80 to 87 are yours. H_NEAR kinds 40 to 49 are yours. Pickup kind 10 is the gun that flew out of the trunk (value = gun id).
+// Station ids 6 (Bandolier machine) and 7 (Mule Kick machine) are the two new machines; perk ids 4 (Bandolier) and 5 (Mule Kick). Their levels live here (AR_BAND, AR_MULE), not in the header.
+//
+// THE FIRST MINUTE
+//   The hero has empty hands: `ar_unarmed`. The fire input throws a combo of three punches (jab, hook, uppercut) at the dead in front of the fist (1.3 m), and at the trunk of the police car.
+//   Eight punches that land on the trunk pop its lid (E_TRUNKOPEN); a pistol arcs out as pickup kind 10 and the hero takes it when it lands (E_GUNGET): slot 1 holds gun 0.
+//   Until the hero has held a gun (AR_EVER) the first two waves are small and slow (`ar_gentle`).
 const XA: u64 = 7552
-const E_PUNCH: f32 = 80.0
-const E_TRUNKHIT: f32 = 81.0
-const E_TRUNKOPEN: f32 = 82.0
-const E_SLOTUP: f32 = 83.0
-const E_GUNGET: f32 = 84.0
-const E_SLOTFULL: f32 = 85.0
+const E_PUNCH: f32 = 80.0       // x z at the fist, a: 0 miss 1 a zombie 2 the trunk, b: combo step 0 jab 1 hook 2 uppercut, c: the dead hit
+const E_TRUNKHIT: f32 = 81.0    // x z at the trunk, a: punches left, b: punches in all
+const E_TRUNKOPEN: f32 = 82.0   // x z at the trunk: the lid pops
+const E_SLOTUP: f32 = 83.0      // a: slots now 1 to 3 (Mule Kick was bought)
+const E_GUNGET: f32 = 84.0      // x z at the hero, a: gun id, b: slot 0 to 2 (the first gun from the trunk, or a new wall gun while a slot was free)
+const E_SLOTFULL: f32 = 85.0    // x z, a: gun id the hero tried to take with no free slot (-1: a key of a locked slot was pressed, b: that slot 1 to 3)
 // ---------------------------------------------------------------- the state (64 floats from XA, mirrored in layout.js as XAR)
 const AR_UNARMED: u64 = 7552   // 1 while the hero has no gun in hand (fists); written every step so the shell does not have to work it out
 const AR_EVER: u64 = 7553      // 1 once the hero has held a gun (the trunk, a wall gun, arm())
-const AR_TRUNK: u64 = 7554     // 0 shut, 1 the lid is up and the gun is out (it stays open)
+const AR_TRUNK: u64 = 7554     // 0 shut, 1 the lid is up and the gun is out (it stays open), 2 shut for good (the hero got a gun some other way)
 const AR_TRUNKHP: u64 = 7555   // punches left before the lid pops
 const AR_TRUNKMAX: u64 = 7556  // how many it took in all
 const AR_STEP: u64 = 7557      // the next punch of the combo: 0 jab, 1 hook, 2 uppercut
@@ -30,6 +36,21 @@ const AR_GIVE: u64 = 7569      // seconds until the gun that flew out of the tru
 const AR_FULLT: u64 = 7570     // quiet time before the next "no free slot" event
 const AR_PUNCHES: u64 = 7571   // punches thrown this run
 const AR_FISTKILLS: u64 = 7572 // the dead killed with fists this run
+const AR_FREE: u64 = 7573      // spare
+// ---------------------------------------------------------------- numbers (tune here)
+// The police car in the plaza (zone 1). web/src/layout.js mirrors these three as COP; world.js builds the car from them. Nose to the north-north-east, so the tail (the trunk) faces the camera.
+const AR_CAR_X: f32 = -5.4
+const AR_CAR_Z: f32 = 3.2
+const AR_CAR_YAW: f32 = 2.7416
+const AR_TRUNK_AT: f32 = 2.75   // metres from the centre of the car to the trunk spot, along its axis (the car body ends at 2.3, the hero's body stops at 2.65)
+const AR_REACH: f32 = 1.3       // how far a fist reaches from the hero's centre
+const AR_HITS: f32 = 8.0        // punches the trunk takes
+const AR_ARC_TIME: f32 = 0.75   // seconds the gun is in the air
+fn ar_dmg(step: u64) -> f32 { match step { 0 => 1.1, 1 => 1.1, _ => 1.8 } }
+/// Seconds the hero is busy with a punch: the jab and the hook are quick, the uppercut is slower.
+fn ar_cd(step: u64) -> f32 { match step { 0 => 0.30, 1 => 0.30, _ => 0.52 } }
+/// cos of the half angle of the swing: the jab is narrow, the hook is wide, the uppercut is in between.
+fn ar_cosarc(step: u64) -> f32 { match step { 0 => 0.8776, 1 => 0.4976, _ => 0.6967 } }
 // ---------------------------------------------------------------- guns in hand and slots
 /// 1 while the hero's hands are empty: no gun in the current slot and no timed gun.
 fn ar_unarmed(s: [f32]) -> bool {
@@ -37,39 +58,317 @@ fn ar_unarmed(s: [f32]) -> bool {
 }
 /// Gun slots you can use: 1, 2 with Mule Kick level 1, 3 with level 2.
 fn ar_slots(s: [f32]) -> u64 { 1 + s[AR_MULE].to_u64() }
-/// Puts gun `g` in slot 1 with a full magazine and its reserve, in hand, at once. The trunk gives it, so does DEADINK.arm() for the tools.
+/// The lowest usable empty slot, or 3 when every usable slot holds a gun.
+fn ar_free_slot(s: [f32]) -> u64 {
+    let open: u64 = ar_slots(s)
+    let found: u64 = 3
+    for i in 0..3 {
+        let q: u64 = 2 - i
+        if q < open && s[H_SLOTG + q] < 0.0 { found = q }
+    }
+    found
+}
+/// Magazine of gun g at Pack-a-Punch level p, with the Bandolier: +15 percent a level on top of `mag_of` (the guns with endless magazines stay as they are).
+fn ar_mag(s: [f32], g: u64, p: f32) -> f32 {
+    let m: f32 = mag_of(g, p)
+    if g_mag(g) > 900.0 { m } else { (m * (1.0 + 0.15 * s[AR_BAND]) + 0.001).floor() }
+}
+/// Reserve of gun g with the Bandolier: +25 percent a level on top of `cap_of`.
+fn ar_cap(s: [f32], g: u64, p: f32) -> f32 {
+    let c: f32 = cap_of(g, p)
+    if g_cap(g) > 9000.0 { c } else { (c * (1.0 + 0.25 * s[AR_BAND]) + 0.001).floor() }
+}
+/// The hero has held a gun: the first waves are no longer gentle, and the trunk is not needed.
+fn ar_got_gun(mut s: [f32]) {
+    s[AR_EVER] = 1.0
+    if s[AR_TRUNK] < 0.5 { s[AR_TRUNK] = 2.0 }
+    s[AR_UNARMED] = 0.0
+}
+/// Puts gun g in the first free usable slot, or in place of the gun in hand when every usable slot is taken, with a full magazine and `k` of its reserve, and switches to it.
+/// Returns the slot. A new gun in a free slot raises E_GUNGET.
+fn ar_give_gun(mut s: [f32], g: u64, k: f32) -> u64 {
+    slot_save(mut s)
+    let cur: u64 = s[H_SLOT].to_u64()
+    let free: u64 = ar_free_slot(s)
+    let target: u64 = if free < 3 { free } else { cur }
+    s[H_SLOTG + target] = g.to_f32()
+    s[H_SLOTP + target] = 0.0
+    s[H_SLOTA + target] = ar_mag(s, g, 0.0)
+    s[H_SLOTR + target] = if g_cap(g) > 9000.0 { 9999.0 } else { (ar_cap(s, g, 0.0) * k).floor() }
+    slot_load(mut s, target)
+    ar_got_gun(mut s)
+    if free < 3 { emit(mut s, E_GUNGET, s[H_PX], s[H_PZ], g.to_f32(), target.to_f32(), 0.0) }
+    target
+}
+/// Puts gun `g` in slot 1 with a full magazine and its reserve, in hand, at once. DEADINK.arm() calls it for the tools.
 fn ar_arm(mut s: [f32], g: u64) {
     slot_save(mut s)
     s[H_SLOTG] = g.to_f32()
     s[H_SLOTP] = 0.0
-    s[H_SLOTA] = mag_s(s, g, 0.0)
-    s[H_SLOTR] = if g_cap(g) > 9000.0 { 9999.0 } else { cap_s(s, g, 0.0) }
+    s[H_SLOTA] = ar_mag(s, g, 0.0)
+    s[H_SLOTR] = if g_cap(g) > 9000.0 { 9999.0 } else { ar_cap(s, g, 0.0) }
     slot_load(mut s, 0)
     s[H_CD] = 0.0
-    s[AR_EVER] = 1.0
-    s[AR_UNARMED] = 0.0
-    // a gun in hand means the trunk is no longer the way in: it stays shut and nothing is offered
-    if s[AR_TRUNK] < 0.5 { s[AR_TRUNK] = 2.0 }
+    ar_got_gun(mut s)
 }
-fn arsenal_init(mut s: [f32]) { }
+// ---------------------------------------------------------------- the police car and its trunk
+fn ar_trunk_x() -> f32 { AR_CAR_X - AR_CAR_YAW.sin() * AR_TRUNK_AT }
+fn ar_trunk_z() -> f32 { AR_CAR_Z - AR_CAR_YAW.cos() * AR_TRUNK_AT }
+/// The first waves while the hero has never held a gun: wave 1 is four of the dead, wave 2 seven, one at a time.
+fn ar_gentle(s: [f32]) -> bool { s[AR_EVER] < 0.5 && s[H_WAVE] <= 2.0 }
+/// How many the dead of wave w come, given the usual count.
+fn ar_wave_count(s: [f32], w: f32, count: f32) -> f32 {
+    if !ar_gentle(s) { return count }
+    if w < 1.5 { 4.0 } else { count.min(7.0) }
+}
+/// The wait before the next one of the dead is let in.
+fn ar_spawn_gap(s: [f32], gap: f32) -> f32 {
+    if !ar_gentle(s) { return gap }
+    if s[H_WAVE] < 1.5 { 3.4 } else { 2.2 }
+}
+/// The wait before the first of the wave.
+fn ar_first_gap(s: [f32]) -> f32 { if ar_gentle(s) { 2.4 } else { 0.5 } }
+fn arsenal_init(mut s: [f32]) {
+    for i in 0..64 { s[XA + i] = 0.0 }
+    // empty hands: no gun in slot 1, nothing to reload
+    s[H_SLOTG] = -1.0
+    s[H_SLOTG + 1] = -1.0
+    s[H_SLOTG + 2] = -1.0
+    s[H_GUN] = 0.0
+    s[H_AMMO] = 0.0
+    s[H_RES] = 0.0
+    s[H_LEVEL] = 0.0
+    s[H_SLOTA] = 0.0
+    s[H_SLOTR] = 0.0
+    s[H_BREAK] = 3.0
+    s[AR_UNARMED] = 1.0
+    s[AR_TRUNKMAX] = AR_HITS
+    s[AR_TRUNKHP] = AR_HITS
+    s[AR_TX] = ar_trunk_x()
+    s[AR_TZ] = ar_trunk_z()
+    s[AR_SWT] = 9.0
+}
 fn arsenal_step(mut s: [f32], dt: f32) {
     let want: f32 = s[AR_ARM]
     if want > 0.5 {
         s[AR_ARM] = 0.0
         ar_arm(mut s, (want - 1.0).to_u64())
     }
+    s[AR_STEPT] = (s[AR_STEPT] - dt).max(0.0)
+    if s[AR_STEPT] <= 0.0 { s[AR_STEP] = 0.0 }
+    s[AR_SWT] = (s[AR_SWT] + dt).min(9.0)
+    s[AR_GIVE] = (s[AR_GIVE] - dt).max(0.0)
+    s[AR_FULLT] = (s[AR_FULLT] - dt).max(0.0)
     s[AR_UNARMED] = if ar_unarmed(s) { 1.0 } else { 0.0 }
 }
-/// Called from shop() before the interactable table. Return true when you set H_NEAR (kind 40 to 49) and handled `press` (nothing else is offered then).
-fn arsenal_near(mut s: [f32], press: bool, best: f32) -> bool { false }
-// ---------------------------------------------------------------- the bandolier: more ammo in every gun
-/// Magazine of gun g at Pack-a-Punch level p, with the Bandolier: +15 percent a level on top of `mag_of` (the guns with endless ammo stay as they are).
-fn mag_s(s: [f32], g: u64, p: f32) -> f32 {
-    let m: f32 = mag_of(g, p)
-    if g_mag(g) > 900.0 { m } else { (m * (1.0 + 0.15 * s[AR_BAND]) + 0.001).floor() }
+/// Called from shop() before the interactable table. The trunk of the police car: while it is shut and the hero's hands are empty, within 3.6 m of it, the prompt says PUNCH THE TRUNK
+/// (H_NEAR 40, H_NEARPRICE the punches left, H_NEARFLAG 1). No key is needed: the fire input punches it.
+fn arsenal_near(mut s: [f32], press: bool, best: f32) -> bool {
+    if s[AR_TRUNK] > 0.5 || !ar_unarmed(s) { return false }
+    let dx: f32 = s[AR_TX] - s[H_PX]
+    let dz: f32 = s[AR_TZ] - s[H_PZ]
+    if dx * dx + dz * dz > 12.96 { return false }
+    s[H_NEAR] = 40.0
+    s[H_NEARID] = 0.0
+    s[H_NEARPRICE] = s[AR_TRUNKHP]
+    s[H_NEARFLAG] = 1.0
+    true
 }
-/// Reserve of gun g with the Bandolier: +25 percent a level on top of `cap_of`.
-fn cap_s(s: [f32], g: u64, p: f32) -> f32 {
-    let c: f32 = cap_of(g, p)
-    if g_cap(g) > 9000.0 { c } else { (c * (1.0 + 0.25 * s[AR_BAND]) + 0.001).floor() }
+/// The lid pops. The gun is thrown out towards the hero and can be taken once it has landed.
+fn ar_trunk_open(mut s: [f32]) {
+    let tx: f32 = s[AR_TX]
+    let tz: f32 = s[AR_TZ]
+    s[AR_TRUNK] = 1.0
+    s[AR_GIVE] = AR_ARC_TIME
+    emit(mut s, E_TRUNKOPEN, tx, tz, 0.0, 0.0, 0.0)
+    // it lands a metre and a half from the trunk, on the side the hero is on
+    let dx: f32 = s[H_PX] - tx
+    let dz: f32 = s[H_PZ] - tz
+    let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
+    let lx: f32 = if d < 0.3 { tx - AR_CAR_YAW.sin() * 1.5 } else { tx + dx / d * 1.5 }
+    let lz: f32 = if d < 0.3 { tz - AR_CAR_YAW.cos() * 1.5 } else { tz + dz / d * 1.5 }
+    pickup_add(mut s, 10.0, lx, lz, 0.0)
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 10.0 { s[o + 5] = 900.0 }
+    }
+}
+/// A punch landed on the trunk.
+fn ar_trunk_hit(mut s: [f32]) {
+    s[AR_TRUNKHP] = (s[AR_TRUNKHP] - 1.0).max(0.0)
+    emit(mut s, E_TRUNKHIT, s[AR_TX], s[AR_TZ], s[AR_TRUNKHP], s[AR_TRUNKMAX], 0.0)
+    if s[AR_TRUNKHP] <= 0.0 { ar_trunk_open(mut s) }
+}
+/// Called for every pickup the hero touches (update_pickups). Kind 10 is the gun from the trunk (value = gun id): it can be taken once it has landed, into a free slot.
+/// Returns true for kind 10 (nothing else may handle it); the pickup is cleared when it is taken.
+fn ar_touch(mut s: [f32], o: u64, kind: u64) -> bool {
+    if kind != 10 { return false }
+    if s[AR_GIVE] > 0.0 { return true }
+    let g: u64 = s[o + 4].to_u64()
+    let have: u64 = slot_of(s, g)
+    if have < 3 {
+        // the hero has that gun: it is only ammo
+        if have == s[H_SLOT].to_u64() {
+            s[H_AMMO] = ar_mag(s, g, s[H_LEVEL])
+            s[H_RES] = if g_cap(g) > 9000.0 { 9999.0 } else { ar_cap(s, g, s[H_LEVEL]) }
+            s[H_RELOAD] = 0.0
+        } else {
+            s[H_SLOTA + have] = ar_mag(s, g, s[H_SLOTP + have])
+            s[H_SLOTR + have] = if g_cap(g) > 9000.0 { 9999.0 } else { ar_cap(s, g, s[H_SLOTP + have]) }
+        }
+        s[o] = 0.0
+        ar_got_gun(mut s)
+        return true
+    }
+    if ar_free_slot(s) >= 3 {
+        // no room: it stays on the ground and says so now and then
+        if s[AR_FULLT] <= 0.0 {
+            s[AR_FULLT] = 2.5
+            emit(mut s, E_SLOTFULL, s[H_PX], s[H_PZ], g.to_f32(), 0.0, 0.0)
+        }
+        return true
+    }
+    s[o] = 0.0
+    ar_give_gun(mut s, g, 1.0)
+    true
+}
+// ---------------------------------------------------------------- fists
+/// One punch lands on a zombie: damage, a knock-back (the uppercut throws the small ones), a spray of blood (E_HIT as for a bullet), and the kill when it was the last of its health.
+/// The one place a fist does damage to the dead (the Warden's helmet and any other armour hook in here).
+fn ar_hit_z(mut s: [f32], zo: u64, dmg: f32, ux: f32, uz: f32, step: u64) {
+    let kind: u64 = s[zo + 1].to_u64()
+    s[zo + 6] -= dmg
+    s[zo + 7] = 0.12
+    let heavy: bool = kind >= 2
+    let push: f32 = if step == 2 { if heavy { 1.4 } else { 7.5 } } else { if heavy { 0.4 } else { 2.6 } }
+    s[zo + 4] += ux * push
+    s[zo + 5] += uz * push
+    emit(mut s, E_HIT, s[zo + 2] - ux * z_rad(kind) * 0.8, s[zo + 3] - uz * z_rad(kind) * 0.8, kind.to_f32(), ux, uz)
+    if kind == 3 { s[H_BOSSHP] = s[zo + 6].max(0.0) }
+    if s[zo + 6] <= 0.0 {
+        s[AR_FISTKILLS] += 1.0
+        kill_zombie(mut s, zo, ux, uz)
+    }
+}
+/// The hero throws the next punch of the combo. The jab hits the nearest of the dead in front, the hook sweeps wide, the uppercut hits everything in a narrow arc and knocks the small ones back.
+/// With nothing in the way it can land on the trunk of the police car.
+fn ar_punch(mut s: [f32]) {
+    let step: u64 = s[AR_STEP].to_u64()
+    let rage: f32 = if s[H_RAGE] > 0.0 { 2.0 } else { 1.0 }
+    let dmg: f32 = ar_dmg(step) * rage * caliber_mult(s)
+    let face: f32 = s[H_FACE]
+    let fx: f32 = face.sin()
+    let fz: f32 = face.cos()
+    let px: f32 = s[H_PX]
+    let pz: f32 = s[H_PZ]
+    let cosarc: f32 = ar_cosarc(step)
+    let hits: u64 = 0
+    let bestd: f32 = 99.0
+    let bestj: u64 = ZN
+    let hx: f32 = px + fx * 1.0
+    let hz: f32 = pz + fz * 1.0
+    for j in 0..ZN {
+        let zo: u64 = ZB + j * ZS
+        if s[zo] != 0.0 {
+            let kind: u64 = s[zo + 1].to_u64()
+            let r: f32 = z_rad(kind)
+            let dx: f32 = s[zo + 2] - px
+            let dz: f32 = s[zo + 3] - pz
+            let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
+            let c: f32 = (dx * fx + dz * fz) / d
+            if d < AR_REACH + r * 0.5 && c + r / d * 0.8 >= cosarc {
+                if step == 0 {
+                    if d < bestd { bestd = d; bestj = j }
+                } else {
+                    ar_hit_z(mut s, zo, dmg, dx / d, dz / d, step)
+                    hits += 1
+                    hx = s[zo + 2]
+                    hz = s[zo + 3]
+                }
+            }
+        }
+    }
+    if bestj < ZN {
+        let zo: u64 = ZB + bestj * ZS
+        let dx: f32 = s[zo + 2] - px
+        let dz: f32 = s[zo + 3] - pz
+        let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
+        hx = s[zo + 2]
+        hz = s[zo + 3]
+        ar_hit_z(mut s, zo, dmg, dx / d, dz / d, 0)
+        hits = 1
+    }
+    let what: f32 = if hits > 0 { 1.0 } else { 0.0 }
+    // nothing in the way: the trunk, when the hero is at it and facing it
+    if hits == 0 && s[AR_TRUNK] < 0.5 {
+        let tx: f32 = s[AR_TX]
+        let tz: f32 = s[AR_TZ]
+        let dx: f32 = tx - px
+        let dz: f32 = tz - pz
+        let d: f32 = (dx * dx + dz * dz).sqrt().max(0.001)
+        if d < 2.5 && (dx * fx + dz * fz) / d >= 0.62 {
+            what = 2.0
+            hx = tx
+            hz = tz
+            emit(mut s, E_PUNCH, hx, hz, what, step.to_f32(), 0.0)
+            ar_trunk_hit(mut s)
+        }
+    }
+    if what < 1.5 { emit(mut s, E_PUNCH, hx, hz, what, step.to_f32(), hits.to_f32()) }
+    s[H_CD] = ar_cd(step) * times(0.88, s[H_PERK]) * rate_mult(s) / (if s[H_RAGE] > 0.0 { 1.7 } else { 1.0 })
+    s[H_RECOIL] = if step == 2 { 1.0 } else { 0.6 }
+    s[AR_STEPT] = s[H_CD] + 0.45
+    s[AR_STEP] = ((step + 1) % 3).to_f32()
+    s[AR_SWT] = 0.0
+    s[AR_SWK] = step.to_f32()
+    s[AR_SWH] = what
+    s[AR_PUNCHES] += 1.0
+}
+/// Called from weapons() instead of the gun code while the hero's hands are empty: the fire input punches when the last punch is done.
+fn ar_melee(mut s: [f32]) {
+    s[H_IN_RELOAD] = 0.0
+    if s[H_IN_FIRE] > 0.5 && s[H_CD] <= 0.0 { ar_punch(mut s) }
+}
+// ---------------------------------------------------------------- perks 4 and 5 (the header only has room for ids 0 to 3: their levels are in AR_BAND and AR_MULE)
+/// The level of perk `id` (0 fire rate, 1 juggernog, 2 stamina up, 3 quick reload, 4 bandolier, 5 mule kick).
+fn ar_perk_lvl(s: [f32], id: u64) -> f32 {
+    if id < 4 { s[H_PERK + id] } else if id == 4 { s[AR_BAND] } else { s[AR_MULE] }
+}
+/// Most levels of a perk: four, and two for Mule Kick (the second and the third slot).
+fn ar_perk_max(id: u64) -> f32 { if id == 5 { 2.0 } else { 4.0 } }
+/// The hero bought a level of perk `id`: the new level is stored; Bandolier tops up every gun by what the bigger magazine and reserve add, Mule Kick opens a slot (E_SLOTUP).
+fn ar_perk_add(mut s: [f32], id: u64) {
+    if id < 4 {
+        s[H_PERK + id] += 1.0
+    } else if id == 4 {
+        // every held gun (and the one in hand) gets the difference between the old and the new sizes at once
+        let bm: [f32; 3] = [0.0, 0.0, 0.0]
+        let bc: [f32; 3] = [0.0, 0.0, 0.0]
+        slot_save(mut s)
+        let cur: u64 = s[H_SLOT].to_u64()
+        for q in 0..3 {
+            if s[H_SLOTG + q] >= 0.0 {
+                let gi: u64 = s[H_SLOTG + q].to_u64()
+                bm[q] = ar_mag(s, gi, s[H_SLOTP + q])
+                bc[q] = ar_cap(s, gi, s[H_SLOTP + q])
+            }
+        }
+        s[AR_BAND] += 1.0
+        for q in 0..3 {
+            if s[H_SLOTG + q] >= 0.0 {
+                let gi: u64 = s[H_SLOTG + q].to_u64()
+                s[H_SLOTA + q] += ar_mag(s, gi, s[H_SLOTP + q]) - bm[q]
+                if s[H_SLOTR + q] < 9000.0 { s[H_SLOTR + q] += ar_cap(s, gi, s[H_SLOTP + q]) - bc[q] }
+            }
+        }
+        if s[H_SLOTG + cur] >= 0.0 {
+            let rl: f32 = s[H_RELOAD]
+            slot_load(mut s, cur)
+            s[H_RELOAD] = rl
+            s[H_CD] = 0.0
+        }
+    } else {
+        s[AR_MULE] += 1.0
+        emit(mut s, E_SLOTUP, s[H_PX], s[H_PZ], (1.0 + s[AR_MULE]), 0.0, 0.0)
+    }
 }
