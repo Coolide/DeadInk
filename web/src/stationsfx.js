@@ -35,7 +35,7 @@ export function createStationsFx(ctx, api) {
     if (views[i]) return views[i];
     if (i < 5) { const m = ST[i]; if (!m) return null; const k = m.k; return views[i] = { i, name: STATION_NAMES[i], color: m.color, rgb: hexRGB(m.color), x: m.x, z: m.z, rot: m.rot, px: m.px, pz: m.pz, k, ringY: i === 4 ? 6.5 : 4.15, ringR: i === 4 ? 1.45 : .95, top: i === 4 ? 5.6 : 3.4, arcY: 1.15 + .2 * k, arcZ: m.z + .62 * k, m }; }
     const b = api.bench(); if (!b) return null;
-    return views[i] = { i, name: STATION_NAMES[5], color: '#ffb23a', rgb: hexRGB('#ffb23a'), x: api.benchSpot[0], z: api.benchSpot[1], rot: 0, px: api.benchStand[0], pz: api.benchStand[1], k: 1, ringY: 3.0, ringR: .95, top: 2.3, arcY: 1.15, arcZ: api.benchSpot[1] - .3, b };
+    return views[i] = { i, name: STATION_NAMES[5], color: '#ffb23a', rgb: hexRGB('#ffb23a'), x: api.benchSpot[0], z: api.benchSpot[1], rot: 0, px: api.benchStand[0], pz: api.benchStand[1], k: 1, ringY: 3.0, ringR: .95, top: 2.3, arcY: 1.15, arcZ: api.benchSpot[1] + .6, b };
   };
   const wpos = (v, lx, ly, lz) => { const c = Math.cos(v.rot), s = Math.sin(v.rot); return [v.x + lx * c + lz * s, ly, v.z - lx * s + lz * c]; };
 

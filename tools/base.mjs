@@ -37,7 +37,7 @@ await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.w
 await set({ 12: 3, 24: 99999, 122: 1 }); await killAll();   // zones 1 to 3 open (the dispenser is in zone 3), no waves, the workbench powered (the hold-to-power itself is tested by tools/stations.mjs)
 
 // 1. the workbench says what it needs
-await goto(14.4, 7.2); let g = await get(); const p1 = await prompt();
+await goto(17.5, -0.2); let g = await get(); const p1 = await prompt();
 check('workbench prompt with no parts', g.near[0] === 8 && /WORKBENCH 0\/4 PARTS/.test(p1), JSON.stringify({ near: g.near, p1 }));
 console.log('  base panel:', await bhud()); await shot('b01-bench-empty.png');
 // 2. the four parts lie on the ground, each its own model
@@ -46,7 +46,7 @@ await page.waitForTimeout(500); await shot('b02-parts-on-ground.png');
 // walking over them picks them up one at a time
 for (let i = 0; i < 4; i++) { await goto(-9.5 + i * 1.7, 1.2, {}, 250); g = await get(); }
 check('all four parts picked up', g.parts === 15, 'mask ' + g.parts);
-await goto(14.4, 7.2, {}, 700); const p2 = await prompt(); check('workbench offers to build the generator', /BUILD GENERATOR/.test(p2), p2); await shot('b03-bench-ready.png');
+await goto(17.5, -0.2, {}, 700); const p2 = await prompt(); check('workbench offers to build the generator', /BUILD GENERATOR/.test(p2), p2); await shot('b03-bench-ready.png');
 await tap('KeyE'); g = await get(); check('E builds the generator and the parts are used up', g.gen === 1 && g.parts === 0, 'gen ' + g.gen + ' parts ' + g.parts);
 await page.waitForTimeout(700); await shot('b04-bench-built.png');
 // 3. carry it to the pad and install it

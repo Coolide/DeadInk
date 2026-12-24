@@ -138,8 +138,8 @@ fn stations_gate(mut s: [f32], o: u64) -> bool {
 /// Where the six stations stand in the tests (slots 20 to 25 of the interactable table): where the hero stands to use them, as world.js lists them.
 fn stn_world(mut s: [f32]) {
     let k: [f32; 6] = [1.0, 1.0, 1.0, 1.0, 3.0, 8.0]
-    let px: [f32; 6] = [18.4, -17.6, -15.2, 32.65, 39.6, 14.4]
-    let pz: [f32; 6] = [-8.9, -8.9, -8.9, -8.9, -8.75, 7.85]
+    let px: [f32; 6] = [18.4, -17.6, -15.2, 32.65, 39.6, 17.5]
+    let pz: [f32; 6] = [-8.9, -8.9, -8.9, -8.9, -8.75, -0.1]
     let pid: [f32; 6] = [0.0, 1.0, 2.0, 3.0, 0.0, 0.0]
     for i in 0..6 {
         let o: u64 = IB + (20 + i) * IS
@@ -486,8 +486,8 @@ test "the power events carry the station and where the hero stood, and a hold th
         if s[EB + i * ES] == E_HOLDEND { e = EB + i * ES }
     }
     assert s[e + 3] == 5.0
-    assert stn_near(s[e + 1], 14.4)
-    assert stn_near(s[e + 2], 7.85)
+    assert stn_near(s[e + 1], 17.5)
+    assert stn_near(s[e + 2], -0.1)
     assert s[e + 4] > 0.25 && s[e + 4] < 0.3
 }
 test "an unpowered machine does not sell: no perk, no coins, no Pack-a-Punch, and no deny sound either" {
@@ -639,10 +639,10 @@ test "walking about inside reach does not stop a hold, and a dead hero holds not
     for i in 0..60 { tick(mut s, 0.016667) }
     assert s[H_POW0] == p
 }
-/// The three things basefx.js adds as colliders after the world's props: the ammo kiosk and the workbench on the south wall, the turret dispenser standing in the street of zone 3.
+/// The three things basefx.js adds as colliders after the world's props: the ammo kiosk on the south wall, the workbench in the street of zone 2, the turret dispenser in the street of zone 3.
 fn stn_wall(mut s: [f32], first: u64) {
-    let wx: [f32; 3] = [2.0, 14.4, 26.0]
-    let wz: [f32; 3] = [9.35, 9.35, 1.0]
+    let wx: [f32; 3] = [2.0, 17.5, 26.0]
+    let wz: [f32; 3] = [9.35, -1.6, 1.0]
     let wh: [f32; 3] = [0.82, 1.2, 0.88]
     for i in 0..3 {
         let o: u64 = CB + (first + i) * CS
@@ -670,22 +670,22 @@ test "the workbench in zone 2 and the dispenser in zone 3 leave no pocket the de
     let after: u64 = stn_pockets(mut s)
     assert after <= before
     // the cells in front of both are free and reachable: the hero stands there to use them
-    assert s[FB0 + cell_of(14.4, 7.85)] < 0.5
-    assert s[FD0 + cell_of(14.4, 7.85)] < 9000.0
+    assert s[FB0 + cell_of(17.5, -0.1)] < 0.5
+    assert s[FD0 + cell_of(17.5, -0.1)] < 9000.0
     assert s[FB0 + cell_of(26.0, 2.5)] < 0.5
     assert s[FD0 + cell_of(26.0, 2.5)] < 9000.0
-    // the hero walks up to the bench from the street and stops at its face
+    // the hero walks up to the bench from the south and stops at its face, inside use range of the spot the shell lists (17.5, -0.1)
     let t = new_state()
     init(mut t, 231)
     quiet_arena(mut t)
     load_kiosks(mut t)
     stn_wall(mut t, 35)
     t[H_ZONES] = 6.0
-    t[H_PX] = 14.9
-    t[H_PZ] = 6.0
-    t[H_IN_MZ] = 1.0
+    t[H_PX] = 17.5
+    t[H_PZ] = 4.0
+    t[H_IN_MZ] = -1.0
     for i in 0..120 { tick(mut t, 0.016667) }
-    assert t[H_PZ] > 8.0 && t[H_PZ] < 8.5
+    assert t[H_PZ] > -1.2 && t[H_PZ] < -0.4
     // and up to the dispenser from the south: it stops at the kiosk's near face, inside use range of the spot the shell lists (26.0, 2.5)
     let u = new_state()
     init(mut u, 232)
