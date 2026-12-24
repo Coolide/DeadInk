@@ -182,6 +182,9 @@ export function buildWorld(stage) {
   wallGun('shotgun', 'SHOTGUN', 3, 900, 4.65, -10.88, 0);
   wallGun('revolver', 'REVOLVER', 6, 1200, 11.65, -10.88, 0);
   wallGun('rifle', 'RIFLE', 2, 1500, 25.65, -10.88, 0);
+  wallGun('typesetter', 'TYPESETTER', 8, 1800, 29.15, -10.88, 0);   // round 6, between the 2nd and 3rd windows of zone 3
+  wallGun('thumper', 'THUMPER', 10, 2800, 60.65, -10.88, 0);   // zone 5
+  wallGun('longshot', 'LONGSHOT', 9, 3400, 88.65, -10.88, 0);   // zone 6, west of the ray gun
   wallGun('raygun', 'RAY GUN', 7, 3500, 95.65, -10.88, 0);   // in the last-stand arena of zone 6
 
   // ---- where the dead break in: broken-glass overlays on the shop windows (hidden until used), shard decals under them, and manholes

@@ -12,6 +12,7 @@ import { perkBadge, gunIcon, skull, heartIcon } from './hud.js';
 import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
 import { createR6Fx } from './r6fx.js';
+import { createGunFx } from './gunfx.js';   // TYPESETTER, LONGSHOT, THUMPER: tracers, grenades, scorch marks, the sniper's laser line
 import { makeSaboteur } from './base_art.js';
 import { createCorpseLayer } from './corpses.js';
 import { createCrowd } from './crowd.js';
@@ -74,7 +75,7 @@ const batched = batchStatic([world.props, world.wreck.g, world.cop.g].filter(Boo
 // Blood owns the sim; the props it must keep us out of come from the world and are written into its state after every init.
 // the two feature modules (combat, base defense) get a context whose helpers are filled in lazily, because most of them are defined further down
 const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() { return el; }, hud, blood, get sound() { return sound; }, get f() { return blood.view(); }, emit: (...a) => emit(...a), spray: (...a) => spray(...a), mist: (...a) => mist(...a), burst: (...a) => burst(...a), pan: (x) => pan(x), toast: (...a) => toast(...a), banner: (...a) => banner(...a), say: (...a) => say(...a), pop: (...a) => pop(...a), fmt: (v) => fmt(v), clock: () => clockT };
-const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx), r6 = createR6Fx(ctx);
+const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx), r6 = createR6Fx(ctx), gfx = createGunFx(ctx);
 chars.load(); lego.init(ctx); voice.init(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders, ...r6.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables, ...r6.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); f[HR5.CHAR] = chars.selected; };
 reinit(1);
@@ -187,7 +188,7 @@ hud.innerHTML = `
 const el = Object.fromEntries(['waveN', 'waveLeft', 'bossbar', 'bossname', 'bossfill', 'score', 'scoreRow', 'coins', 'combo', 'vfill', 'vitals', 'skulls', 'gunName', 'ammo', 'res', 'slots', 'perks', 'keys', 'msg', 'banner', 'cross', 'aim', 'aimline', 'aimline2', 'pops', 'title', 'over', 'pausescr', 'vig', 'rage', 'gh', 'zn', 'zname', 'zonecard', 'toast', 'hp', 'tab', 'learn'].map((k) => [k, $(k)]));
 const put = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
 const sty = (e, k, v) => { const c = e._s || (e._s = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };   // style write only when the value changed (the browser re-styles on every write, even of the same value)
-const ZNAMES = ZONE_NAMES, GNAMES = ['PISTOL', 'SMG', 'RIFLE', 'SHOTGUN', 'FLAMETHROWER', 'MINIGUN', 'REVOLVER', 'RAY GUN'];
+const ZNAMES = ZONE_NAMES, GNAMES = GUN_LABEL;   // was a copy of GUN_LABEL (layout.js)
 let hi = +localStorage.getItem('deadink.hi') || 0;
 el.skulls.innerHTML = skull().repeat(5); const SKULLS = [...el.skulls.children]; let starsLit = 0;
 // the big gold title with a dark edge; `c` is the four gradient stops
@@ -320,7 +321,7 @@ function resetWorld() {
   for (let i = 0; i < PN; i++) if (slotP[i]) { freeP(slotP[i]); slotP[i] = null; }
   P.life.fill(0); bloodDecals.clear(); blockOpen.fill(0); shutOpen = 0; for (const b of blocks) if (b) { b.visible = true; b.position.y = 0; } world.shut.position.y = 0; world.zones.reset();
   for (const w of world.windows) { w.pane.visible = false; w.shards.visible = false; } for (const h of world.holes) { h.cover.visible = true; h.hole.visible = false; } air_ring.length = 0;
-  shake = freeze = muzzleT = hurtFx = killFlash = boomT = 0; rageOn = bossOn = false; camX = -12; camZ = 0; hint = 0; overReady = false; el.keys.style.display = 'block';
+  gfx.reset(); shake = freeze = muzzleT = hurtFx = killFlash = boomT = 0; rageOn = bossOn = false; camX = -12; camZ = 0; hint = 0; overReady = false; el.keys.style.display = 'block';
 }
 let starting = false;
 async function startGame() {
@@ -350,9 +351,10 @@ function handleEvents(f) {
     if (t >= 70 && voice.event(t, x, z, a, b, c)) continue;
     if (t >= 24 && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c) || r6.event(t, x, z, a, b, c))) continue;
     if (t === EV.SHOT) {
-      const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12][g];
+      const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 || g === 9 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12, .05, .55, .5][g];
       sound.play(GUN_NAMES[g] === 'flamer' ? 'flame' : GUN_NAMES[g], { pan: 0 });
-      if (g !== 3 && g !== 4 && g !== 7 && g !== 6) emit(3, px + fx * .5, 1.2, pz + fz * .5, fz * rr(2, 3.6) + fx * -.6, rr(3, 5.5), -fx * rr(2, 3.6) - fz * .6, .8, .05, 1, .85, .35, 0, 24);
+      if (g >= 8) gfx.shot(g, x, z, face, f);
+      if (g !== 3 && g !== 4 && g !== 7 && g !== 6 && g < 8) emit(3, px + fx * .5, 1.2, pz + fz * .5, fz * rr(2, 3.6) + fx * -.6, rr(3, 5.5), -fx * rr(2, 3.6) - fz * .6, .8, .05, 1, .85, .35, 0, 24);
       if (g === 3) { for (let k = 0; k < 8; k++) emit(0, x, 1.3, z, fx * rr(2, 9) + rr(-1, 1), rr(-.2, 1), fz * rr(2, 9) + rr(-1, 1), rr(.25, .5), rr(.3, .6), .5, .45, .4, 0, -.5); }
       if (g === 6) emit(3, px + fx * .5, 1.2, pz + fz * .5, fz * rr(2, 3) , rr(3, 5), -fx * rr(2, 3), .8, .05, 1, .85, .35, 0, 24);
     } else if (t === EV.SPLASH) {
@@ -443,7 +445,7 @@ const corpseLayer = createCorpseLayer({ scene, stage, crowd, shadows, state: () 
   land: (x, z, sp, kind) => { const k = Math.min(1.5, sp / 5); for (let i = 0, n = 2 + (k * 3 | 0); i < n; i++) emit(0, x + rr(-.3, .3), .1, z + rr(-.3, .3), rr(-1.2, 1.2), rr(.2, .7), rr(-1.2, 1.2), rr(.25, .45), rr(.18, .34) * (1 + k * .4), .48, .45, .47, 0, -.8); if (sp > 3) bloodDecals.add(x + rr(-.3, .3), z + rr(-.3, .3), rr(.5, 1) * (.7 + k * .4), rr(0, TAU), .8); if (kind >= 2) shake += .22 * k; } });   // a body thrown by a hit lands: dust, a stain, and for the heavy ones a thud
 { const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { if (k === 'saboteur') continue; try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); for (const z of rigs) z.g.traverse((o) => { if (o.isMesh && !o.userData.hull && o.geometry.attributes.position.count > 30) hullOf(o.geometry); }); }   // and the red outline shells of every look: they were built the first time each look was aimed at, ~185 of them in the first minute of a run   // every look is built and drawn once while the title is up
 // how hard each gun throws the dead (0 to 1: a minigun bullet drops them, a shotgun blast or the ray gun throws them across the street); a kill by a blast is 1.25 and flies away from the centre
-const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8];
+const THROW = [.30, .26, .45, 1.0, .15, .22, .65, .8, .2, .85, .9];
 function hitOf(f, x, z, dx, dz, kind) {
   const bullet = dx * dx + dz * dz > .01;   // a kill with no direction (fire, ice) was not a hit: the body only slumps
   let F = bullet ? THROW[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0] ?? .3 : .12, ux = dx, uz = dz;
@@ -518,7 +520,7 @@ function updatePickups(f, dt) {
 }
 function drawBullets(f) {
   const pt = f[H.TLEFT] > 0 ? 0 : f[H.LEVEL] | 0, tc = pt === 2 ? [.55, .9, 1] : pt === 1 ? [.8, .5, 1] : [1, .9, .55], tg = pt === 2 ? [.4, .8, 1] : pt === 1 ? [.7, .35, 1] : [1, .75, .35];
-  for (let i = 0; i < BN; i++) { const o = BB + i * BS; if (!f[o]) continue; const x = f[o + 1], z = f[o + 2], vx = f[o + 3], vz = f[o + 4];
+  for (let i = 0; i < BN; i++) { const o = BB + i * BS; if (!f[o] || f[o + 9] >= 2) continue; const x = f[o + 1], z = f[o + 2], vx = f[o + 3], vz = f[o + 4];   // owner 2 and up: a bullet of the round 6 guns, drawn by gunfx.js
     if (f[o + 7] >= 150) { const w = .9 + .16 * Math.sin(clockT * 34 + i); air.put(1, x, 1.25, z, w, .3, 1, .55, .9, { add: 1 }); air.put(1, x, 1.25, z, .5, .85, 1, .92, 1, { add: 1 }); air.put(2, x, 1.25, z, .2, .9, 1, .95, 1, { add: 1, vel: [vx * .06, 0, vz * .06] }); if (Math.random() < .6) emit(1, x + rr(-.25, .25), 1.25 + rr(-.25, .25), z + rr(-.25, .25), rr(-1, 1), rr(-1, 1), rr(-1, 1), .35, .2, .3, 1, .5, 1, 0); }
     else if (f[o + 7] >= 50) { const age = 1 - f[o + 5] / .42; air.put(0, x, 1.1, z, .35 + age * 1.3, 1, .5 + .35 * (1 - age), .12, .75 * (1 - age * .8), { add: 1 }); air.put(1, x, 1.1, z, .8, 1, .6, .15, .25, { add: 1 }); }
     else { air.put(2, x, 1.25, z, .07 + pt * .02, tc[0], tc[1], tc[2], .95, { add: 1, vel: [vx * .05, 0, vz * .05] }); air.put(1, x, 1.25, z, .24 + pt * .08, tg[0], tg[1], tg[2], .8, { add: 1 }); } }
@@ -604,7 +606,7 @@ function frame(ts) {
   if (mode === 'play' || attract) {
     if (freeze > 0) freeze -= dt; else { acc += dt; let n = 0; while (acc >= 1 / 60 && n++ < 4) { blood.step(1 / 60); acc -= 1 / 60; } if (n >= 4) acc = 0; }
   }
-  killLog = []; blastLog = []; const nEv = f[H.EVN] | 0; for (let i = 0; i < nEv; i++) { const o = EB + i * ES; if (f[o] === EV.KILL) killLog.push({ x: f[o + 1], z: f[o + 2], dx: f[o + 4], dz: f[o + 5] }); else if (f[o] === EV.SPLASH || f[o] === 32) blastLog.push({ x: f[o + 1], z: f[o + 2], r: f[o + 3] || 2.6 }); }   // 32: a blast bullet (combat.blood)
+  killLog = []; blastLog = []; const nEv = f[H.EVN] | 0; for (let i = 0; i < nEv; i++) { const o = EB + i * ES; if (f[o] === EV.KILL) killLog.push({ x: f[o + 1], z: f[o + 2], dx: f[o + 4], dz: f[o + 5] }); else if (f[o] === EV.SPLASH || f[o] === 32) { blastLog.push({ x: f[o + 1], z: f[o + 2], r: f[o + 3] || 2.6 }); if (f[o] === 32) shake += gfx.blast(f[o + 1], f[o + 2], f[o + 3], f[o + 5]); } }   // 32: a blast bullet (combat.blood)
   handleEvents(f);
   if (gameOverPending >= 0) { const s = gameOverPending; gameOverPending = -1; gameOver(s); }
   if (mode === 'over' && !overReady && clockT - overAt > 1.6) { overReady = true; const r = $('retry'); if (r) r.style.visibility = 'visible'; }
@@ -618,18 +620,18 @@ function frame(ts) {
   // visuals
   shadows.reset(); updateHero(f, dt); updateZombies(f, dt); updateCorpses(dt); updatePickups(f, dt); updateGates(f, dt); updateParticles(dt); cfx.frame(dt, f); bfx.frame(dt, f); r6.frame(dt, f); updateHud(f, dt); cfx.hud(f); bfx.hud(f); r6.hud(f);
   // camera: follow, lead toward the aim a little
-  const aimLead = mode === 'play' ? 1.6 : 0, lx = f[H.IN_AX] - f[H.PX], lz = f[H.IN_AZ] - f[H.PZ], ll = Math.hypot(lx, lz) || 1, k = Math.min(1, dt * 4.5);
+  const aimLead = mode === 'play' ? gfx.lead(f, 1.6) : 0, lx = f[H.IN_AX] - f[H.PX], lz = f[H.IN_AZ] - f[H.PZ], ll = Math.hypot(lx, lz) || 1, k = Math.min(1, dt * 4.5);
   const tx = clamp(f[H.PX] + lx / ll * aimLead + 3.2, -13, 44 + Math.max(0, f[H.ZONES] - 4) * 25), tz = clamp(f[H.PZ] + lz / ll * aimLead * .6, -5.2, 5.2); camX += (tx - camX) * k; camZ += (tz - camZ) * k;
   const sh = shake * shake * .25, jx = (Math.random() - .5) * sh, jz = (Math.random() - .5) * sh; fovK += ((f[H.BOSSHP] > 0 ? 3 : 0) - fovK) * dt;
-  CAM.pos.set(camX + jx, 20.5 + fovK * .5, camZ + 13.4 + jz); CAM.look.set(camX + jx, 0, camZ - .8 + jz); CAM.fov = 42 + fovK; focus = { x: camX, z: camZ };
+  CAM.pos.set(camX + jx, 20.5 + fovK * .5, camZ + 13.4 + jz); CAM.look.set(camX + jx, 0, camZ - .8 + jz); CAM.fov = 42 + fovK + gfx.fov(f, dt); focus = { x: camX, z: camZ };
   if (camOv) { CAM.pos.set(...camOv.pos); CAM.look.set(...camOv.look); CAM.fov = camOv.fov || 42; focus = { x: camOv.look[0], z: camOv.look[2] }; }   // tools/zones.mjs: a fixed camera for overview shots
   const fx = Math.sin(f[H.FACE]), fz = Math.cos(f[H.FACE]), tipX = f[H.PX] + fx * 1.55, tipZ = f[H.PZ] + fz * 1.55, m = muzzleT / .07;
   fl = [[0, tipX, 1.5, tipZ, 11, 2.3 * Math.min(1, m), 1.45 * Math.min(1, m), .55 * Math.min(1, m)], [1, killX, 1.4, killZ, 9, 2.2 * killFlash * 6, .25 * killFlash * 6, .3 * killFlash * 6], [2, boomX, 1.6, boomZ, 14, boomCol[0] * boomT * 3, boomCol[1] * boomT * 3, boomCol[2] * boomT * 3]];
   if (f[H.RAGE] > 0) fl.push([3, f[H.PX], 1.2, f[H.PZ], 9, 1.3, .2, .1]);
   const gun = f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0;
   sprites = () => {
-    drawBullets(f); drawParticles();
-    if (muzzleT > 0 && f[H.STATE] === 1) { const a = muzzleT / .07, s = gun === 3 ? 2.2 : gun === 4 ? 1.8 : gun === 2 ? 1.4 : 1.1; const mc = gun === 7 ? [.4, 1, .6] : [1, .72, .3]; air.put(1, tipX, 1.38, tipZ, s * a + .3, mc[0], mc[1], mc[2], 1, { add: 1 }); air.put(1, tipX, 1.38, tipZ, s * .45 * a + .1, gun === 7 ? .85 : 1, 1, gun === 7 ? .92 : .82, 1, { add: 1 }); air.put(2, tipX + fx * .5, 1.38, tipZ + fz * .5, .12 * s, 1, .85, .45, a, { add: 1, vel: [fx * .5, 0, fz * .5] }); }
+    drawBullets(f); gfx.draw(f, air, dt); drawParticles();
+    if (muzzleT > 0 && f[H.STATE] === 1) { const a = muzzleT / .07, mz9 = gfx.muzzle(gun), s = mz9 ? mz9[0] : gun === 3 ? 2.2 : gun === 4 ? 1.8 : gun === 2 ? 1.4 : 1.1; const mc = mz9 ? mz9[1] : gun === 7 ? [.4, 1, .6] : [1, .72, .3]; air.put(1, tipX, 1.38, tipZ, s * a + .3, mc[0], mc[1], mc[2], 1, { add: 1 }); air.put(1, tipX, 1.38, tipZ, s * .45 * a + .1, gun === 7 ? .85 : 1, 1, gun === 7 ? .92 : .82, 1, { add: 1 }); air.put(2, tipX + fx * .5, 1.38, tipZ + fz * .5, .12 * s, 1, .85, .45, a, { add: 1, vel: [fx * .5, 0, fz * .5] }); }
     for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o] && f[o + 1] !== 2 && f[o + 1] !== 3) { const y = 1.85, yw = yawZ[i]; for (const s of [-1, 1]) air.put(1, f[o + 2] + Math.cos(yw) * s * .13 + Math.sin(yw) * .22, y, f[o + 3] - Math.sin(yw) * s * .13 + Math.cos(yw) * .22, .2, 1, .12, .1, .8, { add: 1 }); } }   // red eyes
     air.put(1, f[H.PX], .05, f[H.PZ], 1.4, .6, .9, 1, .0, { add: 1 });
     // a health bar over every zombie that has been hurt, and always over the big ones
@@ -655,7 +657,7 @@ function frame(ts) {
   if (mode === 'title') card.frame(clockT, dt);   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
-  if (showAim) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
+  if (showAim && !gfx.aim(f, el, project, mouse, fx, fz)) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
   if (crossT > 0 && (crossT -= dt) <= 0) el.cross.className = '';
   updatePops(dt);
   if (attract) { const th = $('titlehi'); if (th._h !== hi) { th._h = hi; th.textContent = hi ? 'best ' + fmt(hi) : ''; } }
