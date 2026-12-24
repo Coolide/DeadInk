@@ -7,7 +7,8 @@ import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 const limitArg = process.argv.indexOf('--limit'), LIMIT = limitArg > 0 ? Number(process.argv[limitArg + 1]) : 25;
 let bad = 0; const check = (name, ok, extra = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) bad++; };
-const g = await boot({ armed: false });
+const pi = process.argv.indexOf('--preset'), PRESET = pi > 0 ? Number(process.argv[pi + 1]) : 0;   // which survivor (0 Rusty to 5 Gladys)
+const g = await boot({ armed: false, init: `localStorage.setItem('deadink.char', '${PRESET}')` });
 // the bug this tool was written for was a DRIFT: a pose added a little to the hips' yaw every frame, so the body slowly turned away from the aim. So: run, punch and turn for a while, with fists and with a gun, and measure again.
 const chest = () => g.page.evaluate(() => { const D = window.DEADINK, f = D.state(), h = D.hero; h.g.updateMatrixWorld(true); const m = h.torso.matrixWorld.elements, ax = f[42] - f[1], az = f[43] - f[2], A = Math.hypot(ax, az) || 1, L = Math.hypot(m[8], m[10]) || 1; return +(Math.acos(Math.max(-1, Math.min(1, (m[8] * ax + m[10] * az) / (L * A)))) * 180 / Math.PI).toFixed(1); });
 async function soak(mode) {
