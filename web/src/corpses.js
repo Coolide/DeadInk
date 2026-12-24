@@ -19,7 +19,7 @@ function segDist(ax, az, bx, bz, cx, cz, dx, dz) {
   return Math.hypot(wx + s * ux - t * vx, wz + s * uz - t * vz);
 }
 export function createCorpseLayer({ scene, shadows, state, decals, freeRig, rr }) {
-  const shared = new Map(), sets = new Map(), list = [], active = [], stats = { made: 0, faded: 0, stacked: 0, moved: 0 }; let serial = 0;
+  let warm = 0; const shared = new Map(), sets = new Map(), list = [], active = [], stats = { made: 0, faded: 0, stacked: 0, moved: 0 }; let serial = 0;
   function setOf(rig) {
     const key = rig.kind + ':' + ((rig.variant | 0) % 6); let s = sets.get(key); if (s !== undefined) return s;
     const proto = protoOf(rig); if (!proto) { sets.set(key, null); return null; }
@@ -56,6 +56,8 @@ export function createCorpseLayer({ scene, shadows, state, decals, freeRig, rr }
   function detach(c) { const s = c.set, last = s.owners.pop(); if (last !== c) { s.owners[c.idx] = last; last.idx = c.idx; put(last); } for (const m of s.meshes) m.count = s.owners.length; s.attr.needsUpdate = true; }
   return {
     list, stats, count: () => list.length,
+    // build every set now and draw each once (empty rows), so the shader compiles and the buffers upload before the first kill
+    prewarm(rigs) { for (const z of rigs) setOf(z); warm = 2; },
     // the rig `rig` died at (x, z), knocked along (dx, dz) at speed sp; the rig goes back to its pool at once
     add(rig, x, z, kind, dx, dz, sp) {
       const set = setOf(rig); if (!set) return false;
@@ -66,6 +68,7 @@ export function createCorpseLayer({ scene, shadows, state, decals, freeRig, rr }
     },
     // oldest bodies sink and leave a stain; sliding and falling ones move
     update(dt) {
+      if (warm > 0) { warm--; for (const s of sets.values()) if (s) for (const m of s.meshes) m.count = Math.max(1, s.owners.length); } else if (warm === 0) { warm = -1; for (const s of sets.values()) if (s) for (const m of s.meshes) m.count = s.owners.length; }
       let live = 0; for (const c of list) if (c.fade < 0) live++;
       for (let i = 0; live > CORPSE_MAX && i < list.length; i++) { const c = list[i]; if (c.fade >= 0) continue; c.fade = 0; live--; stats.faded++; if (!active.includes(c)) active.push(c); decals(c.fx + Math.sin(c.phi) * BODY * .5, c.fz + Math.cos(c.phi) * BODY * .5, rr(1.3, 1.9), rr(0, TAU), .85); }
       for (let i = active.length - 1; i >= 0; i--) {

@@ -39,7 +39,7 @@ const ctx = { THREE, scene, stage, world, get hero() { return hero; }, get el() 
 const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); };
 reinit(1);
-const bloodDecals = bloodField(stage, 130), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
+const bloodDecals = bloodField(stage), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 const hero = makeHero(scene); let heroGun = '';
 const aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
 
@@ -92,6 +92,7 @@ function updateParticles(dt) {
     if (P.grav[i] > 0 && P.y[i] < .06) { if (P.land[i] > 0) bloodDecals.add(P.x[i], P.z[i], P.land[i], rr(0, TAU), rr(.55, 1)); P.life[i] = 0; }
     if (P.kind[i] === 0) { P.vx[i] *= 1 - dt * 2.4; P.vz[i] *= 1 - dt * 2.4; }
   }
+  bloodDecals.flush(dt);   // this frame's blood goes onto the ground texture
 }
 function drawParticles() {
   for (let i = 0; i < NP; i++) if (P.life[i] > 0) { const k = P.life[i] / P.max[i], a = Math.min(1, k * 1.6), k3 = P.kind[i];
@@ -392,8 +393,8 @@ const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, ang
 const _m = new THREE.Matrix4(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p = new V3(), _sc = new V3(1, 1, 1), _X = new V3(1, 0, 0), _Y = new V3(0, 1, 0);
 // the dead: instances of baked meshes (corpses.js). A rig that cannot be baked (not built from plain kit meshes) falls back to the old way: a rig that lies down, at most 20.
 const crowd = createCrowd({ scene, stage });
-{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); }   // every look is built and drawn once while the title is up
 const corpseLayer = createCorpseLayer({ scene, shadows, state: () => blood.view(), decals: (x, z, s, r, d) => bloodDecals.add(x, z, s, r, d), freeRig: (z) => freeZ(z), rr });
+{ const rigs = []; for (const k of KINDS) for (let v = 0; v < 6; v++) { try { rigs.push(makeZombie(k, null, v)); } catch (e) { console.warn('no crowd look for', k, e); } } crowd.prewarm(rigs); corpseLayer.prewarm(rigs); }   // every look is built and drawn once while the title is up
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw) {
   const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp)) return;
   poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
@@ -624,7 +625,7 @@ stage.r.info.autoReset = false;
 function perfCounts() {
   const f = blood.view(); let live = 0, parts = 0, vis = 0, mats = new Set(); for (let i = 0; i < ZN; i++) if (f[ZB + i * ZS]) live++; for (let i = 0; i < NP; i++) if (P.life[i] > 0) parts++;
   const walk = (o, v) => { if (!o.visible) return; if (o.isMesh) { vis++; mats.add(o.material); } for (const c of o.children) walk(c, v); }; walk(scene);
-  return { zombies: live, corpses: corpseLayer.count() + corpses.length, decals: bloodDecals.count ? bloodDecals.count() : -1, particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
+  return { zombies: live, corpses: corpseLayer.count() + corpses.length, decals: bloodDecals.count(), particles: parts, sprites: air.k, shadows: shadows.used ? shadows.used() : -1, visibleMeshes: vis, materials: mats.size, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) };
 }
 function perf() {
   const n = Math.min(PF.n, PF.ft.length), a = Array.from(PF.ft.subarray(0, n)).sort((x, y) => x - y), q = (p) => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0, fr = Math.max(1, PF.frames), r = stage.r.info, sec = {}, secs = Math.max(.001, a.reduce((t, v) => t + v, 0) / 1000);
