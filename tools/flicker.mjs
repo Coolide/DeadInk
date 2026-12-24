@@ -1,11 +1,21 @@
-// Temporal flicker detector: pixels that switch on and off between frames. For every zone the hero is parked and the sim and the clock are frozen (the page's requestAnimationFrame hands the game
-// the same timestamp, so dt = 0), then consecutive frames of the 800 x 450 canvas are captured while only the camera moves, very slowly (0.1 pixel per frame, so honest motion changes a pixel at most once).
-//  still  : the camera does not move at all. Any pixel that changes is a time-varying artefact (random, clock driven, pooled meshes).
-//  pan    : the camera glides over a few pixels. A pixel that jumps by more than T grey levels and jumps back within one frame (a spike A, B, A) is flicker: z-fighting, a surface that vanishes
-//           between two snap positions, a sprite popping. A one-way step (an edge or a texel boundary passing) is not counted.
-// It prints the toggling pixels per zone, the hot spots (16 x 16 tiles) with the world point under them and what the ray through the pixel hits (z-fighting shows as two hits a few cm apart),
-// and writes shots/fl-<zone>-heat.png (the frame dimmed, spikes in magenta, 2x).
-// Usage: node tools/flicker.mjs [--zone 1..6] [--frames N] [--speed px] [--json] [--quick] [--crowd]    ?flicker in the URL does the same on screen (see game.js).
+// Temporal flicker detector: pixels that switch on and off between frames.
+// Method. For every zone the hero is parked, the sim and the clock are frozen (the page's requestAnimationFrame hands the game one timestamp, so dt = 0), the render size is pinned at 800 x 450 (?px=2),
+// the picture settles (the game keeps 10 percent of the last frame), then consecutive frames of the canvas are captured while only the camera moves, 0.1 pixel per frame, from 4 start points.
+//  still : the camera does not move. Any pixel that changes is a time-varying artefact.
+//  pan   : a pixel that jumps by more than T grey levels and jumps back within one frame (a spike A, B, A) is flicker. One-way steps (an edge or a texel boundary passing) are not counted.
+// Every frame is also drawn again as an identity buffer (object id + vertex index of the triangle on top, through the kit's own snapping vertex shader), so each toggling pixel is told apart:
+//  flips  : the surface on top changes and changes back. Named by kind: coincident (parallel and within 1.2 cm: nothing separates them), coplanar (within 12 cm, a z-fight), seam (two triangles of one
+//           surface share an edge and trade pixels), silhouette (an outline hops), thin (a triangle under 0.01 m2 or 6 cm wide: sub-pixel geometry). The top mesh pairs are printed with their triangles.
+//  swim   : the same surface changes colour (a texel boundary crossing, light, a half-transparent decal edge).
+//  walk (--walk): the clock runs and the hero runs 3 m; only coincident pairs are counted (decals, thin things and outlines move honestly).
+// It writes shots/fl-<zone>-<name>-heat.png (the frame dimmed; magenta = flip with a colour change, cyan = same-surface colour toggle, yellow = flips that look the same) and fl-<zone>-<name>.png.
+// PASS/FAIL per zone: toggling <= --limit (default 2600, 0.72 percent of the pixels; the base kit gives 2800 to 4700, the fixed one 1700 to 2300), z-fights (coincident + coplanar) <= --fights (default 300;
+// base 330 to 1020, fixed 100 to 210), nothing changes while still, no console errors.
+// Usage: node tools/flicker.mjs [--zone 1,2,..] [--quick] [--offsets N] [--frames N] [--speed px] [--T grey] [--walk] [--json] [--crowd] [--swim] [--why] [--kit file]
+//   --kit file : draw with another web/kit/ps2.js (git show r5/base:web/kit/ps2.js > /tmp/ps2.base.js gives the picture before the render fixes)
+//   --ablate a,b : switch a mechanism off to see what it costs: snap, dither, mip, linear, wet, blood, near, nodecal, onlyground, gtex, gflat, gnoref, gnopud (ground shader variants)
+//   --kind K --top N : list the top N mesh pairs of one kind    --probe id:vertex : describe a mesh and its triangle    --series : luminance of a few swim pixels frame by frame
+// ?flicker in the game's URL paints the same flips on screen (web/src/flickerdbg.js).
 import { boot } from './render-lib.mjs';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -203,7 +213,7 @@ await page.evaluate(() => { window.__fl.freeze(false); window.DEADINK.camera(nul
 const total = results.reduce((s, r) => s + r.panToggling, 0), stills = results.reduce((s, r) => s + r.stillChanging, 0);
 if (JSON_OUT) console.log(JSON.stringify(results));
 console.log(`TOTAL toggling pixels over ${results.length} zones: ${total}; pixels changing with no motion at all: ${stills}`);
-const LIM = +arg('limit', 60);   // pixels per zone (of 360 000, 0.017 percent): a single stray thin edge may toggle, a decal fighting the ground toggles hundreds
-let fail = 0; for (const r of results) { const ok = r.panToggling <= LIM && r.stillChanging === 0; console.log((ok ? 'PASS' : 'FAIL') + ` zone ${r.zone}: ${r.panToggling} toggling (limit ${LIM}), ${r.stillChanging} changing while still`); if (!ok) fail++; }
+const LIM = +arg('limit', 2600), FIGHT = +arg('fights', 300);   // see the header for where the limits come from
+let fail = 0; for (const r of results) { const f = r.classes.coincident + r.classes.coplanar, ok = r.panToggling <= LIM && f <= FIGHT && r.stillChanging === 0; console.log((ok ? 'PASS' : 'FAIL') + ` zone ${r.zone}: ${r.panToggling} toggling (limit ${LIM}), ${f} z-fighting pixels (limit ${FIGHT}), ${r.stillChanging} changing while still` + (r.walk ? `, walking: ${r.walk.coplanar} coincident` : '')); if (!ok) fail++; }
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors'); if (log.length) fail++;
 await B.done(fail ? 1 : 0);
