@@ -1,19 +1,1230 @@
 namespace deadink
 // Radio: radio parts drop from the dead, a radio is built at the workbench, the tower is installed and powered, relays are wired in each zone, and transmissions (the story) play slowly through the waves.
-// Owner: the radio work package. Round 6 base: stubs only. Spare block XR 7296 to 7423 is yours. Events 96 to 103 are yours. H_NEAR kinds 60 to 69 are yours. Pickup kind 9 (radio part, value = part id 0 to 2) is yours.
+// Owner: the radio work package. Spare block XR 7296 to 7423 is mine. Events 96 to 103 are mine. H_NEAR kinds 60 to 69 are mine. Pickup kind 9 (radio part, value = part id 0 antenna, 1 tuner, 2 speaker) is mine.
+//
+// The chain: parts (from the dead, from wave 3) -> BUILD RADIO at the powered workbench (after the generator) -> HOLD E at the tower console (needs the generator running) -> the tower powers up
+// -> HOLD E at a relay box in each zone (needs the tower, 2 scrap) -> transmissions 0 to 11 (the story) come one at a time, slowly, through the waves. Rules of the unlock table are below (rd_req_*).
+//
+// Events (x z a b c):
+//   96 E_RPART   hero x z, a part id 0 to 2, b parts now (0 to 3)
+//   97 E_RBUILT  the bench x z: the radio was built, the hero carries it
+//   98 E_TOWER   tower console x z, a: 0 radio installed, 1 tower powered, 2 power lost (the generator is down: the tower is quiet), 3 power back
+//   99 E_RELAY   relay x z, a zone 1 to 6, b relays wired
+//   100 E_RTX    tower x z, a transmission id 0 to 11, b phase (0 start, 1 end), c seconds of the clip (on a start); on an end c is 0 (the clip finished) or 1 (cut off: the generator went down)
+//   101 E_RTUNE  tower x z, a transmission id: the tuning flourish, 2 s before the start
+//   102 E_RDROP  where the part fell x z, a part id
+//   103 E_RHOLD  x z, a target (1 tower, 2 to 7 the relay of zone a - 1), b phase (0 start, 1 tick, 2 let go or walked off, 3 a hit broke the hold, 4 refused), c progress 0 to 1 (phase 4: why, 1 no radio,
+//                2 the generator is not running, 3 no tower yet, 4 not enough scrap)
+//
+// The spare block (floats from XR):
+//   0 radio (0 none, 1 built and carried, 2 installed in the tower), 1 mask of radio parts collected (1 antenna, 2 tuner, 4 speaker), 2 tower (0 nothing, 1 powering up, 2 on),
+//   3 held target, 4 its progress, 5 tower install progress, 6 to 11 relay progress by zone, 12 to 17 relay wired by zone, 18 relays wired, 19 mask of heard transmissions,
+//   20 playing id + 1, 21 seconds left of the clip, 22 clip length, 23 tuning countdown, 24 tuning id + 1, 25 cool-down, 26 use key last tick, 27 hurt last tick, 28 release E first,
+//   29 and 30 where the hold started, 31 candidate target this tick, 32 and 33 where to stand, 34 power-up countdown, 35 quiet (the tower is on but the generator is down),
+//   36 the nearest target this tick (for the shell), 44 to 55 status of transmission id (0 locked, 1 ready, 2 playing, 3 heard), 64 to 99 the unlock table (3 per id: relay zone, wave, relays needed)
 const XR: u64 = 7296
+const XR_RADIO: u64 = 7296
+const XR_PARTS: u64 = 7297
+const XR_TOWER: u64 = 7298
+const XR_HOLD: u64 = 7299
+const XR_HOLDP: u64 = 7300
+const XR_TPROG: u64 = 7301
+const XR_RPROG: u64 = 7302
+const XR_RELAY: u64 = 7308
+const XR_NRELAY: u64 = 7314
+const XR_HEARD: u64 = 7315
+const XR_PLAY: u64 = 7316
+const XR_PLAYT: u64 = 7317
+const XR_PLAYD: u64 = 7318
+const XR_TUNE: u64 = 7319
+const XR_TUNEID: u64 = 7320
+const XR_COOL: u64 = 7321
+const XR_USEPREV: u64 = 7322
+const XR_HURTPREV: u64 = 7323
+const XR_RELEASE: u64 = 7324
+const XR_HX: u64 = 7325
+const XR_HZ: u64 = 7326
+const XR_CAND: u64 = 7327
+const XR_CX: u64 = 7328
+const XR_CZ: u64 = 7329
+const XR_BEAT: u64 = 7330
+const XR_QUIET: u64 = 7331
+const XR_NEARK: u64 = 7332
+const XR_STATUS: u64 = 7340
+const XR_TABLE: u64 = 7360
 const E_RPART: f32 = 96.0
 const E_RBUILT: f32 = 97.0
 const E_TOWER: f32 = 98.0
 const E_RELAY: f32 = 99.0
 const E_RTX: f32 = 100.0
 const E_RTUNE: f32 = 101.0
-fn radio_init(mut s: [f32]) { }
-fn radio_step(mut s: [f32], dt: f32) { }
-fn radio_near(mut s: [f32], press: bool, best: f32) -> bool { false }
-/// Called first from the workbench branch of base_shop (powered bench). True when you took the prompt (the radio can be built).
-fn radio_bench(mut s: [f32], o: u64, press: bool) -> bool { false }
-/// Called from kill_zombie: the chance of dropping a radio part.
-fn radio_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) { }
-/// Called from update_pickups for a touched pickup slot o of `kind`. True when you handled it (pickup kind 9); you clear s[o] yourself.
-fn radio_touch(mut s: [f32], o: u64, kind: u64) -> bool { false }
+const E_RDROP: f32 = 102.0
+const E_RHOLD: f32 = 103.0
+// tuning (seconds, metres, chances)
+const RD_T_TOWER: f32 = 5.0
+const RD_T_RELAY: f32 = 4.0
+const RD_BEAT: f32 = 1.8
+const RD_TUNE: f32 = 2.0
+const RD_FIRST: f32 = 6.0
+const RD_COOL: f32 = 40.0
+const RD_ABORT_COOL: f32 = 12.0
+const RD_SCRAP: f32 = 2.0
+const RD_REACH2: f32 = 3.61
+const RD_DROP_WAVE: f32 = 3.0
+// where things stand (mirrored in layout.js as RD): the tower console is used from (TX, TZ); the cabin and the mast are art and colliders in radiofx.js
+const RD_TX: f32 = 42.2
+const RD_TZ: f32 = -5.9
+/// The relay box of zone k + 1 (k 0 to 5), one per zone along the south edge, away from the lanes and the manholes. x and z.
+fn rd_relay_x(k: u64) -> f32 {
+    match k { 0 => -8.0, 1 => 14.0, 2 => 27.0, 3 => 43.4, 4 => 59.4, _ => 84.0 }
+}
+fn rd_relay_z(k: u64) -> f32 {
+    match k { 0 => 9.1, 1 => 9.1, 2 => 7.0, 3 => 7.6, 4 => 9.2, _ => 9.2 }
+}
+
+// ---------------------------------------------------------------- the unlock table (the story: 12 transmissions)
+/// The relay that must be wired for transmission id: its zone 1 to 6, 0 when none.
+fn rd_req_zone(id: u64) -> u64 {
+    match id { 3 => 1, 4 => 2, 5 => 3, 6 => 4, 7 => 5, 8 => 6, _ => 0 }
+}
+/// How many relays (any) must be wired for transmission id, 0 when it only needs the tower or one relay.
+fn rd_req_count(id: u64) -> u64 {
+    match id { 9 => 4, 10 => 5, 11 => 6, _ => 0 }
+}
+/// The wave from which transmission id may play.
+fn rd_req_wave(id: u64) -> f32 {
+    match id { 0 => 0.0, 1 => 3.0, 2 => 5.0, 3 => 4.0, 4 => 6.0, 5 => 8.0, 6 => 10.0, 7 => 12.0, 8 => 14.0, 9 => 16.0, 10 => 20.0, _ => 25.0 }
+}
+// radiotx:begin (written by `node tools/voices.mjs --index` from the clips web/voice/radio/tx-<id>.mp3: transmission id -> seconds of its clip, 12 entries; these are placeholders)
+fn rd_tx_secs(id: u64) -> f32 {
+    match id { 0 => 16.0, 1 => 16.0, 2 => 15.0, 3 => 18.0, 4 => 17.0, 5 => 19.0, 6 => 17.0, 7 => 20.0, 8 => 22.0, 9 => 14.0, 10 => 18.0, _ => 28.0 }
+}
+// radiotx:end
+
+// ---------------------------------------------------------------- small helpers
+fn rd_bit(id: u64) -> u64 {
+    let b: u64 = 1
+    for i in 0..id { b = b * 2 }
+    b
+}
+fn rd_mask_has(mask: f32, id: u64) -> bool {
+    (mask.to_u64() / rd_bit(id)) % 2 == 1
+}
+fn rd_has_part(s: [f32], id: u64) -> bool { rd_mask_has(s[XR_PARTS], id) }
+fn rd_part_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for id in 0..3 { if rd_has_part(s, id) { n += 1 } }
+    n
+}
+/// Is radio part `id` lying on the ground right now?
+fn rd_part_on_ground(s: [f32], id: u64) -> bool {
+    let found: bool = false
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 9.0 && s[o + 4] == id.to_f32() { found = true }
+    }
+    found
+}
+fn rd_ground_count(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 9.0 { n += 1 }
+    }
+    n
+}
+fn rd_gen_running(s: [f32]) -> bool { s[H_GEN] > 1.5 && s[H_GEN] < 2.5 }
+fn rd_tower_on(s: [f32]) -> bool { s[XR_TOWER] > 1.5 }
+fn rd_relay_wired(s: [f32], k: u64) -> bool { s[XR_RELAY + k] > 0.5 }
+fn rd_heard(s: [f32], id: u64) -> bool { rd_mask_has(s[XR_HEARD], id) }
+/// Can transmission id play (once the power is on)? The tower must be on, the wave reached, and its relay (or enough relays) wired.
+fn rd_unlocked(s: [f32], id: u64) -> bool {
+    if !rd_tower_on(s) { return false }
+    if s[H_WAVE] < rd_req_wave(id) { return false }
+    let z: u64 = rd_req_zone(id)
+    if z > 0 && !rd_relay_wired(s, z - 1) { return false }
+    if s[XR_NRELAY] < rd_req_count(id).to_f32() { return false }
+    true
+}
+/// The lowest transmission that is unlocked and not yet heard, 12 when there is none.
+fn rd_next(s: [f32]) -> u64 {
+    let pick: u64 = 12
+    for k in 0..12 {
+        let id: u64 = 11 - k
+        if rd_unlocked(s, id) && !rd_heard(s, id) { pick = id }
+    }
+    pick
+}
+/// Nothing is hunting the hero: a wave break, or fewer than four of the dead alive and none within 12 m.
+fn rd_calm(s: [f32]) -> bool {
+    if s[H_BREAK] > 0.0 { return true }
+    if s[H_ALIVE] >= 4.0 { return false }
+    let ok: bool = true
+    for j in 0..ZN {
+        let zo: u64 = ZB + j * ZS
+        if s[zo] != 0.0 {
+            let dx: f32 = s[zo + 2] - s[H_PX]
+            let dz: f32 = s[zo + 3] - s[H_PZ]
+            if dx * dx + dz * dz < 144.0 { ok = false }
+        }
+    }
+    ok
+}
+
+// ---------------------------------------------------------------- hooks
+fn radio_init(mut s: [f32]) {
+    for i in 0..128 { s[XR + i] = 0.0 }
+    for id in 0..12 {
+        s[XR_TABLE + id * 3] = rd_req_zone(id).to_f32()
+        s[XR_TABLE + id * 3 + 1] = rd_req_wave(id)
+        s[XR_TABLE + id * 3 + 2] = rd_req_count(id).to_f32()
+    }
+}
+fn radio_step(mut s: [f32], dt: f32) {
+    rd_holds(mut s, dt)
+    rd_tower(mut s, dt)
+    rd_scheduler(mut s, dt)
+    rd_status(mut s)
+    s[XR_CAND] = 0.0
+    s[XR_USEPREV] = s[H_IN_USE]
+    s[XR_HURTPREV] = s[H_HURT]
+}
+
+// ---------------------------------------------------------------- parts
+/// A zombie of this kind died at (x, z): maybe a radio part falls. From wave 3, never while one lies on the ground, never once the radio is built.
+/// By wave 5 one part must have turned up, by wave 7 two and by wave 9 all three (the next kill after the deadline drops the missing one); the boss always drops one.
+fn radio_on_kill(mut s: [f32], kind: u64, x: f32, z: f32) {
+    if s[XR_RADIO] > 0.5 { return }
+    let wave: f32 = s[H_WAVE]
+    if wave < RD_DROP_WAVE { return }
+    let have: u64 = rd_part_count(s)
+    if have >= 3 || rd_ground_count(s) > 0 { return }
+    let need: u64 = if wave >= 9.0 { 3 } else if wave >= 7.0 { 2 } else if wave >= 5.0 { 1 } else { 0 }
+    let drop: bool = kind == 3 || have < need
+    if !drop { drop = rnd(mut s) < rd_chance(kind) }
+    if drop {
+        let id: u64 = rd_pick_part(mut s, kind == 3)
+        if id < 3 { rd_part_drop(mut s, id, x, z) }
+    }
+}
+/// The chance that one dead of this kind drops a part (before the deadlines): shamblers 1.4 percent, runners 2, brutes 7, saboteurs 10, crawlers 2, hounds 0.5, burners 5.
+fn rd_chance(kind: u64) -> f32 {
+    match kind { 0 => 0.014, 1 => 0.02, 2 => 0.07, 4 => 0.10, 5 => 0.02, 6 => 0.005, 7 => 0.05, _ => 0.02 }
+}
+/// A part that is neither collected nor on the ground. `first` takes the lowest id, otherwise a random one. 3 means none is missing.
+fn rd_pick_part(mut s: [f32], first: bool) -> u64 {
+    let n: u64 = 0
+    for id in 0..3 { if !rd_has_part(s, id) && !rd_part_on_ground(s, id) { n += 1 } }
+    let pick: u64 = 3
+    if n > 0 {
+        let k: u64 = if first { 0 } else { (rnd(mut s) * n.to_f32()).floor().to_u64() % n }
+        let seen: u64 = 0
+        for id in 0..3 {
+            if !rd_has_part(s, id) && !rd_part_on_ground(s, id) {
+                if seen == k { pick = id }
+                seen += 1
+            }
+        }
+    }
+    pick
+}
+fn rd_part_drop(mut s: [f32], id: u64, x: f32, z: f32) {
+    pickup_add(mut s, 9.0, x, z, id.to_f32())
+    // a part is not a coin: it waits two minutes
+    for i in 0..PN {
+        let o: u64 = PB + i * PS
+        if s[o] != 0.0 && s[o + 1] == 9.0 && s[o + 4] == id.to_f32() { s[o + 5] = 120.0 }
+    }
+    emit(mut s, E_RDROP, x, z, id.to_f32(), 0.0, 0.0)
+}
+/// The hero touched pickup slot o (called from update_pickups after scrap_touch). Kind 9 is taken here; true means update_pickups has nothing more to do with it.
+fn radio_touch(mut s: [f32], o: u64, kind: u64) -> bool {
+    if kind != 9 { return false }
+    let id: u64 = imin(s[o + 4].to_u64(), 2)
+    s[o] = 0.0
+    if !rd_has_part(s, id) { s[XR_PARTS] += rd_bit(id).to_f32() }
+    emit(mut s, E_RPART, s[H_PX], s[H_PZ], id.to_f32(), rd_part_count(s).to_f32(), 0.0)
+    true
+}
+
+// ---------------------------------------------------------------- the workbench: build the radio
+/// Called first from the workbench branch of base_shop (powered bench). The radio is offered when all three parts are in the bag, the radio is not built, and the generator
+/// does not need building first (all four generator parts in and no generator yet: that keeps the prompt). True when this took the prompt.
+fn radio_bench(mut s: [f32], o: u64, press: bool) -> bool {
+    if s[XR_RADIO] > 0.5 || rd_part_count(s) < 3 { return false }
+    if s[H_GEN] < 0.5 && base_part_count(s) == 4 { return false }
+    s[H_NEAR] = 62.0
+    s[H_NEARID] = 1.0
+    s[H_NEARPRICE] = 0.0
+    s[H_NEARFLAG] = 1.0
+    if press {
+        s[XR_RADIO] = 1.0
+        emit(mut s, E_RBUILT, s[o + 1], s[o + 2], 0.0, 0.0, 0.0)
+    }
+    true
+}
+
+// ---------------------------------------------------------------- the tower console and the relay boxes
+/// Called from shop() before the interactable table. The nearest of the tower console and the six relay boxes (nearer than any table item, `best` is its squared distance) gets the prompt:
+/// kind 60 the tower (id 0 needs a radio, 1 HOLD E to install, 2 needs the generator running, 3 quiet: the generator is down), kind 61 a relay (id = its zone 0 to 5; flag 1 ready, 2 needs the tower, 4 needs scrap;
+/// +16 release E first, +32 held now; price = scrap). True when it set a prompt.
+fn radio_near(mut s: [f32], press: bool, best: f32) -> bool {
+    let tx: f32 = s[H_PX] - RD_TX
+    let tz: f32 = s[H_PZ] - RD_TZ
+    let bd: f32 = best.min(RD_REACH2)
+    let bt: u64 = 0
+    if tx * tx + tz * tz < bd { bd = tx * tx + tz * tz; bt = 1 }
+    for k in 0..6 {
+        let dx: f32 = s[H_PX] - rd_relay_x(k)
+        let dz: f32 = s[H_PZ] - rd_relay_z(k)
+        if dx * dx + dz * dz < bd { bd = dx * dx + dz * dz; bt = 2 + k }
+    }
+    s[XR_NEARK] = bt.to_f32()
+    if bt == 0 { return false }
+    let radio: f32 = s[XR_RADIO]
+    let flag: f32 = 0.0
+    let ready: bool = false
+    let why: f32 = 0.0
+    if bt == 1 {
+        if radio < 0.5 {
+            s[H_NEARID] = 0.0
+            why = 1.0
+        } else if radio < 1.5 {
+            if rd_gen_running(s) {
+                s[H_NEARID] = 1.0
+                ready = true
+            } else {
+                s[H_NEARID] = 2.0
+                why = 2.0
+            }
+        } else if !rd_gen_running(s) {
+            s[H_NEARID] = 3.0
+        } else {
+            return false
+        }
+        s[H_NEAR] = 60.0
+        s[H_NEARPRICE] = 0.0
+    } else {
+        let k: u64 = bt - 2
+        if rd_relay_wired(s, k) { return false }
+        s[H_NEAR] = 61.0
+        s[H_NEARID] = k.to_f32()
+        s[H_NEARPRICE] = RD_SCRAP
+        if radio < 1.5 {
+            flag = 2.0
+            why = 3.0
+        } else if s[H_SCRAP] < RD_SCRAP {
+            flag = 4.0
+            why = 4.0
+        } else {
+            ready = true
+        }
+    }
+    if ready {
+        flag += 1.0
+        s[XR_CAND] = bt.to_f32()
+        if bt == 1 { s[XR_CX] = RD_TX; s[XR_CZ] = RD_TZ } else { s[XR_CX] = rd_relay_x(bt - 2); s[XR_CZ] = rd_relay_z(bt - 2) }
+        if s[XR_RELEASE] > 0.5 { flag += 16.0 }
+        if s[XR_HOLD].to_u64() == bt { flag += 32.0 }
+    } else if press && why > 0.0 {
+        emit(mut s, E_RHOLD, s[H_PX], s[H_PZ], bt.to_f32(), 4.0, why)
+    }
+    s[H_NEARFLAG] = flag
+    true
+}
+/// Seconds of holding E for target t (1 the tower, 2 to 7 a relay).
+fn rd_secs(t: u64) -> f32 { if t == 1 { RD_T_TOWER } else { RD_T_RELAY } }
+fn rd_prog(s: [f32], t: u64) -> f32 { if t == 1 { s[XR_TPROG] } else { s[XR_RPROG + t - 2] } }
+fn rd_set_prog(mut s: [f32], t: u64, v: f32) {
+    if t == 1 { s[XR_TPROG] = v } else { s[XR_RPROG + t - 2] = v }
+}
+/// The hold of E at the tower or a relay, as at the stations: a fresh press starts it, letting go or walking off keeps the progress, a hit breaks it (E must be let go and pressed again).
+fn rd_holds(mut s: [f32], dt: f32) {
+    let cand: u64 = s[XR_CAND].to_u64()
+    let down: bool = s[H_IN_USE] > 0.5
+    let before: bool = s[XR_USEPREV] > 0.5
+    let hit: bool = s[H_HURT] > s[XR_HURTPREV] + 0.0001
+    let hold: u64 = s[XR_HOLD].to_u64()
+    if !down { s[XR_RELEASE] = 0.0 }
+    if hold > 0 {
+        let hx: f32 = s[XR_HX]
+        let hz: f32 = s[XR_HZ]
+        if hit {
+            emit(mut s, E_RHOLD, hx, hz, hold.to_f32(), 3.0, rd_prog(s, hold))
+            s[XR_HOLD] = 0.0
+            s[XR_HOLDP] = 0.0
+            s[XR_RELEASE] = 1.0
+        } else if !down || cand != hold {
+            emit(mut s, E_RHOLD, hx, hz, hold.to_f32(), 2.0, rd_prog(s, hold))
+            s[XR_HOLD] = 0.0
+            s[XR_HOLDP] = 0.0
+        } else {
+            let p0: f32 = rd_prog(s, hold)
+            let p1: f32 = (p0 + dt / rd_secs(hold)).min(1.0)
+            rd_set_prog(mut s, hold, p1)
+            s[XR_HOLDP] = p1
+            if p1 >= 1.0 {
+                s[XR_HOLD] = 0.0
+                s[XR_HOLDP] = 0.0
+                rd_complete(mut s, hold)
+            } else {
+                let k0: f32 = (p0 * 8.0).floor()
+                let k1: f32 = (p1 * 8.0).floor()
+                if k1 > k0 { emit(mut s, E_RHOLD, hx, hz, hold.to_f32(), 1.0, p1) }
+            }
+        }
+    } else if cand > 0 && down && !before && !hit && s[XR_RELEASE] < 0.5 {
+        s[XR_HOLD] = cand.to_f32()
+        s[XR_HOLDP] = rd_prog(s, cand)
+        s[XR_HX] = s[XR_CX]
+        s[XR_HZ] = s[XR_CZ]
+        emit(mut s, E_RHOLD, s[XR_CX], s[XR_CZ], cand.to_f32(), 0.0, rd_prog(s, cand))
+    }
+}
+/// The hold of target t reached 1.
+fn rd_complete(mut s: [f32], t: u64) {
+    if t == 1 {
+        if s[XR_RADIO] > 0.5 && s[XR_RADIO] < 1.5 && rd_gen_running(s) {
+            s[XR_RADIO] = 2.0
+            s[XR_TOWER] = 1.0
+            s[XR_BEAT] = RD_BEAT
+            emit(mut s, E_TOWER, RD_TX, RD_TZ, 0.0, 0.0, 0.0)
+        } else {
+            s[XR_TPROG] = 0.0
+        }
+    } else {
+        let k: u64 = t - 2
+        if s[XR_RADIO] > 1.5 && s[H_SCRAP] >= RD_SCRAP && !rd_relay_wired(s, k) {
+            s[H_SCRAP] -= RD_SCRAP
+            s[XR_RELAY + k] = 1.0
+            s[XR_NRELAY] += 1.0
+            emit(mut s, E_RELAY, rd_relay_x(k), rd_relay_z(k), (k + 1).to_f32(), s[XR_NRELAY], 0.0)
+        } else {
+            s[XR_RPROG + k] = 0.0
+        }
+    }
+}
+/// The tower powers up a moment after the radio is installed, goes quiet when the generator goes down and comes back with it.
+fn rd_tower(mut s: [f32], dt: f32) {
+    if s[XR_TOWER] > 0.5 && s[XR_TOWER] < 1.5 {
+        s[XR_BEAT] -= dt
+        if s[XR_BEAT] <= 0.0 {
+            s[XR_TOWER] = 2.0
+            s[XR_COOL] = RD_FIRST
+            emit(mut s, E_TOWER, RD_TX, RD_TZ, 1.0, 0.0, 0.0)
+        }
+    }
+    let quiet: f32 = if rd_tower_on(s) && !rd_gen_running(s) { 1.0 } else { 0.0 }
+    if quiet != s[XR_QUIET] {
+        s[XR_QUIET] = quiet
+        let what: f32 = if quiet > 0.5 { 2.0 } else { 3.0 }
+        if s[XR_TOWER] > 1.5 { emit(mut s, E_TOWER, RD_TX, RD_TZ, what, 0.0, 0.0) }
+    }
+}
+
+// ---------------------------------------------------------------- the scheduler: one transmission at a time, slowly
+/// Plays at most one transmission at a time. Never before the tower is on, never while the generator is down. The next unlocked, unheard one (lowest id first) is announced by E_RTUNE two seconds
+/// before it starts, when nothing hunts the hero (rd_calm) and the cool-down (40 s after the last one, 6 s after the tower comes on) is over. E_RTX b 0 starts it (c = clip seconds), b 1 ends it.
+fn rd_scheduler(mut s: [f32], dt: f32) {
+    if !rd_tower_on(s) { return }
+    let quiet: bool = !rd_gen_running(s)
+    let play: u64 = s[XR_PLAY].to_u64()
+    let tune: u64 = s[XR_TUNEID].to_u64()
+    if play > 0 {
+        let id: u64 = play - 1
+        if quiet {
+            // the power went: the tower cuts off in mid-sentence and the transmission is not counted as heard
+            s[XR_PLAY] = 0.0
+            s[XR_PLAYT] = 0.0
+            s[XR_COOL] = RD_ABORT_COOL
+            emit(mut s, E_RTX, RD_TX, RD_TZ, id.to_f32(), 1.0, 1.0)
+        } else {
+            s[XR_PLAYT] -= dt
+            if s[XR_PLAYT] <= 0.0 {
+                s[XR_PLAY] = 0.0
+                s[XR_PLAYT] = 0.0
+                if !rd_heard(s, id) { s[XR_HEARD] += rd_bit(id).to_f32() }
+                s[XR_COOL] = RD_COOL
+                emit(mut s, E_RTX, RD_TX, RD_TZ, id.to_f32(), 1.0, 0.0)
+            }
+        }
+    } else if tune > 0 {
+        if quiet {
+            s[XR_TUNEID] = 0.0
+            s[XR_TUNE] = 0.0
+            s[XR_COOL] = RD_ABORT_COOL
+        } else {
+            s[XR_TUNE] -= dt
+            if s[XR_TUNE] <= 0.0 {
+                let id: u64 = tune - 1
+                s[XR_TUNEID] = 0.0
+                s[XR_TUNE] = 0.0
+                s[XR_PLAY] = (id + 1).to_f32()
+                s[XR_PLAYD] = rd_tx_secs(id)
+                s[XR_PLAYT] = rd_tx_secs(id)
+                emit(mut s, E_RTX, RD_TX, RD_TZ, id.to_f32(), 0.0, rd_tx_secs(id))
+            }
+        }
+    } else {
+        s[XR_COOL] = (s[XR_COOL] - dt).max(0.0)
+        if s[XR_COOL] <= 0.0 && !quiet {
+            let next: u64 = rd_next(s)
+            if next < 12 && rd_calm(s) {
+                s[XR_TUNEID] = (next + 1).to_f32()
+                s[XR_TUNE] = RD_TUNE
+                emit(mut s, E_RTUNE, RD_TX, RD_TZ, next.to_f32(), 0.0, 0.0)
+            }
+        }
+    }
+}
+/// The status of each transmission for the shell: 0 locked, 1 ready to play, 2 playing, 3 heard.
+fn rd_status(mut s: [f32]) {
+    for id in 0..12 {
+        let st: f32 = if rd_heard(s, id) { 3.0 } else if s[XR_PLAY].to_u64() == id + 1 { 2.0 } else if rd_unlocked(s, id) { 1.0 } else { 0.0 }
+        s[XR_STATUS + id] = st
+    }
+}
+
+// ---------------------------------------------------------------- tests
+/// A quiet arena with all six zones open, the bench (interactable 32: kind 8 at 17.5, -0.1) powered, the hero in the plaza.
+fn rd_arena(mut s: [f32]) {
+    quiet_arena(mut s)
+    base_world(mut s)
+    s[H_ZONES] = 6.0
+    s[H_PX] = -12.0
+    s[H_PZ] = 0.0
+    stn_power_all(mut s)
+}
+/// The radio built, installed and on, with the generator running.
+fn rd_tower_up(mut s: [f32]) {
+    base_running(mut s)
+    s[XR_RADIO] = 2.0
+    s[XR_TOWER] = 2.0
+    s[XR_PARTS] = 7.0
+}
+fn rd_at_tower(mut s: [f32]) {
+    s[H_PX] = RD_TX
+    s[H_PZ] = RD_TZ
+}
+fn rd_at_relay(mut s: [f32], k: u64) {
+    s[H_PX] = rd_relay_x(k)
+    s[H_PZ] = rd_relay_z(k)
+}
+fn rd_evn(s: [f32], kind: f32) -> u64 { base_evn(s, kind) }
+/// How many events of this kind with this `a` are in the list.
+fn rd_evn_a(s: [f32], kind: f32, a: f32) -> u64 {
+    let n: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == kind && s[EB + i * ES + 3] == a { n += 1 }
+    }
+    n
+}
+/// A relay wired at once (as after the hold).
+fn rd_wire(mut s: [f32], k: u64) {
+    if !rd_relay_wired(s, k) { s[XR_RELAY + k] = 1.0; s[XR_NRELAY] += 1.0 }
+}
+/// Ticks for `secs` seconds and counts what the scheduler says: XR + 120 tunes, + 121 starts, + 122 ends (+ 123 cut-off ends); the ids of the starts, in order, from XR + 124.
+fn rd_run(mut s: [f32], secs: f32) {
+    let n: u64 = (secs * 20.0).to_u64()
+    for i in 0..n {
+        s[H_EVN] = 0.0
+        tick(mut s, 0.05)
+        for e in 0..s[H_EVN].to_u64() {
+            let o: u64 = EB + e * ES
+            if s[o] == E_RTUNE { s[XR + 120] += 1.0 }
+            if s[o] == E_RTX && s[o + 4] == 0.0 {
+                let k: u64 = s[XR + 121].to_u64()
+                if k < 3 { s[XR + 124 + k] = s[o + 3] }
+                s[XR + 121] += 1.0
+            }
+            if s[o] == E_RTX && s[o + 4] == 1.0 {
+                if s[o + 5] > 0.5 { s[XR + 123] += 1.0 } else { s[XR + 122] += 1.0 }
+            }
+        }
+    }
+}
+test "the radio starts empty, the unlock table is in the state and a new run clears it" {
+    let s = new_state()
+    init(mut s, 601)
+    for i in 0..128 {
+        if i < 64 || i >= 100 { assert s[XR + i] == 0.0 }
+    }
+    // the table the shell reads: relay zone, wave, relays needed
+    assert s[XR_TABLE + 3 * 3] == 1.0 && s[XR_TABLE + 3 * 3 + 1] == 4.0
+    assert s[XR_TABLE + 8 * 3] == 6.0 && s[XR_TABLE + 8 * 3 + 1] == 14.0
+    assert s[XR_TABLE + 9 * 3 + 2] == 4.0 && s[XR_TABLE + 9 * 3 + 1] == 16.0
+    assert s[XR_TABLE + 11 * 3 + 2] == 6.0 && s[XR_TABLE + 11 * 3 + 1] == 25.0
+    s[XR_RADIO] = 2.0
+    s[XR_TOWER] = 2.0
+    s[XR_HEARD] = 77.0
+    init(mut s, 602)
+    assert s[XR_RADIO] == 0.0 && s[XR_TOWER] == 0.0 && s[XR_HEARD] == 0.0
+    // nothing happens over a quiet minute
+    for i in 0..3600 { step(mut s, 0.016) }
+    assert s[XR_PLAY] == 0.0 && s[XR_TUNEID] == 0.0 && s[XR_HOLD] == 0.0
+    assert s[H_NEAR] == 0.0
+}
+test "radio parts: not before wave 3, one on the ground at a time, each one found by walking over it" {
+    let s = new_state()
+    init(mut s, 603)
+    rd_arena(mut s)
+    s[H_WAVE] = 2.0
+    for i in 0..600 { radio_on_kill(mut s, 2, 20.0, 0.0) }
+    assert rd_ground_count(s) == 0
+    s[H_WAVE] = 3.0
+    let seen: u64 = 0
+    for i in 0..4000 {
+        if rd_part_count(s) < 3 {
+            radio_on_kill(mut s, 0, 20.0, 0.0)
+            assert rd_ground_count(s) <= 1
+            for id in 0..3 {
+                assert !(rd_part_on_ground(s, id) && rd_has_part(s, id))
+            }
+            if rd_ground_count(s) == 1 {
+                // walk over it: E_RPART, it is in the bag, and no gun is handed out
+                seen += 1
+                let part: u64 = 9
+                for k in 0..PN {
+                    let o: u64 = PB + k * PS
+                    if s[o] != 0.0 && s[o + 1] == 9.0 { part = k }
+                }
+                let po: u64 = PB + part * PS
+                let id: f32 = s[po + 4]
+                assert s[po + 5] > 100.0
+                s[H_PX] = s[po + 2]
+                s[H_PZ] = s[po + 3]
+                s[H_EVN] = 0.0
+                step(mut s, 0.016)
+                assert rd_evn(s, E_RPART) == 1
+                assert rd_has_part(s, id.to_u64())
+                assert s[H_TLEFT] == 0.0
+                assert rd_ground_count(s) == 0
+            }
+        }
+    }
+    assert rd_part_count(s) == 3 && s[XR_PARTS] == 7.0
+    assert seen == 3
+    // no more once all three are in the bag, nor once the radio is built
+    for i in 0..300 { radio_on_kill(mut s, 3, 20.0, 0.0) }
+    assert rd_ground_count(s) == 0
+}
+test "the deadlines: one part by wave 5, two by wave 7, all three by wave 9, and wave 4 is still left to chance" {
+    let early: u64 = 0
+    for seed in 0..40 {
+        let s = new_state()
+        init(mut s, (700 + seed).to_u32())
+        rd_arena(mut s)
+        s[H_WAVE] = 4.0
+        radio_on_kill(mut s, 0, 20.0, 0.0)
+        if rd_ground_count(s) > 0 { early += 1 }
+        // wave 5: the next kill drops the first part
+        let t = new_state()
+        init(mut t, (700 + seed).to_u32())
+        rd_arena(mut t)
+        t[H_WAVE] = 5.0
+        radio_on_kill(mut t, 0, 20.0, 0.0)
+        assert rd_ground_count(t) == 1
+        // wave 6 with one part in the bag: nothing is owed yet
+        let u = new_state()
+        init(mut u, (800 + seed).to_u32())
+        rd_arena(mut u)
+        u[H_WAVE] = 6.0
+        u[XR_PARTS] = 1.0
+        radio_on_kill(mut u, 0, 20.0, 0.0)
+        let owed: bool = rd_ground_count(u) > 0
+        // wave 7 with one: the second is owed
+        u[H_WAVE] = 7.0
+        u[XR_PARTS] = 1.0
+        for k in 0..PN { u[PB + k * PS] = 0.0 }
+        radio_on_kill(mut u, 0, 20.0, 0.0)
+        assert rd_ground_count(u) == 1
+        // wave 9 with two: the third is owed, and it is the missing one
+        let v = new_state()
+        init(mut v, (900 + seed).to_u32())
+        rd_arena(mut v)
+        v[H_WAVE] = 9.0
+        v[XR_PARTS] = 5.0
+        radio_on_kill(mut v, 1, 20.0, 0.0)
+        assert rd_ground_count(v) == 1
+        assert rd_part_on_ground(v, 1)
+        // a part on the ground is not dropped twice
+        radio_on_kill(mut v, 1, 20.0, 0.0)
+        assert rd_ground_count(v) == 1
+    }
+    assert early < 10
+}
+test "the boss always drops the first missing part, and a built radio ends the drops" {
+    let s = new_state()
+    init(mut s, 604)
+    rd_arena(mut s)
+    s[H_WAVE] = 5.0
+    radio_on_kill(mut s, 3, 20.0, 0.0)
+    assert rd_part_on_ground(s, 0)
+    for k in 0..PN { s[PB + k * PS] = 0.0 }
+    s[XR_PARTS] = 1.0
+    radio_on_kill(mut s, 3, 20.0, 0.0)
+    assert rd_part_on_ground(s, 1) && !rd_part_on_ground(s, 0)
+    for k in 0..PN { s[PB + k * PS] = 0.0 }
+    s[XR_RADIO] = 1.0
+    s[XR_PARTS] = 0.0
+    for i in 0..200 { radio_on_kill(mut s, 3, 20.0, 0.0) }
+    assert rd_ground_count(s) == 0
+}
+test "the kill path drops radio parts and the pickup path takes them, through the real kill_zombie and update_pickups" {
+    let s = new_state()
+    init(mut s, 605)
+    rd_arena(mut s)
+    s[H_WAVE] = 9.0
+    base_part_drop(mut s, 0, 100.0, 5.0)
+    let slot: u64 = base_still(mut s, 0, 20.0, 0.0, 1.0)
+    kill_zombie(mut s, ZB + slot * ZS, 1.0, 0.0)
+    assert rd_ground_count(s) == 1
+    let q: u64 = 99
+    for k in 0..PN {
+        let o: u64 = PB + k * PS
+        if s[o] != 0.0 && s[o + 1] == 9.0 { q = k }
+    }
+    let o: u64 = PB + q * PS
+    s[H_PX] = s[o + 2]
+    s[H_PZ] = s[o + 3]
+    s[H_EVN] = 0.0
+    step(mut s, 0.016)
+    assert rd_part_count(s) == 1
+    assert rd_evn(s, E_RPART) == 1
+    assert rd_evn_a(s, E_PICKUP, 9.0) == 0
+    assert s[H_TLEFT] == 0.0
+}
+test "the workbench offers the radio once all three parts are in, after the generator, and builds it with one press" {
+    let s = new_state()
+    init(mut s, 606)
+    rd_arena(mut s)
+    s[H_PX] = 17.5
+    s[H_PZ] = 1.0
+    // two parts: the bench has nothing for the radio
+    s[XR_PARTS] = 3.0
+    base_press_e(mut s)
+    assert s[XR_RADIO] == 0.0
+    assert s[H_NEAR] != 62.0
+    // three parts: BUILD RADIO (kind 62)
+    s[XR_PARTS] = 7.0
+    base_press_e(mut s)
+    assert s[H_NEAR] == 62.0 && s[H_NEARFLAG] == 1.0
+    assert s[XR_RADIO] == 1.0
+    assert rd_evn(s, E_RBUILT) == 1
+    // built once: it does not come again
+    base_press_e(mut s)
+    assert s[XR_RADIO] == 1.0 && rd_evn(s, E_RBUILT) == 0
+    assert s[H_NEAR] != 62.0
+    // the generator keeps its priority: four generator parts, no generator yet
+    let t = new_state()
+    init(mut t, 607)
+    rd_arena(mut t)
+    t[H_PX] = 17.5
+    t[H_PZ] = 1.0
+    t[XR_PARTS] = 7.0
+    t[H_PARTS] = 15.0
+    base_press_e(mut t)
+    assert t[H_GEN] == 1.0
+    assert t[XR_RADIO] == 0.0
+    // the generator is built: now the radio gets the bench
+    base_press_e(mut t)
+    assert t[H_NEAR] == 62.0 && t[XR_RADIO] == 1.0
+    // an unpowered bench builds nothing (the stations rule stays)
+    let u = new_state()
+    init(mut u, 608)
+    rd_arena(mut u)
+    u[H_POW0 + 5] = 0.0
+    u[H_PX] = 17.5
+    u[H_PZ] = 1.0
+    u[XR_PARTS] = 7.0
+    base_press_e(mut u)
+    assert u[XR_RADIO] == 0.0
+}
+test "the tower needs a radio, then the generator running, and installing takes a held E of 5 seconds that keeps its progress" {
+    let s = new_state()
+    init(mut s, 609)
+    rd_arena(mut s)
+    rd_at_tower(mut s)
+    // no radio: the console only says so
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 60.0 && s[H_NEARID] == 0.0 && s[H_NEARFLAG] == 0.0
+    stn_hold(mut s, 400)
+    assert s[XR_RADIO] == 0.0 && s[XR_TPROG] == 0.0
+    assert rd_evn_a(s, E_RHOLD, 1.0) >= 1
+    stn_release(mut s)
+    // a radio but no generator: the console says it needs power
+    s[XR_RADIO] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 60.0 && s[H_NEARID] == 2.0
+    stn_hold(mut s, 400)
+    assert s[XR_RADIO] == 1.0 && s[XR_TPROG] == 0.0
+    stn_release(mut s)
+    // a broken generator is no better
+    base_running(mut s)
+    s[H_GEN] = 3.0
+    tick(mut s, 0.016667)
+    assert s[H_NEARID] == 2.0
+    // the generator runs: HOLD E
+    s[H_GEN] = 2.0
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 60.0 && s[H_NEARID] == 1.0 && s[H_NEARFLAG] == 1.0
+    stn_hold(mut s, 150)
+    assert s[XR_HOLD] == 1.0 && stn_near(s[XR_TPROG], 0.5)
+    assert s[H_NEARFLAG] == 33.0
+    // let go: the progress stays
+    stn_release(mut s)
+    assert s[XR_HOLD] == 0.0
+    let p: f32 = s[XR_TPROG]
+    for i in 0..200 { tick(mut s, 0.016667) }
+    assert s[XR_TPROG] == p && s[XR_RADIO] == 1.0
+    // a zombie hit breaks the hold: E must be let go and pressed again
+    stn_hold(mut s, 60)
+    assert s[XR_HOLD] == 1.0
+    stn_hit(mut s)
+    tick(mut s, 0.016667)
+    assert s[XR_HOLD] == 0.0
+    let q: f32 = s[XR_TPROG]
+    stn_keep(mut s, 300)
+    assert s[XR_TPROG] == q && s[XR_RADIO] == 1.0
+    assert s[H_NEARFLAG] == 17.0
+    // the rest of the 5 seconds: the radio goes into the tower the moment the bar is full
+    stn_release(mut s)
+    s[H_EVN] = 0.0
+    s[H_IN_USE] = 1.0
+    let n: u64 = 0
+    while s[XR_RADIO] < 1.5 && n < 600 {
+        tick(mut s, 0.016667)
+        n += 1
+    }
+    assert s[XR_RADIO] == 2.0 && s[XR_TOWER] == 1.0
+    // 0.5 + 0.2 of the bar was there, 0.3 of 5 s is about 90 steps
+    assert n > 80 && n < 110
+    assert rd_evn_a(s, E_TOWER, 0.0) == 1 && rd_evn_a(s, E_TOWER, 1.0) == 0
+    // the tower powers up 1.8 s later, once
+    s[H_IN_USE] = 0.0
+    rd_run(mut s, 1.5)
+    assert s[XR_TOWER] == 1.0
+    rd_run(mut s, 0.5)
+    assert s[XR_TOWER] == 2.0
+    // and the console is quiet now
+    stn_release(mut s)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 0.0
+}
+test "the generator going down makes the tower quiet and its return brings it back, with one event each" {
+    let s = new_state()
+    init(mut s, 610)
+    rd_arena(mut s)
+    rd_tower_up(mut s)
+    rd_at_tower(mut s)
+    s[XR_COOL] = 9999.0
+    s[H_EVN] = 0.0
+    tick(mut s, 0.016667)
+    assert s[XR_QUIET] == 0.0 && rd_evn_a(s, E_TOWER, 2.0) == 0
+    s[H_GEN] = 3.0
+    s[H_EVN] = 0.0
+    tick(mut s, 0.016667)
+    assert s[XR_QUIET] == 1.0 && rd_evn_a(s, E_TOWER, 2.0) == 1
+    assert s[H_NEAR] == 60.0 && s[H_NEARID] == 3.0
+    s[H_EVN] = 0.0
+    tick(mut s, 0.016667)
+    assert rd_evn_a(s, E_TOWER, 2.0) == 0
+    s[H_GEN] = 2.0
+    s[H_EVN] = 0.0
+    tick(mut s, 0.016667)
+    assert s[XR_QUIET] == 0.0 && rd_evn_a(s, E_TOWER, 3.0) == 1
+    assert s[H_NEAR] == 0.0
+}
+test "a relay needs the tower, 2 scrap and a 4 second hold, spends the scrap at the end, and keeps its progress" {
+    let s = new_state()
+    init(mut s, 611)
+    rd_arena(mut s)
+    s[H_SCRAP] = 5.0
+    rd_at_relay(mut s, 1)
+    // no tower yet
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 61.0 && s[H_NEARID] == 1.0 && s[H_NEARFLAG] == 2.0 && s[H_NEARPRICE] == 2.0
+    stn_hold(mut s, 300)
+    assert s[XR_NRELAY] == 0.0 && s[XR_RPROG + 1] == 0.0
+    stn_release(mut s)
+    // the tower is up but there is only one scrap
+    rd_tower_up(mut s)
+    s[XR_COOL] = 99999.0
+    s[H_SCRAP] = 1.0
+    tick(mut s, 0.016667)
+    assert s[H_NEARFLAG] == 4.0
+    stn_hold(mut s, 300)
+    assert s[XR_NRELAY] == 0.0 && s[H_SCRAP] == 1.0
+    stn_release(mut s)
+    // scrap: HOLD E
+    s[H_SCRAP] = 5.0
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 61.0 && s[H_NEARFLAG] == 1.0
+    stn_hold(mut s, 120)
+    assert s[XR_HOLD] == 3.0 && stn_near(s[XR_RPROG + 1], 0.5)
+    // let go keeps it, a hit breaks the hold, the scrap is still there
+    stn_release(mut s)
+    assert stn_near(s[XR_RPROG + 1], 0.5) && s[H_SCRAP] == 5.0
+    stn_hold(mut s, 30)
+    stn_hit(mut s)
+    tick(mut s, 0.016667)
+    assert s[XR_HOLD] == 0.0 && s[XR_NRELAY] == 0.0
+    stn_release(mut s)
+    s[H_EVN] = 0.0
+    stn_hold(mut s, 130)
+    assert s[XR_NRELAY] == 1.0 && s[XR_RELAY + 1] == 1.0
+    assert s[H_SCRAP] == 3.0
+    assert rd_evn(s, E_RELAY) == 1
+    assert rd_evn_a(s, E_RELAY, 2.0) == 1
+    // a wired relay offers nothing more
+    stn_release(mut s)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 0.0
+    stn_hold(mut s, 300)
+    assert s[XR_NRELAY] == 1.0 && s[H_SCRAP] == 3.0
+    // the relay of another zone is wired one at a time: standing at relay 5 (zone 6)
+    stn_release(mut s)
+    rd_at_relay(mut s, 5)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 61.0 && s[H_NEARID] == 5.0
+    stn_hold(mut s, 300)
+    assert s[XR_NRELAY] == 2.0 && s[XR_RELAY + 5] == 1.0 && s[H_SCRAP] == 1.0
+}
+test "the six relays stand apart from each other and the tower, and the nearest target gets the prompt" {
+    for a in 0..6 {
+        for b in 0..6 {
+            if a != b {
+                let dx: f32 = rd_relay_x(a) - rd_relay_x(b)
+                let dz: f32 = rd_relay_z(a) - rd_relay_z(b)
+                assert dx * dx + dz * dz > 100.0
+            }
+        }
+        let tx: f32 = rd_relay_x(a) - RD_TX
+        let tz: f32 = rd_relay_z(a) - RD_TZ
+        assert tx * tx + tz * tz > 36.0
+    }
+    // each relay is inside its own zone (gates at -2, 20.6, 36, 49.3, 74.4)
+    assert rd_relay_x(0) < -2.0
+    assert rd_relay_x(1) > -2.0 && rd_relay_x(1) < 20.6
+    assert rd_relay_x(2) > 20.6 && rd_relay_x(2) < 36.0
+    assert rd_relay_x(3) > 36.0 && rd_relay_x(3) < 49.3
+    assert rd_relay_x(4) > 49.3 && rd_relay_x(4) < 74.4
+    assert rd_relay_x(5) > 74.4 && rd_relay_x(5) < 101.5
+    // a table item that is nearer wins the prompt (the zone 3 ammo kiosk would, if it stood at the relay)
+    let s = new_state()
+    init(mut s, 612)
+    rd_arena(mut s)
+    rd_at_relay(mut s, 1)
+    s[H_PX] = rd_relay_x(1) + 1.2
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 61.0
+    let o: u64 = IB + 5 * IS
+    s[o] = 7.0
+    s[o + 1] = rd_relay_x(1) + 1.4
+    s[o + 2] = rd_relay_z(1)
+    tick(mut s, 0.016667)
+    assert s[H_NEAR] == 7.0
+}
+test "the unlock table: each of the 12 transmissions needs the tower, its wave and its relays, and nothing else" {
+    // the table of the story: (relay zone, wave, relays needed)
+    for id in 0..12 {
+        let zone: u64 = rd_req_zone(id)
+        let wave: f32 = rd_req_wave(id)
+        let count: u64 = rd_req_count(id)
+        // the tower off: nothing plays
+        let off = new_state()
+        init(mut off, 620)
+        rd_arena(mut off)
+        off[H_WAVE] = 40.0
+        for k in 0..6 { rd_wire(mut off, k) }
+        assert !rd_unlocked(off, id)
+        // the tower on, every relay wired, wave one short: locked; the wave itself: unlocked
+        let s = new_state()
+        init(mut s, 621)
+        rd_arena(mut s)
+        rd_tower_up(mut s)
+        for k in 0..6 { rd_wire(mut s, k) }
+        s[H_WAVE] = if wave > 0.5 { wave - 1.0 } else { 1.0 }
+        if wave > 0.5 { assert !rd_unlocked(s, id) } else { assert rd_unlocked(s, id) }
+        s[H_WAVE] = wave.max(1.0)
+        assert rd_unlocked(s, id)
+        s[H_WAVE] = 60.0
+        assert rd_unlocked(s, id)
+        // the wave is right but a relay is missing
+        if zone > 0 {
+            let t = new_state()
+            init(mut t, 622)
+            rd_arena(mut t)
+            rd_tower_up(mut t)
+            for k in 0..6 { if k + 1 != zone { rd_wire(mut t, k) } }
+            t[H_WAVE] = 60.0
+            assert !rd_unlocked(t, id)
+            rd_wire(mut t, zone - 1)
+            assert rd_unlocked(t, id)
+        }
+        if count > 0 {
+            // any `count` relays do, one fewer do not
+            let u = new_state()
+            init(mut u, 623)
+            rd_arena(mut u)
+            rd_tower_up(mut u)
+            u[H_WAVE] = 60.0
+            for k in 0..(count - 1) { rd_wire(mut u, 5 - k) }
+            assert !rd_unlocked(u, id)
+            rd_wire(mut u, 5 - (count - 1))
+            assert rd_unlocked(u, id)
+        }
+        // the first three need the tower and a wave only, no relay
+        if id < 3 {
+            let v = new_state()
+            init(mut v, 624)
+            rd_arena(mut v)
+            rd_tower_up(mut v)
+            v[H_WAVE] = wave.max(1.0)
+            assert rd_unlocked(v, id)
+        }
+    }
+    // the final one needs all six relays and wave 25
+    let f = new_state()
+    init(mut f, 625)
+    rd_arena(mut f)
+    rd_tower_up(mut f)
+    for k in 0..5 { rd_wire(mut f, k) }
+    f[H_WAVE] = 99.0
+    assert !rd_unlocked(f, 11) && rd_unlocked(f, 10)
+    rd_wire(mut f, 5)
+    f[H_WAVE] = 24.0
+    assert !rd_unlocked(f, 11)
+    f[H_WAVE] = 25.0
+    assert rd_unlocked(f, 11)
+    // the status the shell reads follows: 0 locked, 1 ready, 3 heard
+    f[XR_HEARD] = 3.0
+    tick(mut f, 0.016667)
+    assert f[XR_STATUS] == 3.0 && f[XR_STATUS + 1] == 3.0 && f[XR_STATUS + 2] == 1.0 && f[XR_STATUS + 11] == 1.0
+    f[H_WAVE] = 3.0
+    tick(mut f, 0.016667)
+    assert f[XR_STATUS + 2] == 0.0 && f[XR_STATUS + 1] == 3.0 && f[XR_STATUS + 11] == 0.0
+}
+test "a transmission is announced 2 seconds ahead, plays once, alone, and the next waits 40 seconds" {
+    let s = new_state()
+    init(mut s, 630)
+    rd_arena(mut s)
+    rd_tower_up(mut s)
+    s[H_WAVE] = 3.0
+    s[XR_COOL] = 0.0
+    s[H_EVN] = 0.0
+    tick(mut s, 0.05)
+    // calm (the wave break is on): the tuning flourish for transmission 0 starts at once
+    assert rd_evn_a(s, E_RTUNE, 0.0) == 1
+    assert s[XR_TUNEID] == 1.0 && s[XR_PLAY] == 0.0
+    // 1.5 s later it has not started, 0.6 s after that it has, with the clip length
+    rd_run(mut s, 1.5)
+    assert s[XR_PLAY] == 0.0 && s[XR_TUNEID] == 1.0
+    s[H_EVN] = 0.0
+    let started: bool = false
+    for i in 0..30 {
+        s[H_EVN] = 0.0
+        tick(mut s, 0.05)
+        for e in 0..s[H_EVN].to_u64() {
+            let o: u64 = EB + e * ES
+            if s[o] == E_RTX && s[o + 4] == 0.0 {
+                started = true
+                assert s[o + 3] == 0.0
+                assert s[o + 5] == rd_tx_secs(0)
+            }
+        }
+    }
+    assert started
+    assert s[XR_PLAY] == 1.0
+    // while it plays nothing else is announced or started, whatever is unlocked
+    s[H_WAVE] = 60.0
+    for k in 0..6 { rd_wire(mut s, k) }
+    let tunes0: f32 = s[XR + 120]
+    rd_run(mut s, rd_tx_secs(0) - 3.0)
+    assert s[XR + 120] == tunes0 && s[XR + 121] == 0.0
+    assert s[XR_PLAY] == 1.0
+    // it ends once, is remembered, and the cool-down of 40 s starts
+    rd_run(mut s, 6.0)
+    assert s[XR_PLAY] == 0.0
+    assert rd_heard(s, 0) && !rd_heard(s, 1)
+    assert s[XR + 122] == 1.0
+    assert s[XR_COOL] > 30.0 && s[XR_COOL] <= 40.0
+    let t0: f32 = s[XR + 120]
+    rd_run(mut s, 30.0)
+    assert s[XR + 120] == t0 && s[XR_TUNEID] == 0.0
+    rd_run(mut s, 7.0)
+    assert s[XR + 120] == t0 + 1.0 && s[XR_TUNEID] == 2.0
+    // and then it is transmission 1, not 0 again
+    rd_run(mut s, 3.0)
+    assert s[XR_PLAY] == 2.0
+}
+/// n of the dead standing still at distance d to the east of the hero, with the wave break off (so only the rule about the dead decides).
+fn rd_crowd(mut s: [f32], n: u64, d: f32) {
+    s[H_BREAK] = 0.0
+    let px: f32 = s[H_PX]
+    for k in 0..n { base_still(mut s, 0, px + d + k.to_f32() * 0.1, 3.0, 5.0) }
+}
+test "no transmission while the dead are on you: out of a wave break it needs fewer than 4 alive and none within 12 m" {
+    // a wave break always allows it
+    let a = new_state()
+    init(mut a, 640)
+    rd_arena(mut a)
+    rd_tower_up(mut a)
+    a[H_WAVE] = 3.0
+    a[H_BREAK] = 3.0
+    let apx: f32 = a[H_PX]
+    for k in 0..9 { base_still(mut a, 0, apx + 2.0 + k.to_f32() * 0.1, 2.0, 5.0) }
+    tick(mut a, 0.05)
+    assert a[XR_TUNEID] == 1.0
+    // no break, four alive, all far: no
+    let b = new_state()
+    init(mut b, 641)
+    rd_arena(mut b)
+    rd_tower_up(mut b)
+    b[H_WAVE] = 3.0
+    rd_crowd(mut b, 4, 30.0)
+    rd_run(mut b, 5.0)
+    assert b[XR_TUNEID] == 0.0 && b[XR_PLAY] == 0.0 && b[XR + 120] == 0.0
+    // no break, three alive but one within 12 m: no
+    let c = new_state()
+    init(mut c, 642)
+    rd_arena(mut c)
+    rd_tower_up(mut c)
+    c[H_WAVE] = 3.0
+    rd_crowd(mut c, 3, 11.0)
+    rd_run(mut c, 5.0)
+    assert c[XR + 120] == 0.0 && c[XR_PLAY] == 0.0
+    // no break, three alive and all beyond 12 m: yes
+    let d = new_state()
+    init(mut d, 643)
+    rd_arena(mut d)
+    rd_tower_up(mut d)
+    d[H_WAVE] = 3.0
+    rd_crowd(mut d, 3, 14.0)
+    rd_run(mut d, 3.0)
+    assert d[XR + 120] == 1.0
+    // none at all, no break: yes
+    let e = new_state()
+    init(mut e, 644)
+    rd_arena(mut e)
+    rd_tower_up(mut e)
+    e[H_WAVE] = 3.0
+    e[H_BREAK] = 0.0
+    rd_run(mut e, 3.0)
+    assert e[XR + 120] == 1.0
+    // a clip that has started keeps playing when the dead arrive
+    rd_crowd(mut e, 8, 2.0)
+    rd_run(mut e, 4.0)
+    assert e[XR_PLAY] == 1.0
+}
+test "the tower must be on, and the generator running, before a transmission is announced; a power cut ends one early and it is not counted as heard" {
+    // tower off: nothing
+    let a = new_state()
+    init(mut a, 645)
+    rd_arena(mut a)
+    base_running(mut a)
+    a[H_WAVE] = 30.0
+    a[XR_RADIO] = 1.0
+    rd_run(mut a, 30.0)
+    assert a[XR + 120] == 0.0
+    // tower on, generator broken: nothing, and then the repair starts the first one
+    let s = new_state()
+    init(mut s, 646)
+    rd_arena(mut s)
+    rd_tower_up(mut s)
+    s[H_GEN] = 3.0
+    s[H_WAVE] = 3.0
+    rd_run(mut s, 20.0)
+    assert s[XR + 120] == 0.0 && s[XR_PLAY] == 0.0
+    s[H_GEN] = 2.0
+    rd_run(mut s, 10.0)
+    assert s[XR_PLAY] == 1.0 && s[XR + 120] == 1.0
+    // the generator goes down in the middle: the clip is cut off (an end with c = 1), nothing is heard, a short wait and it starts again from the beginning
+    rd_run(mut s, 5.0)
+    s[H_GEN] = 3.0
+    rd_run(mut s, 0.2)
+    assert s[XR_PLAY] == 0.0 && s[XR + 123] == 1.0 && s[XR + 122] == 0.0
+    assert !rd_heard(s, 0)
+    rd_run(mut s, 20.0)
+    assert s[XR_PLAY] == 0.0 && s[XR + 120] == 1.0
+    s[H_GEN] = 2.0
+    rd_run(mut s, 14.0)
+    assert s[XR_PLAY] == 1.0 && s[XR + 120] == 2.0
+    // ... the tuning flourish is cut off too, without a start
+    let t = new_state()
+    init(mut t, 647)
+    rd_arena(mut t)
+    rd_tower_up(mut t)
+    t[H_WAVE] = 3.0
+    rd_run(mut t, 0.5)
+    assert t[XR_TUNEID] == 1.0
+    t[H_GEN] = 3.0
+    rd_run(mut t, 3.0)
+    assert t[XR_TUNEID] == 0.0 && t[XR_PLAY] == 0.0 && t[XR + 121] == 0.0
+}
+test "the whole story plays in order, one at a time, and every transmission only once" {
+    let s = new_state()
+    init(mut s, 650)
+    rd_arena(mut s)
+    rd_tower_up(mut s)
+    for k in 0..6 { rd_wire(mut s, k) }
+    s[H_WAVE] = 3.0
+    // wave 3: transmissions 0 and 1 only (id 2 needs wave 5, the rest need relays and later waves)
+    rd_run(mut s, 400.0)
+    assert rd_heard(s, 0) && rd_heard(s, 1) && !rd_heard(s, 2) && !rd_heard(s, 3)
+    assert s[XR + 121] == 2.0 && s[XR + 122] == 2.0 && s[XR + 120] == 2.0
+    // wave 25: the other ten follow in id order, none twice
+    s[H_WAVE] = 25.0
+    s[XR + 121] = 0.0
+    rd_run(mut s, 900.0)
+    for id in 0..12 { assert rd_heard(s, id) }
+    assert s[XR + 121] == 10.0 && s[XR + 122] == 12.0 && s[XR_PLAY] == 0.0
+    assert s[XR + 124] == 2.0 && s[XR + 125] == 3.0 && s[XR + 126] == 4.0
+    // nothing is left: no more announcements
+    let t0: f32 = s[XR + 120]
+    rd_run(mut s, 200.0)
+    assert s[XR + 120] == t0
+    assert s[XR_STATUS] == 3.0 && s[XR_STATUS + 11] == 3.0
+}
+test "the last transmission waits for all six relays and wave 25, and the others do not wait for it" {
+    let s = new_state()
+    init(mut s, 651)
+    rd_arena(mut s)
+    rd_tower_up(mut s)
+    for k in 0..5 { rd_wire(mut s, k) }
+    s[H_WAVE] = 40.0
+    s[XR_HEARD] = 2047.0
+    rd_run(mut s, 100.0)
+    assert !rd_heard(s, 11) && s[XR + 120] == 0.0
+    // the sixth relay, but the wave is short of 25
+    rd_wire(mut s, 5)
+    s[H_WAVE] = 24.0
+    rd_run(mut s, 100.0)
+    assert !rd_heard(s, 11) && s[XR + 120] == 0.0
+    s[H_WAVE] = 25.0
+    rd_run(mut s, 10.0)
+    assert s[XR_PLAY] == 12.0
+    // then the heard mask is full
+    rd_run(mut s, rd_tx_secs(11))
+    assert rd_heard(s, 11) && s[XR_HEARD] == 4095.0
+    // the clip table: 12 entries, each a believable length
+    for id in 0..12 { assert rd_tx_secs(id) > 5.0 && rd_tx_secs(id) < 60.0 }
+}
+test "radio events stay clear of the other packages and the radio leaves the game as it was when nothing is built" {
+    // the radio events are 96 to 103
+    assert E_RPART == 96.0 && E_RHOLD == 103.0
+    // two runs, one with the radio code reading a state that never builds anything, are identical to the byte
+    let a = new_state()
+    let b = new_state()
+    init(mut a, 660)
+    init(mut b, 660)
+    load_props(mut a)
+    load_props(mut b)
+    for i in 0..1500 { step(mut a, 0.016); step(mut b, 0.016) }
+    let same: bool = true
+    for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
+    assert same
+    // (the hurt and use-key memories at XR + 26 and 27 follow the hero and are not state of the radio)
+    for i in 0..26 { assert a[XR + i] == 0.0 }
+    for i in 28..64 { assert a[XR + i] == 0.0 }
+}
