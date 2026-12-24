@@ -18,7 +18,7 @@ export function createBossesFx(ctx) {
   const boss = (f) => { if (!(f[H.BOSSHP] > 0)) return null; const o = ZB + (f[H.BIDX] | 0) * ZS; return f[o] && f[o + 1] === 3 ? o : null; };
   // ---------------------------------------------------------------- a loose helmet
   function flyHelmet(x, y, z, scale, awayX, awayZ) {
-    const g = makeHelmetProp(); g.scale.setScalar(scale); g.position.set(x, y, z); ctx.scene.add(g);
+    const g = makeHelmetProp(); g.userData.role = 'bossHelmet'; g.scale.setScalar(scale); g.position.set(x, y, z); ctx.scene.add(g);
     S.helmets.push({ g, x, y, z, vx: awayX * 2.4 + rr(-1, 1), vy: 9.5, vz: awayZ * 2.4 + rr(-1, 1), wx: rr(-9, 9), wy: rr(-6, 6), wz: rr(-9, 9), bounces: 0, rest: 0, age: 0, r: .22 * scale });
   }
   function stepHelmets(dt) {
@@ -181,11 +181,12 @@ export function createBossesFx(ctx) {
       const ring = (cx, cz, r, n, size, col, a, y = .15) => { for (let q = 0; q < n; q++) { const an = q / n * TAU; A(1, cx + Math.sin(an) * r, y, cz + Math.cos(an) * r, size, col[0], col[1], col[2], a); } };
       if (k === 3) {
         if (st === 1) {   // the baton slam: a red disc the size of the shockwave fills up as the baton rises
-          const e = ease(u); ring(bx, bz, SLAM_R, 48, .7, [1, .22 + .2 * e, .1], (.3 + .6 * e) * pul); for (const rf of [.35, .65]) ring(bx, bz, SLAM_R * rf * (.5 + .5 * e), Math.round(40 * rf), .6, [1, .25, .12], .1 + .3 * e);
-          A(1, bx, .2, bz, 3 + 5 * e, 1, .25, .1, .22 * e); if (u > .8) ring(bx, bz, SLAM_R, 48, 1.1, [1, .9, .7], (u - .8) * 4 * .8);
+          const e = ease(u); ring(bx, bz, SLAM_R, 80, .62, [1, .22 + .2 * e, .1], (.35 + .6 * e) * pul); ring(bx, bz, SLAM_R - .5, 80, .5, [1, .3, .12], (.15 + .3 * e) * pul); for (const rf of [.3, .5, .7, .85]) ring(bx, bz, SLAM_R * rf * (.55 + .45 * e), Math.round(60 * rf), .75, [1, .25, .12], .06 + .2 * e);
+          A(1, bx, .2, bz, 3 + 5 * e, 1, .25, .1, .3 * e); if (u > .8) ring(bx, bz, SLAM_R, 48, 1.1, [1, .9, .7], (u - .8) * 4 * .8);
         } else if (st === 2 || st === 3) {   // the charge: a lane to where the hero was, locked white-hot at the end
           const dx = st === 3 || S.locked ? S.lockX : f[H.PX] - bx, dz = st === 3 || S.locked ? S.lockZ : f[H.PZ] - bz, l = st === 3 || S.locked ? 1 : (Math.hypot(dx, dz) || 1), ux = dx / l, uz = dz / l, px = -uz, pz = ux, len = 17, hot = S.locked || st === 3, fade = st === 3 ? clamp(bt / 1.25) : 1;
-          for (let q = 1; q < 19; q++) { const d = q * len / 18, a = (.25 + .4 * (st === 2 ? ease(u) : 1)) * fade * (hot ? 1.3 : 1); for (const s of [-1, 1]) A(1, bx + ux * d + px * s * 1.9, .12, bz + uz * d + pz * s * 1.9, .42, 1, hot ? .5 : .16, hot ? .22 : .08, a * .8); }
+          for (let q = 1; q < 39; q++) { const d = q * len / 38, a = (.3 + .5 * (st === 2 ? ease(u) : 1)) * fade * (hot ? 1.3 : 1); for (const s of [-1, 1]) A(1, bx + ux * d + px * s * 1.9, .12, bz + uz * d + pz * s * 1.9, .34, 1, hot ? .5 : .16, hot ? .22 : .08, a * .9); }
+          for (let q = 1; q < 17; q++) { const d = q * len / 16; for (const s of [-1.2, 0, 1.2]) A(1, bx + ux * d + px * s, .1, bz + uz * d + pz * s, 1.0, 1, hot ? .3 : .12, hot ? .12 : .05, (.05 + .12 * (st === 2 ? ease(u) : 1)) * fade); }
           for (let q = 0; q < 6; q++) { const d = ((q + (t * 2.2) % 1) * len / 6), a = .5 * fade * (hot ? 1 : .6 * ease(u)); for (const s of [-.7, 0, .7]) A(1, bx + ux * d + px * s, .13, bz + uz * d + pz * s, .5, 1, hot ? .6 : .2, hot ? .3 : .08, a * .55); }
         }
         if (f[B2.HSTATE] === 1) {   // the helmet's own bar, under the boss bar
