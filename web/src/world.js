@@ -6,6 +6,10 @@ import { machine as makeMachine, wallBoard, coinGeo, coinMat, stackGeo, cashGeo,
 import { WIN_X, WEST_Z, HOLE_X } from './layout.js';
 import { zoneColliders } from './zonemap.js';
 import { buildZones } from './zones.js';
+import { groundKit, dressGround } from './ground.js';
+import { makeDress } from './dress.js';
+import { dressZones } from './zonedress.js';
+import { makeScraps } from './scraps.js';
 
 export const ZONE = { plaza: { x0: -20, x1: 20, z0: -11, z1: 11 }, yard: { x0: 21, x1: 49, z0: -11, z1: 11 }, gateX: 20.6 };
 
@@ -127,8 +131,8 @@ export function buildWorld(stage) {
   // ---- paint on the ground
   const stripe = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = 'rgba(232,184,60,.9)'; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * .85})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 4, 1 + rnd() * 3); } });
   const white = tex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = 'rgba(218,212,226,.82)'; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(0,0,0,${rnd() * .85})`; g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 4, 1 + rnd() * 3); } });
-  for (let k = -3; k <= 3; k++) decal(stage, white, k * 5.2, 6.4, .18, 4.2, 0, { glow: .05, opacity: .8 });                    // parking bays
-  for (let z = -9; z <= 9; z += 3.2) decal(stage, stripe, 0, z, .22, 1.6, 0, { glow: .05, opacity: .9 });                     // centre line
+  // parking bays, centre dashes, stains, cracks, puddles, litter and the story pieces of zones 1 to 4: one merged mesh (ground.js)
+  const gk = groundKit({ scene, stage, LAMPS }); dressGround(gk, { WIN_X, HOLE_X });   // (gk.finish() runs after the 3D dressing below, which lays its contact shadows into the same mesh)
   const hazard = tex(128, 128, (g) => { rect(g, 0, 0, 128, 128, 'rgba(0,0,0,0)'); g.clearRect(0, 0, 128, 128); g.save(); g.beginPath(); g.rect(0, 0, 128, 128); g.clip(); for (let k = -4; k < 12; k++) { g.fillStyle = k % 2 ? 'rgba(20,16,30,.92)' : 'rgba(236,190,40,.92)'; g.beginPath(); g.moveTo(k * 22, 0); g.lineTo(k * 22 + 22, 0); g.lineTo(k * 22 - 40, 128); g.lineTo(k * 22 - 62, 128); g.fill(); } g.restore(); });
   decal(stage, hazard, 20.6, 0, 1.6, 8.4, 0, { glow: .12, opacity: .95 });                                                   // threshold
   decal(stage, hazard, 36, 0, 2.2, 9, 0, { glow: .08, opacity: .8 });
@@ -142,19 +146,22 @@ export function buildWorld(stage) {
   const col = (x, z, hx, hz, rot = 0) => colliders.push([x, z, hx, hz, rot]);
   const put = (o, x, z, rot = 0, y = 0) => { o.position.set(x, y, z); o.rotation.y = rot; return o; };
   const crates = (x, z, s = 1, r = 0, v = 0, y = 0) => { put(crate(props, s, v), x, z, r, y); if (!y) col(x, z, .6 * s, .6 * s, r); };
-  const drum = (x, z, c = 'blue') => { put(barrel(props, c), x, z); col(x, z, .43, -1); };
-  const jersey = (x, z, r = 0) => { put(barrier(props, 2.6), x, z, r); col(x, z, 1.3, .42, r); };
+  let nd = 0; const drum = (x, z, c = 'blue') => { const v = nd++; put(barrel(props, c, v), x, z, v * 2.1 + x); col(x, z, .43, -1); };   // the dents and which way the label faces differ per drum
+  let nj = 0; const jersey = (x, z, r = 0) => { put(barrier(props, 2.6, '#a09cb0', nj++), x, z, r); col(x, z, 1.3, .42, r); };
   crates(-14, -7, 1, 0, 0); crates(-14, -7, .8, .6, 1, 1.1); crates(-12.6, -7.6, .8, .5, 2); crates(-13.4, -6, .7, .2, 3); drum(-15.6, -7.4); drum(-16.4, -6.4, 'red');
   jersey(-9, 2.4, .2); jersey(9.5, -3.4, -.3); jersey(14, 4, 1.3); crates(17.6, -8, 1, 0, 1); crates(18.3, -7, .8, .3, 0); drum(17, 8.2, 'green');
   crates(26, -8.4, 1.3, 0, 2); crates(27.4, -8.2, 1, .1, 3); crates(26, -8.4, 1, .4, 1, 1.43); drum(45, -8, 'red'); drum(45.9, -7.2, 'blue'); drum(45.4, 8.4, 'yellow');
   const wreck = car({ paint: '#6a8a5a', plate: 'DEAD 01', dirt: true, shine: .4 }, scene); wreck.g.position.set(-10, 0, -7.2); wreck.g.rotation.y = 1.25; wreck.lean(.03, -.06, 0); col(-10, -7.2, .95, 2.2, 1.25);
   const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(10.6, 0, 7.2); cop.g.rotation.y = -.55; cop.lean(-.02, .05, 0); col(10.6, 7.2, .95, 2.2, -.55);
   put(dumpster(props), -17.6, 8.6, .1); col(-17.6, 8.6, 1.2, .6, .1); put(dumpster(props), 29.5, 9.1, -.05); col(29.5, 9.1, 1.2, .6, -.05);
-  for (const [x, z] of [[-8.4, 3.6], [-9.7, 1.1], [14.6, -2.8], [8.6, -2.6], [36.8, -8.6], [37.6, 8.6], [-12.6, -3.0], [0.4, 8.4]]) put(cone(props), x, z, rr(0, 6));   // cones: no collider, they get knocked about by the eye only
+  [[-8.4, 3.6], [-9.7, 1.1], [14.6, -2.8], [8.6, -2.6], [36.8, -8.6], [37.6, 8.6], [-12.6, -3.0], [0.4, 8.4]].forEach(([x, z], k) => put(cone(props, k % 4 === 3), x, z, k * 2.3));   // cones: no collider, they get knocked about by the eye only
   // presses and paper rolls in the yard
   put(press(props), 30, -6, 0); col(30, -6, 2.2, 1.1, 0); put(press(props), 41, 5.4, .2); col(41, 5.4, 2.2, 1.1, .2); put(press(props), 31, 6.6, -.15); col(31, 6.6, 2.2, 1.1, -.15);
-  for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { put(roll(props), x, z, .5); col(x, z, .9, .85, .5); }
+  [[44, -3], [44, -1.2], [44, 0.6]].forEach(([x, z], k) => { put(roll(props, .9, 1.6, k), x, z, .5); col(x, z, .9, .85, .5); });
   for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
+
+  // ---- low 3D dressing of zones 1 to 4 (dress.js, zonedress.js): no colliders, nothing above the shin inside the playfield; and the ground decals it shares a mesh with
+  const dress = makeDress(props, gk); dressZones(dress, gk, { WIN_X, HOLE_X }); dress.finish(); gk.finish(); const scraps = makeScraps(scene);   // loose newsprint that lifts when the hero runs by (scraps.js)
 
   // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.
   // Everything stands on the north wall facing the camera, in front of a shop door or shutter (between the window panes the dead break out of).
@@ -204,7 +211,7 @@ export function buildWorld(stage) {
   // ---- zones 5 and 6 (web/src/zones.js): their props are solid too, the same list the sim tests walk
   colliders.push(...zoneColliders());
   const zones = buildZones(stage, { scene, LAMPS, city, SH, decal });
-  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, stations, live, windows, holes, zones, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
+  return { scene, LAMPS, SH, shut, props, wreck, cop, colliders, interactables, shop, machines, stations, live, windows, holes, zones, scraps, assets: { crateT: woodT(), asphalt, concrete }, ZONE };
 }
 
 // soft round contact shadows under things, instanced
