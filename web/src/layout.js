@@ -12,9 +12,9 @@ export const CB = 5712, CN = 128, CS = 7;   // props the hero and the dead canno
 export const IB = 6608, IN = 40, IS = 6;   // things you buy with the use key: kind (1 perk machine, 2 wall gun, 3 Pack-a-Punch, 4 special ammo, 5 scrap upgrade, 6 turret dispenser, 7 turret ammo, 8 workbench, 9 generator pad), x, z, id, price
 export const TB = 6848, TN = 8, TS = 16, GB = 6976, GBN = 64, XB = 7040, XN = 1024;   // turrets and the base block (base.blood), and a spare block
 // Header slots and events of the two feature packages live on their own lines, so the packages do not touch each other's lines.
-export const HC = { SCRAP: 93, UPG_DMG: 94, UPG_RATE: 95, UPG_HP: 96, SPEC: 97, SPEC_N: 98 };   // combat.blood: 93 to 101
+export const HC = { SCRAP: 93, UPG_DMG: 94, UPG_RATE: 95, UPG_HP: 96, SPEC: 97, SPEC_N: 98, XC: 7936 };   // combat.blood: 93 to 101 (SPEC_N is 4 slots, rounds of fire, cryo, arc, blast); XC is a region of ZN floats, the burn damage a second of each zombie slot
 export const HB = { PARTS: 102, GEN: 103, GENHP: 104, GENMAX: 105, KITS: 106, TAMMO: 107, PLACE: 108, SABT: 109, SABN: 110 };   // base.blood: 102 to 127
-export const EV_C = {};   // combat events, ids 24 to 39
+export const EV_C = { DISCARD: 24, ARC: 25, IGNITE: 26, FREEZE: 27, SCRAP: 28, UPGRADE: 29, SPECIAL: 30, SPEC_CYCLE: 31, BLAST: 32, SPEC_OUT: 33, NOSCRAP: 34 };   // combat events, ids 24 to 39
 export const EV_B = {};   // base events, ids 40 to 59
 export const EV = { SHOT: 1, HIT: 2, KILL: 3, PICKUP: 4, HURT: 5, GATE: 6, WAVE: 7, BOSS: 8, OVER: 9, EMPTY: 11, RELOAD: 12, RAGE: 13, CLEAR: 14, SPAWN: 15, BOSSATK: 16, PERK: 17, WALL: 18, PAP: 19, SWITCH: 20, DENY: 21, SPLASH: 22, IMPACT: 23 };
 export const GUN_NAMES = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];

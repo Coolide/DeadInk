@@ -13,13 +13,14 @@ const ZT = [stainedCloth('#e6e6e6', 8), stainedCloth('#f0d8d0', 11), stainedClot
 
 // ---------------------------------------------------------------- guns: barrel along +z, grip at the origin
 let _metal, _plastic, _wood, _glowM;
-function mats() { return _metal ||= { metal: mat({ env: .75 }), plastic: mat({ env: .15 }), wood: mat({}), glow: mat({ glow: 1.2, unlit: true }) }; }
+function mats() { return _metal ||= freshMats(); }
+function freshMats() { return { metal: mat({ env: .75 }), plastic: mat({ env: .15 }), wood: mat({}), glow: mat({ glow: 1.2, unlit: true }) }; }
 export const GUNS = {
   pistol: { name: 'PISTOL', dmg: 1, mag: 12 }, revolver: { name: 'REVOLVER', dmg: 6, mag: 6 }, raygun: { name: 'RAY GUN', dmg: 8, mag: 20 }, smg: { name: 'SMG', dmg: 1, mag: 30 }, shotgun: { name: 'SHOTGUN', dmg: 6, mag: 8 },
   rifle: { name: 'RIFLE', dmg: 2, mag: 30 }, flamer: { name: 'FLAMETHROWER', dmg: 1, mag: 200 }, minigun: { name: 'MINIGUN', dmg: 1, mag: 400 },
 };
-export function makeGun(kind, parent) {
-  const M = mats(), g = group(parent), hullMetal = new Build(), hullPlastic = new Build(), hullWood = new Build(), hullGlow = new Build();
+export function makeGun(kind, parent, own = false) {
+  const M = own ? freshMats() : mats(), g = group(parent), hullMetal = new Build(), hullPlastic = new Build(), hullWood = new Build(), hullGlow = new Build();
   const barrel = (b, r, len, z, y = .06, x = 0) => b.at(x, y, z, Math.PI / 2, 0, 0).tube(r, r, len, 10, -len / 2).at();
   const ring = (b, r, z, y, w = .02) => b.at(0, y, z, Math.PI / 2, 0, 0).tube(r, r, w, 10, -w / 2).at();
   const guard = (b, y, z0, z1, w = .014, t = .008) => { b.box(w, t, z1 - z0, 0, y - .034, (z0 + z1) / 2).box(w, .036, t, 0, y - .017, z0).box(w, .036, t, 0, y - .017, z1); };   // trigger guard loop
@@ -116,7 +117,13 @@ export function makeGun(kind, parent) {
     hullPlastic.ink('#3a2a46').at(0, .0, .0, -.22, 0, 0).box(.046, .15, .07).at().ink('#6a4a7a').at(0, .0, .0, -.22, 0, 0).box(.05, .02, .072).at(); guard(hullPlastic.ink(dark), .026, -.04, .06); hullPlastic.box(.008, .028, .008, 0, .006, .0);   // grip, guard
   }
   for (const [b, m] of [[hullMetal, M.metal], [hullPlastic, M.plastic], [hullWood, M.wood], [hullGlow, M.glow]]) if (b.P.length) b.mesh(m, g, { crease: 50 });
-  return g;
+  g.userData.mats = M; return g;
+}
+// Pack-a-Punch colour of the gun in the hero's hands: level 1 violet, 2 cyan, 3 gold with a pulsing glow. Only a gun made with `own` materials can be tinted (the shared ones belong to the wall boards and pickups too).
+export const PAP_COL = [null, { tint: [1.8, .9, 3.2], glow: .2, hud: '#c79bff' }, { tint: [.6, 1.9, 3.0], glow: .24, hud: '#7fe6ff' }, { tint: [3.4, 2.3, .4], glow: .34, hud: '#ffd23a' }];
+export function tintGun(g, level, t = 0) {
+  const M = g && g.userData.mats; if (!M || M === _metal) return; const c = PAP_COL[level] || null;
+  for (const k of ['metal', 'plastic', 'wood']) { const u = M[k].uniforms; if (c) { u.uTint.value.set(...c.tint); u.uGlow.value = c.glow + (level === 3 ? .3 + .3 * Math.sin(t * 6.5) : 0); } else { u.uTint.value.set(1, 1, 1); u.uGlow.value = 0; } }
 }
 // ---------------------------------------------------------------- the hero
 export function makeHero(parent) {
@@ -125,7 +132,7 @@ export function makeHero(parent) {
 }
 export function equip(h, kind) {
   if (h.gun) h.torso.remove(h.gun);
-  h.gun = makeGun(kind, h.torso); h.gun.position.set(.02, .28, .26); h.gunKind = kind;
+  h.gun = makeGun(kind, h.torso, true); h.gun.position.set(.02, .28, .26); h.gunKind = kind;
 }
 export function poseShoot(h, t, k = 0) {
   POSE.idle(h, t, k); const L = h.gunKind === 'pistol' || h.gunKind === 'revolver' ? 0 : 1;

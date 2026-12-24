@@ -38,9 +38,9 @@ await goto(-9.35, -9.38, 3000); const c0 = (await get()).coins; await tap('KeyE'
 // 5. slot switch with 1, 2, 3, Q
 for (const k of ['Digit1', 'Digit2', 'Digit3', 'KeyQ']) { await tap(k); const g = await get(); console.log('switch', k, 'slot', g.slot, 'gun', g.gun); }
 await shot('f4-slots.png');
-// 6. Pack-a-Punch twice
-await goto(39.6, -8.7, 9000, 1800); console.log('near PAP', JSON.stringify((await get()).near)); await shot('f5-pap.png');
-for (let i = 0; i < 3; i++) { const c = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' PAP ->', 'level=' + g.pap, 'cost=' + (c - g.coins), 'ammo', g.slotA[g.slot]); }
+// 6. Pack-a-Punch: three levels (2500, 5000, 10000 coins), the fourth press finds it maxed (near flag 4) and costs nothing
+await goto(39.6, -8.7, 20000, 1800); console.log('near PAP', JSON.stringify((await get()).near)); await shot('f5-pap.png');
+for (let i = 0; i < 4; i++) { const c = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' PAP ->', 'level=' + g.pap, 'cost=' + (c - g.coins), 'ammo', g.slotA[g.slot], 'near flag', g.near[3]); }
 // 8. boss wave 5: kill everything, jump to wave 4, let wave 5 start
 await goto(-8, 0, 500); await killAll(); await set({ 9: 4, 24: 0.05 }); await page.mouse.down(); await page.waitForTimeout(4200); await shot('f6-boss.png'); console.log('boss', JSON.stringify(await get()));
 await page.evaluate(() => { const f = window.DEADINK.state(); const o = 128 + (f[87] | 0) * 20; f[o + 2] = f[1] + 9; f[o + 3] = f[2] + 2; });

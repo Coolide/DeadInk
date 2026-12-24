@@ -22,6 +22,25 @@ function icon(g, kind, cx, cy, s, c) {
   } else if (kind === 'pap') {                                // a gun with sparks
     g.beginPath(); g.moveTo(-18, -4); g.lineTo(12, -4); g.lineTo(12, 3); g.lineTo(-4, 3); g.lineTo(-6, 14); g.lineTo(-13, 14); g.lineTo(-11, 3); g.lineTo(-18, 3); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = '#fff'; for (const [x, y, r] of [[16, -10, 4], [22, 0, 3], [15, 8, 3.4]]) { g.beginPath(); g.moveTo(x, y - r * 1.7); g.lineTo(x + r * .5, y - r * .5); g.lineTo(x + r * 1.7, y); g.lineTo(x + r * .5, y + r * .5); g.lineTo(x, y + r * 1.7); g.lineTo(x - r * .5, y + r * .5); g.lineTo(x - r * 1.7, y); g.lineTo(x - r * .5, y - r * .5); g.closePath(); g.fill(); }
+  } else if (kind === 'flame') {                              // special rounds and upgrades (combat package)
+    g.beginPath(); g.moveTo(0, 17); g.bezierCurveTo(-14, 16, -17, 3, -8, -6); g.bezierCurveTo(-8, 1, -4, 4, -3, -2); g.bezierCurveTo(-2, -9, 2, -12, 3, -19); g.bezierCurveTo(12, -12, 17, 4, 10, 13); g.bezierCurveTo(8, 16, 4, 17, 0, 17); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff3b8'; g.beginPath(); g.moveTo(1, 14); g.bezierCurveTo(-6, 13, -6, 6, 0, 0); g.bezierCurveTo(1, 5, 6, 6, 5, 11); g.bezierCurveTo(4, 14, 3, 14, 1, 14); g.fill();
+  } else if (kind === 'snow') {
+    for (const [w, col] of [[6.4, '#120c1c'], [3, c]]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(-Math.cos(a) * 16, -Math.sin(a) * 16); g.lineTo(Math.cos(a) * 16, Math.sin(a) * 16); } for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, x = Math.cos(a) * 10, y = Math.sin(a) * 10; g.moveTo(x, y); g.lineTo(x + Math.cos(a + 2.4) * 5, y + Math.sin(a + 2.4) * 5); g.moveTo(x, y); g.lineTo(x + Math.cos(a - 2.4) * 5, y + Math.sin(a - 2.4) * 5); } g.stroke(); }
+  } else if (kind === 'arc') {
+    const pts = [[-16, 12], [-7, 1], [-2, 6], [6, -6], [10, -1], [17, -13]]; for (const [w, col] of [[6.5, '#120c1c'], [3.2, c]]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
+    for (const [x, y] of [pts[0], pts[5]]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, 4.4, 0, 6.3); g.fill(); g.stroke(); }
+  } else if (kind === 'blast') {
+    g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, r = i % 2 ? 8 : 18; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff4c0'; g.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832 + .2, r = i % 2 ? 3.5 : 8; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill();
+  } else if (kind === 'scrap') {                              // a gear with a square hole
+    g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832 - .2, r = i % 4 < 2 ? 18 : 12.5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#120c1c'; g.fillRect(-5, -5, 10, 10);
+  } else if (kind === 'caliber') {                            // a bullet standing up
+    g.beginPath(); g.moveTo(-7, 17); g.lineTo(-7, -3); g.quadraticCurveTo(-7, -13, 0, -19); g.quadraticCurveTo(7, -13, 7, -3); g.lineTo(7, 17); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#f4e8c8'; g.fillRect(-7, 8, 14, 5); g.strokeRect(-7, 8, 14, 5);
+  } else if (kind === 'rate') {                               // a stopwatch
+    g.beginPath(); g.arc(0, 3, 14, 0, 6.3); g.fill(); g.stroke(); g.fillRect(-3.5, -17, 7, 6); g.strokeRect(-3.5, -17, 7, 6); g.fillStyle = '#120c1c'; g.beginPath(); g.arc(0, 3, 10, 0, 6.3); g.fill(); g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 3); g.lineTo(6, -3); g.moveTo(0, 3); g.lineTo(0, -5); g.stroke();
+  } else if (kind === 'armor') {                              // a shield with a cross
+    g.beginPath(); g.moveTo(0, -18); g.lineTo(14, -12); g.lineTo(14, 2); g.quadraticCurveTo(14, 11, 0, 19); g.quadraticCurveTo(-14, 11, -14, 2); g.lineTo(-14, -12); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#120c1c'; g.fillRect(-2.5, -9, 5, 20); g.fillRect(-8, -3, 16, 5);
   }
   g.restore();
 }
@@ -102,6 +121,54 @@ export function wallBoard(parent, kind, label, price) {
   return g;
 }
 
+// ---------------------------------------------------------------- kiosks on the south wall (special ammo, scrap upgrades): low, so the hero behind them stays in view, and painted for the camera
+function kioskConsole(name, sub, color, ic, unit) {
+  return tex(128, 96, (g) => {
+    rect(g, 0, 0, 128, 96, '#120e1a'); shade(g, 0, 0, 128, 96, css(color, .55), '#0a0712'); rect(g, 4, 4, 120, 88, css(color, .2)); g.strokeStyle = css(color, 1.25); g.lineWidth = 3; g.strokeRect(5, 5, 118, 86);
+    g.fillStyle = css(color, 1.1); g.beginPath(); g.arc(30, 40, 25, 0, 6.3); g.fill(); g.strokeStyle = '#0a0712'; g.lineWidth = 3.5; g.stroke(); icon(g, ic, 30, 40, 1.15, '#fff8e0');                       // badge with the icon
+    words(g, name, 84, 24, name.length > 7 ? 15 : 20, '#fff8e0', { max: 64, glow: css(color, 1.4) }); if (sub) words(g, sub, 84, 43, 9, '#ffe8b0', { max: 64 });
+    rect(g, 58, 54, 62, 15, '#0a0712'); rect(g, 60, 56, 58, 11, '#2c2438'); words(g, unit, 89, 62, 9, '#ffd23a', { max: 52 });                                                        // price slot
+    for (let i = 0; i < 4; i++) { rect(g, 14 + i * 28, 77, 20, 10, i === 1 ? '#6dff9a' : css(color, 1.2)); rect(g, 14 + i * 28, 77, 20, 2, 'rgba(255,255,255,.5)'); }               // lit buttons
+    speckle(g, 0, 0, 128, 96, 220, .25, .08, 1);
+  }, { cap: 128 });
+}
+// the big lit sign over the kiosk, tilted towards the camera: a badge with the icon, the name in big letters, bulbs round the edge
+function kioskSign(name, sub, color, ic) {
+  return tex(128, 80, (g) => {
+    shade(g, 0, 0, 128, 80, css(color, 1.15), css(color, .55)); rect(g, 0, 0, 128, 4, 'rgba(255,255,255,.5)'); rect(g, 5, 7, 118, 66, '#120e1a'); rect(g, 7, 9, 114, 62, css(color, .3)); g.strokeStyle = css(color, 1.3); g.lineWidth = 2; g.strokeRect(7, 9, 114, 62);
+    for (let i = 0; i < 14; i++) { rect(g, 6 + i * 9, 1, 4, 4, i % 2 ? '#fff4b0' : '#ffb830'); rect(g, 6 + i * 9, 75, 4, 4, i % 2 ? '#ffb830' : '#fff4b0'); }
+    g.fillStyle = css(color, 1.15); g.beginPath(); g.arc(30, 40, 23, 0, 6.3); g.fill(); g.strokeStyle = '#0a0712'; g.lineWidth = 3; g.stroke(); icon(g, ic, 30, 40, 1.1, '#fff8e0');
+    words(g, name, 82, 40, name.length > 6 ? 21 : 28, '#fff8e0', { max: 66, glow: css(color, 1.4) });
+    speckle(g, 0, 0, 128, 80, 120, .2, .08, 1);
+  }, { cap: 128 });
+}
+function kioskRear(name, color) {
+  return tex(128, 64, (g) => {
+    rect(g, 0, 0, 128, 64, '#17131f'); shade(g, 0, 0, 128, 64, css(color, .45), '#0c0814'); for (let k = -2; k < 12; k++) { g.fillStyle = k % 2 ? 'rgba(20,16,30,.9)' : css('#ecbe28', 1, .85); g.beginPath(); g.moveTo(k * 14, 64); g.lineTo(k * 14 + 7, 64); g.lineTo(k * 14 + 21, 46); g.lineTo(k * 14 + 14, 46); g.fill(); }   // hazard stripe along the foot
+    rect(g, 6, 8, 116, 30, '#0a0712'); g.strokeStyle = css(color, 1.2); g.lineWidth = 2; g.strokeRect(6.5, 8.5, 115, 29); words(g, name, 64, 23, name.length > 7 ? 15 : 20, '#fff8e0', { max: 104, glow: css(color, 1.4) }); speckle(g, 0, 0, 128, 64, 160, .3, .08, 1);
+  }, { cap: 128 });
+}
+/** A low kiosk against the south wall: a body, a lectern top with its painted console sloping towards the camera, a lit marquee leaning out. Footprint 1.5 x 0.9. `o`: name, sub, color, ic (icon), unit ('COINS' or 'SCRAP'), body (colour), w. */
+export function kiosk(parent, o) {
+  const { name, sub = '', color, ic, unit = 'COINS' } = o, w = o.w || 1.5, hw = w / 2, g = group(parent), c = o.body || tint(color, .4), tr = tint(color, .9);
+  const b = new Build();
+  bevel(b.ink('#14121a'), w + .14, .14, 1.0, 0, .07, 0, .04);                                                                              // plinth
+  bevel(b.ink(c), w, .84, .88, 0, .56, 0, .08);                                                                                            // cabinet
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.ink(tr).box(.07, .78, .06, sx * (hw - .03), .56, sz * .43);                        // coloured corner trim
+  b.ink('#ffd23a').box(w - .1, .05, .03, 0, .24, -.46).ink('#14121a'); for (let i = 0; i < 6; i++) b.box(.1, .05, .035, -hw + .2 + i * (w - .4) / 5, .24, -.46);   // hazard bar on the street side
+  b.mesh(memo('kioskBody', () => mat({ env: .35 })), g, { crease: 40 });
+  const x = hw - .04, yN = .99, yF = 1.34, zN = .43, zF = -.38;                                                                              // lectern: low edge towards the camera (south, +z)
+  new Build().ink('#ffffff').quad([-x, yN, zN], [x, yN, zN], [x, yF, zF], [-x, yF, zF], 3, 2).mesh(mat({ map: kioskConsole(name, sub, color, ic, unit), glow: .7 }), g);
+  const wedge = new Build().ink(tint(color, .5)); wedge.tri([-x, yN, zN], [-x, yF, zF], [-x, yN, zF]); wedge.tri([x, yN, zN], [x, yN, zF], [x, yF, zF]); wedge.quad([x, yN, zF], [-x, yN, zF], [-x, yF, zF], [x, yF, zF]);
+  wedge.mesh(memo('kioskWedge' + color, () => mat({ env: .3 })), g, { crease: 40 });
+  new Build().ink('#ffffff').quad([-hw + .05, .2, zN + .02], [hw - .05, .2, zN + .02], [hw - .05, .92, zN + .02], [-hw + .05, .92, zN + .02]).mesh(mat({ map: kioskRear(name, color), glow: .55 }), g);   // the camera side of the cabinet
+  const mq = group(g, 0, 1.52, .4); mq.rotation.x = -.55;                                                                                    // the sign, leaning back so it faces the camera
+  bevel(new Build().ink(tint(color, .55)), w * 1.04, .96, .1, 0, 0, 0, .05).mesh(memo('kioskMq', () => mat({ env: .2 })), mq);
+  new Build().ink('#ffffff').quad([-hw * .98, -.43, .056], [hw * .98, -.43, .056], [hw * .98, .43, .056], [-hw * .98, .43, .056]).mesh(mat({ map: kioskSign(name, sub, color, ic), glow: 1.0 }), mq);
+  new Build().ink('#2a2832').box(.08, .7, .08, -hw * .66, 1.2, .38).box(.08, .7, .08, hw * .66, 1.2, .38).mesh(memo('kioskPost', () => mat({ env: .4 })), g);   // posts
+  const bb = new Build().ink('#fff0a0'); for (let i = 0; i < 5; i++) bb.box(.1, .08, .08, (-.5 + i * .25) * w * .9, 1.0, -.43); g.userData.bulbs = bb.mesh(mat({ glow: 1.6 }), g);   // bulbs along the street edge
+  g.userData.mq = mq; return g;
+}
 // ---------------------------------------------------------------- coins and cash: shared geometry for the instanced drops
 const coinFace = () => memo('coinFace', () => tex(64, 64, (g) => {
   rect(g, 0, 0, 64, 64, '#d9a521'); const q = g.createRadialGradient(26, 24, 2, 32, 32, 34); q.addColorStop(0, '#fff0a0'); q.addColorStop(.55, '#f1c232'); q.addColorStop(1, '#a8761a'); g.fillStyle = q; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill();
@@ -150,6 +217,15 @@ export function makePickupItem(kind, gunName) {
   } else if (kind === 3) {                                                    // rage core: a faceted red crystal in two spinning rings
     new Build().ink('#ff2a3c').ball(.3, .46, .3, 6, 3).mesh(mat({ glow: 1.3, env: .6 }), inner, { crease: 20 }); new Build().ink('#ffd0a0').ball(.14, .22, .14, 6, 3).mesh(mat({ glow: 1.8 }), inner);
     for (const [rx, rz] of [[.3, .0], [-.5, .9]]) { const r = new Build().ink('#ffe0a8').at(0, 0, 0, rx, 0, rz).loft([Build.ring(.62, .62, -.02, 18), Build.ring(.62, .62, .02, 18), Build.ring(.56, .56, .02, 18)], { cap: false }); r.mesh(mat({ glow: 1.1 }), inner); }
+  } else if (kind === 7) {                                                    // scrap metal: bent plates, a brass gear and a bolt
+    const b = new Build();
+    b.at(-.06, .05, .04, 0, .5, .1); bevel(b.ink('#545c6c'), .52, .06, .34, 0, 0, 0, .02);
+    b.at(.1, .1, -.05, 0, -.45, -.12); bevel(b.ink('#6a3e28'), .42, .06, .28, 0, 0, 0, .02);
+    b.at(-.02, .16, .02, 0, .3, 0).ink('#8a6a28').tube(.15, .15, .05, 12, 0);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832; b.at(-.02 + Math.cos(a) * .165, .185, .02 + Math.sin(a) * .165, 0, -a + .3, 0).box(.07, .05, .05); }
+    b.at(-.02, .21, .02, 0, .3, 0).ink('#1a1620').tube(.06, .06, .01, 8, 0);
+    b.at(.22, .12, .1, 0, 0, .5).ink('#8a8478').tube(.04, .04, .14, 6, -.07);
+    b.mesh(mat({ glow: .05, env: .45 }), inner, { crease: 40 }); inner.scale.setScalar(1.5);
   } else {                                                                    // a gun on a hovering hex pad
     new Build().ink('#241e32').tube(.82, .78, .09, 6, -.32).ink('#ffd23a').tube(.86, .86, .035, 6, -.24).ink('#14101e').tube(.64, .64, .04, 6, -.205).mesh(mat({ glow: .6, env: .3 }), g);
     const gun = makeGun(gunName, inner); gun.scale.setScalar(gunName === 'minigun' ? 1.25 : 1.75); gun.position.set(0, .05, -.1); gun.rotation.y = Math.PI / 2;
