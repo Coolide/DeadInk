@@ -52,7 +52,8 @@ export const OLD = [[-14, -7, .55, .55, 0], [-12.6, -7.6, .44, .44, .5], [-13.4,
 export const WALK_MAX = .36;
 export const DRESS_H = { tyre: .24, coil: .16, chock: .15, planks: .2, sandbags: .3, pail: .3, cone: .5, kerb: .21, rubble: .25, carton: .12, bpallet: .12, sleepers: .3, cablerun: .1, hoseline: .14, bridge: .2, ingots: .35, mould: .2, coal: .34, chain: .2, slag: .2,
   drum: .9, drums: 1.15, cabledrum: 1.1, tyrestack: .96, barrier: .8, crates: 1.7, skip: 1.0 };
-export const DRESS_HALF = { drum: [.3, .3], drums: [.7, .6], cabledrum: [.32, .55], tyrestack: [.52, .52], barrier: [.34, 1.1], crates: [.55, .55], skip: [.8, 1.1] };
+export const DRESS_HALF = { drum: [.3, .3], drums: [.6, .56], cabledrum: [.32, .55], tyrestack: [.52, .52], barrier: [.34, 1.1], crates: [.45, .45], skip: [.46, .9] };
+export const DRESS_ROUND = ['drum', 'tyrestack'];   // round in plan: the turn does not matter
 export const DRESS_EXEMPT = ['cone'];     // the one tall thing a hero may walk through: cones are decoration without a collider in every zone
 export const DRESS5 = [
   // the gate: cones round the hazard blocks, a half-built sandbag wall, tape of cable across the threshold
@@ -75,8 +76,8 @@ export const DRESS5 = [
   ['chock', 58.5, 8.2, Math.PI], ['chock', 58.5, 9.6, Math.PI], ['sleepers', 73.5, 8.5, Math.PI / 2, 5], ['sleepers', 50.9, 10.0, 0, 4], ['hoseline', 60.0, 6.8, 0],
   // behind the fence (nobody walks there): drums, jersey barriers, crates, tyres, a cable drum, a skip
   ['drum', 51.6, 10.95, 0, '#2e5a9a'], ['drum', 52.2, 11.05, 1, '#c8302a'], ['drum', 52.0, 11.35, 2, '#7a5a38'], ['drum', 52.9, 11.0, 3, '#d8a020'],
-  ['crates', 55.4, 11.0, .1, 2], ['crates', 56.5, 11.1, -.1, 1], ['barrier', 59.0, 11.0, Math.PI / 2, 2.2], ['barrier', 61.4, 11.0, Math.PI / 2, 2.2, ], ['barrier', 63.8, 11.0, Math.PI / 2, 2.2],
-  ['tyrestack', 66.0, 11.0, 0, 4], ['tyrestack', 67.1, 11.1, 0, 3], ['cabledrum', 69.0, 11.0, 0], ['skip', 72.2, 11.0, Math.PI / 2],
+  ['crates', 55.4, 10.98, .1, 2, .85], ['crates', 56.5, 11.0, -.1, 1, .85], ['barrier', 59.0, 11.0, Math.PI / 2, 2.2], ['barrier', 61.4, 11.0, Math.PI / 2, 2.2, ], ['barrier', 63.8, 11.0, Math.PI / 2, 2.2],
+  ['tyrestack', 66.0, 11.05, 0, 4], ['tyrestack', 67.1, 11.1, 0, 3], ['cabledrum', 69.0, 11.0, 0], ['skip', 72.2, 11.0, Math.PI / 2],
   // against the north wall: drums and barriers (the lamps hang above)
   ['drum', 54.6, -10.65, 0, '#3a7a4a'], ['drum', 55.3, -10.65, 1, '#c8302a'], ['barrier', 58.6, -10.62, Math.PI / 2, 2.2], ['barrier', 61.0, -10.62, Math.PI / 2, 2.2], ['drum', 64.5, -10.65, 2, '#2e5a9a'], ['drum', 65.2, -10.65, 3, '#d8a020'], ['drum', 70.0, -10.65, 0, '#7a5a38'], ['drum', 70.7, -10.65, 1, '#2e5a9a'],
 ];
@@ -90,6 +91,6 @@ export const DRESS6 = [
   ['chain', 96.6, -6.4, .4], ['chain', 96.9, 6.5, 2.4], ['chain', 80.8, -8.9, 1.0], ['chain', 86.5, 9.0, 3.1], ['chain', 76.6, -5.4, 0], ['bridge', 82.6, -8.0, 0, 3.6], ['bridge', 92.0, 8.0, 0, 3.6], ['bridge', 77.4, 3.2, Math.PI / 2, 2.6],
   ['sandbags', 76.4, -8.6, 1.57, 3], ['rubble', 90.2, -7.2, 0, 0, 5], ['rubble', 78.4, 7.4, 0, 0, 5], ['planks', 88.0, -9.2, .2], ['coil', 98.4, -8.6, .3, 0, '#17151c'], ['coil', 79.1, 9.1, 1.0, 0, '#d9741c'], ['pail', 87.4, -9.4, 0, 0, '#d8a020'], ['pail', 95.4, 9.2, 0, 0, '#c8302a'],
   // behind the fence (nobody walks there): drums, barriers, crates, a skip; and drums against the north wall under the pipes
-  ['drum', 76.2, 10.95, 0, '#c8302a'], ['drum', 76.8, 11.05, 1, '#2e5a9a'], ['barrier', 80.0, 11.0, Math.PI / 2, 2.2], ['barrier', 82.4, 11.0, Math.PI / 2, 2.2], ['crates', 86.5, 11.0, .1, 2], ['cabledrum', 90.4, 11.0, 0], ['tyrestack', 93.2, 11.0, 0, 4], ['skip', 96.4, 11.0, Math.PI / 2], ['drums', 99.6, 10.95, 0],
+  ['drum', 76.2, 10.95, 0, '#c8302a'], ['drum', 76.8, 11.05, 1, '#2e5a9a'], ['barrier', 80.0, 11.0, Math.PI / 2, 2.2], ['barrier', 82.4, 11.0, Math.PI / 2, 2.2], ['crates', 86.5, 10.98, .1, 2, .85], ['cabledrum', 90.4, 11.0, 0], ['tyrestack', 93.2, 11.05, 0, 4], ['skip', 96.4, 11.0, Math.PI / 2], ['drums', 99.6, 10.97, 0],
   ['drum', 77.5, -10.65, 0, '#7a5a38'], ['drum', 78.2, -10.65, 1, '#c8302a'], ['drum', 85.6, -10.65, 2, '#2e5a9a'], ['barrier', 89.4, -10.62, Math.PI / 2, 2.2], ['drum', 94.2, -10.65, 3, '#d8a020'], ['drum', 94.9, -10.65, 0, '#3a7a4a'],
 ];

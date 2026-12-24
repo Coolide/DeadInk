@@ -27,7 +27,7 @@ export function ground(stage, LAMPS, scene) {
     pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#403c48'); speckle(g, 0, 0, W, Hh, 26000, .32, .16, 2); },
     world: (g) => paintFoundry(g, { CH, MOUTH_X, VENTS }),
     post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 280, .2); speckle(g, 0, 0, W, Hh, 8000, .3, .1, 1); },
-  });
+  }, { dxs: [0, U], dzs: [0, U] });   // the foundry (x 75..101.6) crosses the seam at x = 84 and z = 0 only
   const g = new Build(); const x0 = 75, x1 = 106, z0 = -12, z1 = 12.4;
   g.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], Math.ceil((x1 - x0) / 1.4), Math.ceil((z1 - z0) / 1.4));
   const m = g.mesh(wetMat(stage, map, { metres: U, wet: .55 }), scene, { lamps: LAMPS, amb: .95 }); stage.dry.push(m);

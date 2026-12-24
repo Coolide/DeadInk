@@ -20,7 +20,7 @@ export function channel(S, CH, MOUTH_X) {
 export function pitRing(S, cx, cz = 0, r = 2.62) {
   S.at(cx, 0, cz, 0); const st = S.b(PLAIN(), 50), pl = S.b(PLAIN());
   lathe(st.ink('#4a4654'), [[r - .22, 0], [r + .22, 0], [r + .16, .1], [r - .22, .1], [r - .22, 0]], 28);
-  lathe(S.b(PLAIN(), 50).ink('#e0a41e'), [[r - .22, .1], [r - .2, .1], [r - .2, .125], [r - .22, .125], [r - .22, .1]], 28);
+  lathe(S.b(PLAIN(), 50).ink('#e0a41e'), [[r - .22, .1], [r - .17, .1], [r - .17, .13], [r - .22, .13], [r - .22, .1]], 28);
   pl.ink('#8a8696'); for (let k = 0; k < 24; k++) { const a = k * TAU / 24; pl.box(.07, .04, .07, Math.cos(a) * (r + .04), .12, Math.sin(a) * (r + .04)); }
   for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + Math.PI / 4; S.at(cx + Math.cos(a) * (r + .5), 0, cz + Math.sin(a) * (r + .5), -a); cbox(S.b(PLAIN()).ink('#c8302a'), .4, .22, .34, 0, .11, 0, { c: .04 }); cbox(S.b(PLAIN()).ink('#e0a41e'), .42, .04, .36, 0, .24, 0, { c: .01 }); }
   S.at();

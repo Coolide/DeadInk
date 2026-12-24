@@ -38,8 +38,12 @@ export class Stat {
   }
   flush() {
     for (const s of this.sets.values()) {
-      s.b.at(); if (!s.b.P.length) continue;
-      const m = s.b.mesh(s.material, this.parent, { lamps: this.lamps, amb: .95, ...(s.crease ? { crease: s.crease } : {}) }); m.frustumCulled = true; this.meshes.push(m);
+      s.b.at(); const P = s.b.P; if (!P.length) continue;
+      // only the lamps that can reach this mesh matter to its baked light (a lamp contributes nothing beyond its range), so test each lamp against the mesh's bounding box once
+      let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+      for (let i = 0; i < P.length; i += 3) { if (P[i] < x0) x0 = P[i]; if (P[i] > x1) x1 = P[i]; if (P[i + 1] < y0) y0 = P[i + 1]; if (P[i + 1] > y1) y1 = P[i + 1]; if (P[i + 2] < z0) z0 = P[i + 2]; if (P[i + 2] > z1) z1 = P[i + 2]; }
+      const near = this.lamps.filter((l) => { const dx = Math.max(x0 - l.p[0], 0, l.p[0] - x1), dy = Math.max(y0 - l.p[1], 0, l.p[1] - y1), dz = Math.max(z0 - l.p[2], 0, l.p[2] - z1); return dx * dx + dy * dy + dz * dz <= l.r * l.r; });
+      const m = s.b.mesh(s.material, this.parent, { lamps: near, amb: .95, ...(s.crease ? { crease: s.crease } : {}) }); m.frustumCulled = true; this.meshes.push(m);
     }
     this.sets.clear(); return this.meshes;
   }
@@ -101,13 +105,14 @@ export function pipe(b, a, c, r, n = 8, r2 = r) {
 // ---------------------------------------------------------------- painted textures. `cap` squeezes them small (the PS2 rule); the ground ones get more because they cover 25 m.
 /**
  * A texture painted in metres. The ground shader reads map(world x / uM, world z / uM), so the pixel of world point (x, z) is ((x mod uM) / uM, (z mod uM) / uM).
- * `ox`, `oz`: the world point drawn at pixel (0, 0) (a multiple of uM). pre/post run in pixels, world in metres (it is drawn nine times so shapes crossing the seam wrap).
+ * `ox`, `oz`: the world point drawn at pixel (0, 0) (a multiple of uM). pre/post run in pixels, world in metres (it is drawn nine times so shapes crossing the seam wrap;
+ * o.dxs / o.dzs list the shifts that are really needed when the content only crosses the seam on one axis, which makes the page load faster).
  */
 export function worldTex(W, Hh, uM, ox, oz, { pre, world, post }, o = {}) {
   return tex(W, Hh, (g) => {
     if (pre) pre(g, W, Hh);
     // canvas row = Hh - z * k: the texture is read upside down (flipY), so draw with y mirrored and text comes out the right way up from the camera
-    for (const dx of [0, uM, -uM]) for (const dz of [0, uM, -uM]) { g.save(); g.translate(0, Hh); g.scale(W / uM, -Hh / uM); g.translate(-ox + dx, -oz + dz); world(g); g.restore(); }
+    for (const dx of o.dxs || [0, uM, -uM]) for (const dz of o.dzs || [0, uM, -uM]) { g.save(); g.translate(0, Hh); g.scale(W / uM, -Hh / uM); g.translate(-ox + dx, -oz + dz); world(g); g.restore(); }
     if (post) post(g, W, Hh);
   }, { cap: Math.max(W, Hh), aniso: 8, ...o });
 }
@@ -304,7 +309,7 @@ function wagonGear(S, p) {
   // the hand brake: a staff with a wheel at one end, and the data plates on the solebars
   const hb = S.b(PLAIN(), 50); hb.ink('#5a5864'); pipe(hb, [-2.95, .9, -1.1], [-2.95, 1.7, -1.1], .03, 6);
   for (let k = 0; k < 4; k++) { const a = k * .785; pipe(hb, [-2.95 - Math.cos(a) * .17, 1.72, -1.1 - Math.sin(a) * .17], [-2.95 + Math.cos(a) * .17, 1.72, -1.1 + Math.sin(a) * .17], .02, 4); }
-  pt.region(...R.plate); pt.quad([-1.0, .56, 1.012], [1.0, .56, 1.012], [1.0, .76, 1.012], [-1.0, .76, 1.012]); pt.quad([1.0, .56, -1.012], [-1.0, .56, -1.012], [-1.0, .76, -1.012], [1.0, .76, -1.012]); pt.region(0, 0, 1, 1);
+  pt.region(...R.plate); pt.quad([-1.0, .56, 1.02], [1.0, .56, 1.02], [1.0, .76, 1.02], [-1.0, .76, 1.02]); pt.quad([1.0, .56, -1.02], [-1.0, .56, -1.02], [-1.0, .76, -1.02], [1.0, .76, -1.02]); pt.region(0, 0, 1, 1);
   S.at();
 }
 
@@ -436,6 +441,6 @@ export function crane(S, p) {
   pl.ink(W); pl.beam([0, JB, -.5], [-4.6, JB, -.5], .1, .1).beam([0, JB, .5], [-4.6, JB, .5], .1, .1).beam([0, JT, 0], [-4.6, JB + .35, 0], .1, .1);
   for (let i = 0; i < 3; i++) cbox(pl.ink('#5a5864'), .7, .8, 1.0, -3.0 - i * .75, JB - .3, 0, { c: .04 });
   pl.ink('#8a8e9a'); pl.beam([0, H1 + 2.5, 0], [L * .45, JB + .3, 0], .04, .04).beam([0, H1 + 2.5, 0], [-4.4, JB + .2, 0], .04, .04).beam([0, H1 + .3, 0], [0, H1 + 2.5, 0], .12, .12);
-  cbox(pl.ink('#2a2830'), .8, .35, .7, 9.0, JB - .1, 0, { c: .04 }); pipe(S.b(PLAIN(), 40).ink('#2a2830'), [9.0, JB - .1, 0], [9.0, 5.6, 0], .025, 5); cbox(pl.ink('#d8a020'), .34, .5, .3, 9.0, 5.35, 0, { c: .04 });
+  cbox(pl.ink('#2a2830'), .8, .35, .7, 9.0, JB - .1, 0, { c: .04 });   // the trolley; its hook hangs from yardextras.craneHook, which swings
   const bk = S.b(GLOWY(2)); bk.ink('#ff2a20'); cbox(bk, .22, .22, .22, 0, H1 + 2.7, 0, { c: .04 }); cbox(bk, .18, .18, .18, L, JB + .5, 0, { c: .04 }); S.at();
 }

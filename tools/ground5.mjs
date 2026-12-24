@@ -8,11 +8,25 @@ import { chromium } from 'playwright';
 import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
+import { DRESS5, DRESS6, DRESS_H, DRESS_HALF, WALK_MAX, DRESS_EXEMPT, DRESS_ROUND, ARENA, zoneColliders } from '../web/src/zonemap.js';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]); };
 const tag = arg('tag', 'after'), quick = !!arg('quick', false), full = !!arg('full', false), zoom = !!arg('zoom', false), crowd = !!arg('crowd', false), only = arg('only', '') === true ? [] : String(arg('only', '')).split(',').filter(Boolean);
 // draw calls of the main pass on the base commit (fac3a13), per view (the five close-up cameras that were moved were measured again on the base). The limit is +12 percent.
 const BASE_CALLS = {"p5-plaza": 118, "p5-north-lane": 104, "p5-warehouse-south": 123, "p5-east-lane": 115, "p5-wagons": 127, "p5-crane-corner": 107, "p5-booth": 142, "p6-west-lane": 114, "p6-middle-lane": 101, "p6-north-lane": 85, "p6-south-lane": 102, "p6-arena": 90, "p6-arena-east": 96, "p6-arena-north": 83, "h5-sw": 165, "h5-se": 202, "h5-top": 224, "h6-sw": 94, "h6-se": 142, "h6-top": 136, "c5-rails": 47, "c5-containers": 74, "c5-crane": 66, "c5-warehouse": 84, "c5-forklift": 49, "c6-channel": 60, "c6-pit": 49, "c6-slag": 36, "c6-furnace-n": 51, "c6-west-gate": 53};
 mkdirSync(join(root, 'shots'), { recursive: true });
+// ---- the dressing rules, checked on the data before the browser starts: nothing taller than a step (WALK_MAX) may stand where the dead walk, and nothing may overlap a collider
+{
+  let bad = 0, low = 0, tall = 0; const cols = zoneColliders();
+  for (const [type, x, z, rot = 0] of [...DRESS5, ...DRESS6]) {
+    const h = DRESS_H[type]; if (h === undefined) { console.log('FAIL dress: unknown type', type); bad++; continue; }
+    if (h <= WALK_MAX || DRESS_EXEMPT.includes(type)) { low++; continue; }
+    tall++; const [hx, hz] = DRESS_HALF[type] || [.5, .5], ez = DRESS_ROUND.includes(type) ? Math.max(hx, hz) : Math.abs(hx * Math.sin(rot)) + Math.abs(hz * Math.cos(rot));
+    if (Math.abs(z) - ez < ARENA.z + .05) { console.log(`FAIL dress: ${type} at (${x}, ${z}) is ${h} m tall and reaches z ${(Math.sign(z) * (Math.abs(z) - ez)).toFixed(2)} where the dead walk`); bad++; }
+    for (const [cx, cz, chx, chz] of cols) if (Math.abs(x - cx) < chx + hx && Math.abs(z - cz) < (chz < 0 ? chx : chz) + ez) { console.log(`FAIL dress: ${type} at (${x}, ${z}) overlaps a collider`); bad++; }
+  }
+  console.log(bad ? `FAIL dressing rules (${bad})` : `PASS dressing rules: ${low} low pieces (at most ${WALK_MAX} m, anywhere), ${tall} tall pieces (all beyond the arena edge z = +-${ARENA.z})`);
+  if (bad) process.exit(1);
+}
 const { server, base } = await serve();
 function exe() { const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { const p = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (existsSync(p)) return p; } }
 const browser = await chromium.launch({ executablePath: exe(), args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });

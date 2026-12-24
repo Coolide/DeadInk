@@ -1,5 +1,6 @@
 // Extra hardware for the solid props of zone 5. Each function is called by zones.js right after the base model of the same prop and works in the prop's own frame
 // (S.at(p.x, 0, p.z, p.rot)), inside the footprint of its collider, so the sim's colliders still match what the player sees.
+import { THREE, Build, mat } from '../kit/ps2.js';
 import * as A from './zoneart.js';
 const { bmat, cbox, pipe, lathe, yardAtlas, atlasSign } = A;
 const PLAIN = () => bmat(null), GLOW = (k) => bmat(null, { glow: k }), TAU = Math.PI * 2;
@@ -51,7 +52,7 @@ export function warehouseGear(S, p) {
   pl.ink('#c8302a'); cbox(pl, .5, .5, .12, hx - .8, 1.25, z + .02, { c: .03 }); pipe(S.b(PLAIN(), 50).ink('#c8302a'), [hx - 1.2, .85, z + .12], [hx - 1.2, 1.35, z + .12], .09, 8); lathe(S.b(PLAIN(), 50).ink('#e8e2d2'), [[.0, 0], [.12, 0], [.12, .26], [.0, .26]], 8, hx - .5, z + .16);
   atlasSign(S, 'fire', hx - .8, 1.7, z + .12, .5, .2, 'pz');
   // dock numbers over each door and the dock levellers on the ground in front: steel plates with a hazard lip
-  [-2.8, 0, 2.8].forEach((x, i) => { atlasSign(S, 'dock' + (i + 1), x, 2.65, z + .06, .9, .26, 'pz'); cbox(pl.ink('#6a6e7c'), 2.0, .035, .6, x, .02, z + .5, { c: .01 }); pt.region(...R.hazard); pt.quad([x - 1.0, .045, z + .82], [x + 1.0, .045, z + .82], [x + 1.0, .045, z + .72], [x - 1.0, .045, z + .72]); pt.region(0, 0, 1, 1); });
+  [-2.8, 0, 2.8].forEach((x, i) => { atlasSign(S, 'dock' + (i + 1), x, 2.65, z + .06, .9, .26, 'pz'); cbox(pl.ink('#6a6e7c'), 2.0, .035, .6, x, .02, z + .5, { c: .01 }); pt.region(...R.hazard); pt.quad([x - 1.0, .06, z + .82], [x + 1.0, .06, z + .82], [x + 1.0, .06, z + .72], [x - 1.0, .06, z + .72]); pt.region(0, 0, 1, 1); });
   S.at();
 }
 /** extra on the gate walls: rows of bolts, a conduit run along each face and a downpipe at the end of each wall */
@@ -62,4 +63,22 @@ export function gateGear(S, gx) {
     pl.ink('#2a2830'); pl.box(.06, .08, 6.0, f * .84, 1.6, s * 6.9); pl.ink('#d8a020'); for (let z = -2.8; z <= 2.8; z += 1.4) pl.box(.08, .12, .12, f * .84, 1.6, s * 6.9 + z);
   }
   S.at();
+}
+
+/**
+ * The crane's hook (the delighter of zone 5): the rope hangs from the trolley at the end of the jib (x = crane x + 9, 11.5 m up), a yellow block with a hook and two slings carry a bundle of steel tubes.
+ * It swings like a pendulum 7.5 m long (a period of about 5.5 s) and turns a little about its rope. One mesh in one group, so one draw call, built in world coordinates and lit once.
+ */
+export function craneHook(parent, lamps, cx, cz) {
+  const px = cx + 9.0, py = 11.55, pz = cz, b = new Build(), st = new Build(), r = (y) => py - y;
+  b.ink('#3a3844'); pipe(b, [px, py, pz], [px, r(5.75), pz], .03, 6);                                                            // the rope
+  cbox(b.ink('#d8a020'), .36, .5, .34, px, r(6.0), pz, { c: .05 }); cbox(b.ink('#2a2830'), .4, .1, .38, px, r(5.72), pz, { c: .03 });   // the block and its sheave cap
+  b.ink('#4a4854'); b.box(.1, .32, .1, px, r(6.4), pz); b.box(.22, .08, .1, px + .06, r(6.6), pz);                                  // the hook shank and bill
+  b.ink('#6a6674'); for (const sx of [-1, 1]) for (const sz of [-1, 1]) pipe(b, [px, r(6.25), pz], [px + sx * 1.1, r(7.2), pz + sz * .18], .025, 5);   // slings to the four corners
+  cbox(b.ink('#46404a'), 2.5, .08, .5, px, r(7.2), pz, { c: .02 });                                                                  // the spreader beam
+  [[-.26, 7.46], [0, 7.46], [.26, 7.46], [-.13, 7.7], [.13, 7.7]].forEach(([dz, y], i) => { b.ink(['#7a7e8c', '#6a6e7c', '#8a8e9a'][i % 3]); pipe(b, [px - 1.15, r(y), pz + dz], [px + 1.15, r(y), pz + dz], .12, 8); });   // the load: five steel tubes
+  b.ink('#c8302a'); for (const [dz, y] of [[-.26, 7.46], [0, 7.46], [.26, 7.46]]) pipe(b, [px + 1.1, r(y), pz + dz], [px + 1.18, r(y), pz + dz], .115, 8);   // red paint on the tube ends
+  const g = new THREE.Group(); g.position.set(px, py, pz); parent.add(g);
+  const m = b.mesh(bmat(null), null, { lamps, amb: .95 }); m.matrixAutoUpdate = true; m.position.set(-px, -py, -pz); m.frustumCulled = true; g.add(m); void st; void mat;
+  return { group: g, update(t) { g.rotation.z = .055 * Math.sin(t * 1.14) + .018 * Math.sin(t * 2.9 + 1); g.rotation.x = .04 * Math.sin(t * 1.0 + 1.3) + .012 * Math.sin(t * 3.3); g.rotation.y = .35 * Math.sin(t * .31); } };
 }

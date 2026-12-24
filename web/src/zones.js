@@ -17,7 +17,7 @@ function yardGround(stage, LAMPS, scene) {
     pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#4e4c5c'); speckle(g, 0, 0, W, Hh, 24000, .3, .18, 2); },
     world: (g) => paintYard(g),
     post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 260, .16); speckle(g, 0, 0, W, Hh, 9000, .25, .1, 1); },
-  });
+  }, { dxs: [0], dzs: [0, 25] });   // the yard lies inside x 50..75, and only crosses the seam at z = 0
   const g = new Build(); const x0 = 50, x1 = 75, z0 = -12, z1 = 12.4;
   g.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], Math.ceil((x1 - x0) / 1.4), Math.ceil((z1 - z0) / 1.4));
   const m = g.mesh(wetMat(stage, map, { metres: 25, wet: .78 }), scene, { lamps: LAMPS, amb: .95 }); stage.dry.push(m); return m;
@@ -164,6 +164,8 @@ export function buildZones(stage, o) {
   const fx = F.build(S, ZONE6, { stage, LAMPS, city });
   S.flush();
 
+  const hook = X.craneHook(city, LAMPS, 51.4, -9.0);
+
   // ---- per frame
   const SPR = { t: 0 };
   out.update = (f, dt, t) => {
@@ -174,7 +176,7 @@ export function buildZones(stage, o) {
       const flash = Math.floor(t * 2.6) % 2, closed = e < .5;
       for (const m of G.bm) { m.uniforms.uGlow.value = closed ? (flash ? 1.8 : .15) : 1.4; m.uniforms.uTint.value.set(...(closed ? [1, .22, .15] : [.2, 1, .35])); }
     }
-    F.update(f, dt, t);
+    hook.update(t); F.update(f, dt, t);
   };
   out.sprites = (S2, t, f) => {
     for (const [x, y, z, size, c] of out.glows) { S2.put(1, x, y, z, size, c[0], c[1], c[2], .5, { add: 1 }); S2.put(1, x, y, z, size * .3, 1, .95, .8, .8, { add: 1 }); }
