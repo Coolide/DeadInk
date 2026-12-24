@@ -98,7 +98,7 @@ export function radioPartModel(id, parent) {
   for (const [x, z] of [[-.19, -.12], [.19, -.12], [-.19, .12], [.19, .12]]) h.box(.03, .05, .03, x, .0, z);   // little feet
   if (id === 0) {                                                           // an antenna: a coil base, a telescoping rod in three sections, a glowing tip
     h.ink('#a8602a').tube(.07, .07, .09, 10, .07); for (let i = 0; i < 4; i++) h.ink(i % 2 ? '#d88a3a' : '#a8602a').tube(.078, .078, .02, 10, .08 + i * .022);
-    h.ink('#c8d0dc').tube(.032, .032, .2, 8, .16).ink('#9aa4b4').tube(.024, .024, .2, 8, .34).ink('#c8d0dc').tube(.017, .017, .16, 8, .52);
+    h.ink('#c8d0dc').tube(.032, .032, .2, 8, .16).ink('#9aa4b4').tube(.024, .024, .2, 8, .34).ink('#c8d0dc').tube(.02, .02, .16, 8, .52);
     h.ink('#2a2d38').box(.14, .05, .1, -.14, .09, .06).ink('#e8b82a').box(.12, .012, .02, -.14, .12, .06);
     h.mesh(steelM(), inner, { crease: 40 });
     new Build().ink('#ffffff').ball(.034, .034, .034, 8, 5).mesh(lampMat(col, 1.8), inner).position.set(0, .7, 0);
@@ -136,7 +136,7 @@ export function makeRadio(parent) {
     c.fillStyle = '#14160c'; c.beginPath(); c.arc(12, 50, 5, 0, TAU); c.fill(); c.fillStyle = '#c8c0a0'; c.beginPath(); c.arc(12, 50, 3, 0, TAU); c.fill(); rect(c, 22, 46, 20, 3, '#e8b82a'); rect(c, 22, 52, 20, 3, '#e8b82a');
     speckle(c, 0, 0, 48, 64, 50, .3, .1, 1);
   }, { cap: 64 })), glow: .12 }), g);
-  const whip = new Build().ink('#c8d0dc').tube(.008, .005, .26, 5, 0); const wm = whip.mesh(steelM(), g); wm.position.set(.05, .21, 0);
+  const whip = new Build().ink('#c8d0dc').tube(.016, .012, .26, 5, 0); const wm = whip.mesh(steelM(), g); wm.position.set(.05, .21, 0);
   const led = lampMat('#3aff7a', 1.8); new Build().ink('#ffffff').ball(.014, .014, .014, 6, 4).mesh(led, g).position.set(-.05, .2, .036);
   const strap = new Build().ink('#2a2418').box(.17, .02, .09, 0, .17, 0); strap.mesh(plainM(), g);
   return { g, led, whip: wm };
@@ -194,20 +194,18 @@ export function makeTower(parent) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.beam([sx * wa, y0s, sz * wa], [sx * wb, y1s, sz * wb], .085, .085);                       // the legs
     for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) {
       b.beam([ax * wa, y0s, az * wa], [bx * wa, y0s, bz * wa], .05, .05);                                                                      // the ring at the foot of the section
-      s % 2 ? b.beam([ax * wa, y0s, az * wa], [bx * wb, y1s, bz * wb], .042, .042) : b.beam([bx * wa, y0s, bz * wa], [ax * wb, y1s, az * wb], .042, .042);   // the diagonal
+      if (s % 2 === 0) b.beam([bx * wa, y0s, bz * wa], [ax * wb, y1s, az * wb], .05, .05);   // the diagonal (every second section: fewer edges to hop under the snap)
     }
   }
   lat[0].mesh(mat({ glow: .11 }), mastSt, { crease: 40 }); lat[1].mesh(mat({ glow: .11 }), mastSt, { crease: 40 });
   // a ladder up the front-left leg, a platform with a rail, a lamp bracket, and the top whip
   const hw2 = new Build().ink('#2a2d38'); const wl = wAt(1) + .02;
-  hw2.box(.04, H * .55, .04, -wl + .12, H * .55 / 2 + .2, wl + .04).box(.04, H * .55, .04, -wl + .32, H * .55 / 2 + .2, wl + .04); for (let k = 0; k < 14; k++) hw2.box(.2, .025, .025, -wl + .22, .5 + k * .3, wl + .04);
+  hw2.box(.04, H * .55, .04, -wl + .12, H * .55 / 2 + .2, wl + .04).box(.04, H * .55, .04, -wl + .32, H * .55 / 2 + .2, wl + .04); for (let k = 0; k < 7; k++) hw2.box(.2, .03, .03, -wl + .22, .6 + k * .6, wl + .04);
   const PY = TOWER.PLATFORM, pw = wAt(PY) + .32;
   hw2.ink('#4a4e5e'); bevel(hw2, pw * 2, .07, pw * 2, 0, PY, 0, .02);
   hw2.ink('#e8b82a'); for (const [x, z, w, d] of [[0, pw, pw * 2, .04], [0, -pw, pw * 2, .04], [pw, 0, .04, pw * 2], [-pw, 0, .04, pw * 2]]) hw2.box(w, .04, d, x, PY + .5, z);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) hw2.box(.04, .5, .04, sx * pw, PY + .27, sz * pw);
-  hw2.ink('#c8d0dc').tube(.018, .01, 1.4, 6, H).ink('#2a2d38').tube(.05, .05, .2, 8, H - .1);                                                   // the whip antenna and its collar
-  // a yagi on the west face of the platform: a boom with four elements
-  hw2.ink('#9aa4b4').box(.04, .04, 1.1, -pw - .18, PY + .55, 0); for (let k = 0; k < 4; k++) hw2.box(.04, .04, .7 - k * .1, -pw - .18, PY + .55, -.45 + k * .3).at().box(.7 - k * .1, .03, .03, -pw - .18, PY + .55, -.45 + k * .3);
+  hw2.ink('#c8d0dc').tube(.03, .02, 1.4, 6, H).ink('#2a2d38').tube(.05, .05, .2, 8, H - .1);                                                   // the whip antenna and its collar
   hw2.mesh(steelM(), mastSt, { crease: 40 });
   // the dish: a bowl on a yoke, turning about the mast (yaw), looking out horizontally (+z) with a little lift
   const dish = group(mast, 0, PY + .62, pw + .02), pivot = group(dish, 0, 0, .16); pivot.rotation.x = Math.PI / 2 - .1;   // the bowl's axis (+y) points out along +z
@@ -233,8 +231,7 @@ export function makeRelay(parent, n) {
   body.mesh(plainM(), st, { crease: 50 });
   // the painted door: its own quad on the front face (the loft of a bevel would squeeze a texture into one eighth), 1.5 cm proud
   const front = new Build().ink('#ffffff').quad([-.36, .16, .245], [.36, .16, .245], [.36, 1.28, .245], [-.36, 1.28, .245]); front.mesh(mat({ map: relayT(n), glow: .06 }), st);
-  const top = new Build().ink('#3a3e4c'); bevel(top, .86, .06, .52, 0, 1.35, 0, .02); top.ink('#262a36').tube(.04, .04, .1, 8, 1.38).ink('#c8d0dc').tube(.016, .01, .9, 6, 1.48);   // roof, antenna foot, the whip
-  top.ink('#4a4e5e').box(.08, .5, .04, -.43, .72, .0).box(.08, .5, .04, .43, .72, .0);   // side straps
+  const top = new Build().ink('#3a3e4c'); bevel(top, .86, .06, .52, 0, 1.35, 0, .02); top.ink('#262a36').tube(.04, .04, .1, 8, 1.38).ink('#c8d0dc').tube(.028, .02, .9, 6, 1.48);   // roof, antenna foot, the whip
   top.mesh(steelM(), st, { crease: 40 });
   const lamp = lampMat('#ffb23a', .6); new Build().ink('#ffffff').ball(.06, .05, .06, 8, 5).mesh(lamp, g).position.set(.28, 1.42, .14);
   new Build().ink('#bfeaff').ball(.026, .026, .026, 6, 4).mesh(plainM(), st).position.set(0, 2.4, 0);   // the tip of the antenna (its glow is a sprite)
@@ -247,7 +244,7 @@ export function makeRelay(parent, n) {
 export function makePole(parent, h = 4.6) {
   const g = group(parent);
   const b = new Build().ink('#ffffff').tube(.1, .085, h, 8, 0); b.mesh(mat({ map: poleT(), glow: .04 }), g, { crease: 60 });
-  const h2 = new Build().ink('#4a3a26').box(1.1, .1, .1, 0, h - .35, 0).beam([-.4, h - .9, .06], [-.1, h - .4, .06], .04, .04).beam([.4, h - .9, .06], [.1, h - .4, .06], .04, .04); h2.mesh(plainM(), g);
+  const h2 = new Build().ink('#4a3a26').box(1.1, .1, .1, 0, h - .35, 0); h2.mesh(plainM(), g);
   const glass = new Build().ink('#7fd8c8'); for (const x of [-.42, .42]) glass.at(x, h - .3, 0).tube(.045, .03, .12, 8, 0).at(); glass.mesh(plainM(), g);
   const ins = [[-.42, h - .18, 0], [.42, h - .18, 0]];
   return { g, ins, top: h };
