@@ -4,15 +4,16 @@
 //   props    a zombie standing beside the police car, shot towards it: no ragdoll sample may be inside a collider, and the body may not lie in one
 //   crowd    30 zombies killed in one frame by a blast: at most RAG_MAX ragdolls at once, the rest fall the old way, frame cost stays small
 //   cap      kills at 6 a second for 15 s: live bodies never over BODY_MAX
+//   blood    a kill leaves blood: a strip of crops at 0.3 4 7 10 12 14 s (vivid red, brown, gone) and the decal count must fall to 0 by about 14 s; a splat far from the hero goes in 2 s
 //   life     one body near the hero: it must start to fade at about 10 s and be gone by about 12 s; a boss body lasts about 20 s; a body left behind (the hero walks 30 m away) is gone in 3 s
-// Usage: node tools/ragdoll.mjs [--tag name] [--only sheets,props,crowd,cap,life] [--guns 0,3,5,7]
+// Usage: node tools/ragdoll.mjs [--tag name] [--only sheets,props,crowd,cap,blood,life] [--guns 0,3,5,7]
 // Prints PASS/FAIL lines. The contact sheets are the main result: read them.
 import { chromium } from 'playwright';
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, root } from './serve.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const tag = arg('tag', 'run'), only = String(arg('only', 'sheets,props,crowd,cap,life')).split(','), guns = String(arg('guns', '0,3,5,6,7,4')).split(',').map(Number);
+const tag = arg('tag', 'run'), only = String(arg('only', 'sheets,props,crowd,cap,blood,life')).split(','), guns = String(arg('guns', '0,3,5,6,7,4')).split(',').map(Number);
 const GUN = ['pistol', 'smg', 'rifle', 'shotgun', 'flamer', 'minigun', 'revolver', 'raygun'];
 mkdirSync(join(root, 'shots'), { recursive: true });
 const { server, base } = await serve();
@@ -76,7 +77,7 @@ if (only.includes('crowd')) {
     const p = D.perf(), st = D.corpseLayer.stats; return { peak, over, made: st.made - n0, ragdolls: st.ragdolls - s0.ragdolls, skipped: st.ragSkipped - s0.ragSkipped, corpsesMs: p.sectionsMs.corpses, p95: p.p95, handErr: st.handErr, handN: st.handN };
   });
   verdict(r.made === 30, `crowd: 30 bodies made (${r.made})`);
-  verdict(r.peak <= 10 && r.over === 0, `crowd: at most 10 ragdolls at once (peak ${r.peak}), ${r.ragdolls} ragdolls and ${r.skipped} cheap falls`);
+  verdict(r.peak <= 10 && r.over === 0, `crowd: at most 10 ragdolls at once (peak ${r.peak}), ${r.ragdolls} ragdolls and ${r.made - r.ragdolls} cheap falls`);
   verdict(r.corpsesMs < .5, `crowd: corpse section ${r.corpsesMs} ms per frame while they flew (budget 0.5 ms), frame p95 ${r.p95} ms`);
   verdict(r.handN > 0 && r.handErr < 1e-4, `crowd: ${r.handN} hand overs, largest difference between the last ragdoll pose and the baked body ${r.handErr}`);
 }
@@ -85,11 +86,31 @@ if (only.includes('cap')) {
   await reset();
   const r = await page.evaluate(async () => {
     const D = window.DEADINK; window.__hero = [-4, 0]; window.__gun = 5; let peakLive = 0, peakList = 0, k = 0; const t0 = performance.now(), L = D.corpseLayer;
-    await new Promise((res) => { let last = 0; const tick = () => { const t = performance.now() - t0; if (t - last > 165) { last = t; const f = D.state(), i = k++ % 90; if (!f[128 + i * 20]) window.__mk(i, i % 3, -2 + (i % 9) * 1.1, -3 + Math.floor(i / 9) % 5 * 1.4, 1); const g = D.state(); g[128 + ((k + 40) % 90) * 20] = 0; }
+    await new Promise((res) => { let last = 0; const tick = () => { const t = performance.now() - t0; if (t - last > 80) { last = t; const f = D.state(), i = k++ % 90; window.__mk(i, i % 3, -2 + (i % 9) * 1.1, -3 + Math.floor(i / 9) % 5 * 1.4, 1); f[128 + ((k + 60) % 90) * 20] = 0; }
       peakLive = Math.max(peakLive, L.live()); peakList = Math.max(peakList, L.count()); if (t > 15000) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     return { peakLive, peakList, made: L.stats.made, faded: L.stats.faded, capped: L.stats.capped };
   });
   verdict(r.peakLive <= 40, `cap: live bodies never over 40 (peak ${r.peakLive}, with the fading ones ${r.peakList}; made ${r.made}, faded ${r.faded}, by the cap ${r.capped})`);
+}
+// ---- blood
+if (only.includes('blood')) {
+  await reset(); await page.evaluate(() => window.DEADINK.bloodDecals.clear());
+  const r = await page.evaluate(async () => {
+    const D = window.DEADINK, B = D.bloodDecals; window.__hero = [-4, 0]; window.__gun = 3; window.__mk(0, 0, 2.5, 0, 1); window.__aim = [2.5, 0]; window.__fire = true; const cv = document.getElementById('c'), m0 = D.corpseLayer.stats.made, live0 = B.stats.live;
+    const T = [.3, 4, 7, 10, 12, 14.5], cw = 260, ch = 146, strip = document.createElement('canvas'); strip.width = cw * 3 * 2; strip.height = ch * 2 * 2; const g = strip.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#000'; g.fillRect(0, 0, strip.width, strip.height);
+    let t0 = 0, n = 0, peak = 0, goneAt = -1; const [px, py] = D.project(2.5 + 1.2, 0, 0), cx = px / 2, cy = py / 2;
+    await new Promise((res) => { const tick = () => { if (!t0 && D.corpseLayer.stats.made > m0) { t0 = performance.now(); window.__fire = false; window.__aim = null; }
+      if (t0) { const t = (performance.now() - t0) / 1000; peak = Math.max(peak, B.stats.live); if (n < T.length && t >= T[n]) { const X = (n % 3) * cw * 2, Y = Math.floor(n / 3) * ch * 2; g.drawImage(cv, Math.round(cx - cw / 2), Math.round(cy - ch / 2), cw, ch, X, Y, cw * 2, ch * 2); g.fillStyle = '#ff0'; g.font = '18px monospace'; g.fillText(T[n] + ' s, ' + B.stats.live + ' decals', X + 6, Y + 20); n++; }
+        if (goneAt < 0 && t > 3 && B.stats.live === 0) goneAt = t; if (t > 16) return res(); } else if (performance.now() - (window.__t00 ||= performance.now()) > 8000) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    window.__t00 = 0; return { url: strip.toDataURL('image/png'), peak, goneAt, live: B.stats.live };
+  });
+  writeFileSync(join(root, 'shots', `rag-${tag}-blood.png`), Buffer.from(r.url.split(',')[1], 'base64'));
+  verdict(r.peak >= 4, `blood: a kill with a shotgun leaves ${r.peak} decals at most`);
+  verdict(r.goneAt > 9 && r.goneAt < 15.5, `blood: every decal is gone after ${r.goneAt.toFixed(1)} s (want about 13 to 14)`);
+  await reset(); await page.evaluate(() => window.DEADINK.bloodDecals.clear());
+  const far = await page.evaluate(async () => { const D = window.DEADINK, B = D.bloodDecals; window.__hero = [-4, 0]; B.add(-4, 0, 2, 0, 1); B.add(-3, 1, 2, 0, 1); await new Promise((r) => setTimeout(r, 300)); const n0 = B.stats.live; window.__hero = [40, 0]; const t0 = performance.now(); let gone = -1; await new Promise((res) => { const tick = () => { if (B.stats.live === 0 && gone < 0) { gone = (performance.now() - t0) / 1000; return res(); } if (performance.now() - t0 > 6000) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }); return { n0, gone }; });
+  verdict(far.n0 === 2 && far.gone > 0 && far.gone <= 3, `blood: ${far.n0} decals left 44 m behind the hero are gone after ${far.gone.toFixed(1)} s (want 3 or less)`);
+  await page.evaluate(() => { window.__hero = [-4, 0]; });
 }
 // ---- lifetimes
 if (only.includes('life')) {

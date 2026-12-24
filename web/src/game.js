@@ -99,7 +99,7 @@ function updateParticles(dt) {
     if (P.grav[i] > 0 && P.y[i] < .06) { if (P.land[i] > 0) bloodDecals.add(P.x[i], P.z[i], P.land[i], rr(0, TAU), rr(.55, 1)); P.life[i] = 0; }
     if (P.kind[i] === 0) { P.vx[i] *= 1 - dt * 2.4; P.vz[i] *= 1 - dt * 2.4; }
   }
-  bloodDecals.flush(dt);   // this frame's blood goes onto the ground texture
+  bloodDecals.flush(dt, blood.view()[H.PX], blood.view()[H.PZ]);   // blood ages, the far blood goes, what is new goes to the GPU
 }
 // Sprites.put without its options object (the kit's put makes one per call; the loops below call it hundreds of times a frame). Same slots, same result.
 function fput(S, kind, x, y, z, size, r, g, b, a, add, sy, vx, vy, vz) { const i = S.k; if (i >= S.n || a <= .003) return; S.p.setXYZ(i, x, y, z); S.s.setXYZW(i, size, sy || size, 0, kind + (add ? 10 : 0)); S.c.setXYZW(i, r, g, b, a); S.vel.setXYZ(i, vx || 0, vy || 0, vz || 0); S.k++; }
@@ -682,6 +682,6 @@ Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { co
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
 // what tools/soak.mjs logs on top of perf(): the adaptive-resolution step, the pools and the blood field
 Object.assign(window.DEADINK, { bloodDecals, shadows, air, soak: () => { let meshes = 0, hidden = 0; scene.traverse((o) => { if (o.isMesh) { meshes++; if (!o.visible) hidden++; } });
-  return { hulls: { ...HULL }, coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.runs, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
+  return { hulls: { ...HULL }, coarse, res: window.__res, scene: { children: scene.children.length, meshes, hidden }, corpseList: corpseLayer.list.length, corpseFading: corpseLayer.list.filter((c) => c.fade >= 0).length, rigCorpses: corpses.length, decalAdds: bloodDecals.stats.adds, bloodRuns: bloodDecals.stats.uploads, bloodLive: bloodDecals.stats.live, sprites: air.k, shadows: shadows.used(), shadowsWanted: shadows.stats.wanted, shadowsDropped: shadows.stats.dropped, pooled: Object.fromEntries(KINDS.map((k) => [k, pool[k].length])) }; } });
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
