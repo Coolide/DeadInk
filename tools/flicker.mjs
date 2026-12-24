@@ -140,6 +140,8 @@ if (ABL.length) await page.evaluate((ABL) => {
   if (ABL.includes('mip')) for (const t of texs) { if (t.minFilter === 1004) { t.minFilter = 1003; t.needsUpdate = true; } }   // NearestMipmapNearest (1004) -> Nearest (1003)
   if (ABL.includes('linear')) for (const t of texs) if (t.magFilter === 1003) { t.magFilter = 1006; t.needsUpdate = true; }
   if (ABL.includes('near')) { st.cam.near = 4; st.cam.updateProjectionMatrix(); const f = st.cam.updateProjectionMatrix.bind(st.cam); }
+  if (ABL.includes('cutbias')) for (const m of mats) if (m.defines && m.defines.CUT) { m.fragmentShader = m.fragmentShader.replace('texture2D(map, uv)', 'texture2D(map, uv, -1.5)'); m.needsUpdate = true; }
+  if (ABL.includes('cutblend')) for (const m of mats) if (m.defines && m.defines.CUT && m.uniforms.map.value && m.uniforms.map.value.minFilter === 1004) { delete m.defines.CUT; m.transparent = true; m.depthWrite = false; m.needsUpdate = true; }
   if (ABL.includes('wet')) for (const m of mats) if (m.uniforms && m.uniforms.uWet) m.uniforms.uWet.value = 0;
   if (ABL.includes('onlyground')) S.traverse((o) => { if (o.isMesh && !(o.material && o.material.uniforms && o.material.uniforms.uWet)) o.visible = false; });
   if (ABL.includes('nodecal')) S.traverse((o) => { if (o.isMesh && o.material && o.material.transparent) o.visible = false; });
@@ -156,7 +158,7 @@ const sum = (a) => a.reduce((p, q) => p + q, 0), mean = (a) => Math.round(sum(a)
 for (const [k, name, x] of ZONES.flatMap((z) => Array(+arg('repeat', 1)).fill(z))) {
   await page.evaluate(() => window.DEADINK.camera(null)); await B.page.evaluate(() => window.__fl.freeze(false)); await calm(6); await kill();
   if (CROWD) await page.evaluate((x) => { const f = window.DEADINK.state(); for (let i = 0; i < 40; i++) f.set([1, i % 7 === 0 ? 2 : i % 5 === 0 ? 1 : 0, x - 4 - (i % 10) * .9, -2 + Math.floor(i / 10) * 1.3, 0, 0, [10, 10, 40, 400][i % 7 === 0 ? 2 : 0], 0, i, 1.5, .4, 0, 40, 0, 0, 1, 0, 0, 0, 0], 128 + i * 20); f[11] = 40; f[24] = 99999; f[9] = 1; }, x);
-  await goto(x, 0, 1500);
+  await goto(x, +arg('hz', 0), 1500);
   // wait until the follow camera has arrived (it eases toward the hero), then read it: it becomes the fixed camera of the pans
   let last = null; for (let i = 0; i < 40; i++) { const p = await page.evaluate(() => window.DEADINK.stage.cam.position.toArray().join(',')); if (p === last) break; last = p; await page.waitForTimeout(250); }
   const cam = await page.evaluate(() => { const c = window.DEADINK.stage.cam, p = c.position, d = c.getWorldDirection(new (c.position.constructor)()); return { pos: [p.x, p.y, p.z], look: [p.x + d.x * (p.y / -d.y), 0, p.z + d.z * (p.y / -d.y)], fov: c.fov }; });
