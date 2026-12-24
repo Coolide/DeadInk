@@ -1,6 +1,7 @@
 // Dead Ink: the browser shell. Blood (wasm) owns the simulation and all sound; this file draws what Blood says and feeds it input.
 import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, hex, lerp, clamp } from '../kit/ps2.js';
 import { buildWorld, bloodField, dropFields, blobShadows, decal } from './world.js';
+import { flickerOverlay } from './flickerdbg.js';
 import { makePickupItem } from './items.js';
 import { roadblock as makeRoadblock } from './props.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
@@ -44,6 +45,7 @@ const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx);
 chars.load(); lego.init(ctx); voice.init(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); f[HR5.CHAR] = chars.selected; };
 reinit(1);
+const flk = QP.has('flicker') ? flickerOverlay($('c')) : null;   // ?flicker paints the pixels that flicker magenta (web/src/flickerdbg.js)
 const bloodDecals = bloodField(stage), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 const hero = makeHero(scene); let heroGun = '';
 const _ndc = new THREE.Vector2(), aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
@@ -606,7 +608,7 @@ function frame(ts) {
   };
   crowd.end();   // the crowd's matrices and tints go to the GPU (crowd.js)
   // render
-  const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
+  const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); if (flk) flk.frame(); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
   if (showAim) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
