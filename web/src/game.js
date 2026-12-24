@@ -13,6 +13,7 @@ import { createCombatFx } from './combatfx.js';
 import { createBaseFx } from './basefx.js';
 import { createR6Fx } from './r6fx.js';
 import { makeSaboteur } from './base_art.js';
+import { bigKind, ZK_PTS, ZK_LIFT, ZK_SHADOW } from './zkinds.js';
 import { createCorpseLayer } from './corpses.js';
 import { createCrowd } from './crowd.js';
 import { batchStatic, sinkFloorBottoms } from './batch.js';
@@ -85,10 +86,10 @@ function useHero(i) { const next = heroes.get(i) || (heroes.set(i, makeHero(scen
 const _ndc = new THREE.Vector2(), aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
 
 // ---------------------------------------------------------------- zombie, pickup and corpse pools
-const KINDS = ['shambler', 'runner', 'brute', 'pressman', 'saboteur'], pool = { shambler: [], runner: [], brute: [], pressman: [], saboteur: [] }; let variant = 0;
+const KINDS = ['shambler', 'runner', 'brute', 'pressman', 'saboteur', 'crawler', 'hound', 'burner'], pool = { shambler: [], runner: [], brute: [], pressman: [], saboteur: [], crawler: [], hound: [], burner: [] }; let variant = 0;
 const takeZ = (kind) => { const z = pool[kind].pop() || (kind === 'saboteur' ? makeSaboteur(scene, variant++) : makeZombie(kind, scene, variant++)); z.g.visible = true; return z; };
 const freeZ = (z) => { if (z.hullOn) setOutline(z, false); z.g.visible = false; z.g.rotation.set(0, 0, 0); z.g.scale.set(1, 1, 1); z.g.position.y = 0; pool[z.kind].push(z); };
-for (const [k, n] of [['shambler', 22], ['runner', 10], ['brute', 5], ['pressman', 1]]) for (let i = 0; i < n; i++) freeZ(makeZombie(k, scene, variant++));
+for (const [k, n] of [['shambler', 22], ['runner', 10], ['brute', 5], ['pressman', 1], ['crawler', 6], ['hound', 12], ['burner', 3]]) for (let i = 0; i < n; i++) freeZ(makeZombie(k, scene, variant++));
 freeZ(makeSaboteur(scene, variant++));
 const slotZ = new Array(ZN).fill(null), bornZ = new Float32Array(ZN), yawZ = new Float32Array(ZN), siteZ = new Uint8Array(ZN), corpses = [];
 const siteOf = (x, z) => z < -9 ? 1 : x < -18 ? 2 : z > 6.8 ? 3 : 0;   // where it came in: 1 north window, 2 west window, 3 manhole, 0 anywhere else
@@ -216,7 +217,7 @@ const easeOut = (k) => 1 - (1 - k) * (1 - k), easeBack = (k) => 1 + 2.4 * Math.p
 function popEl() { let d = popPool.pop(); if (!d) { d = document.createElement('div'); d.className = 'pop cap'; el.pops.appendChild(d); } d.style.display = 'block'; return d; }
 function scorePop(pts, x, y, z, combo, kind, dx, dz) {
   if (mode === 'title') return; if (popLive.length >= 40) landPop(popLive.shift());
-  const [sx, sy] = project(x, y, z), boss = kind === 3, big = kind >= 2, e = popEl(), size = boss ? 80 : big ? 54 : 30 + Math.min(combo, 8) * 2.4;
+  const [sx, sy] = project(x, y, z), boss = kind === 3, big = bigKind(kind), e = popEl(), size = boss ? 80 : big ? 54 : 30 + Math.min(combo, 8) * 2.4;
   e.style.fontSize = size + 'px'; e.style.color = boss ? '#ffd23a' : combo >= 5 ? '#ff8a3a' : combo >= 3 ? '#ffc21a' : '#fff21a';
   e.innerHTML = '+' + fmt(pts) + (combo > 1 ? `<span class="x">x${combo}</span>` : '');
   popLive.push({ e, pts, t: 0, x0: sx, y0: sy - 8, vx: clamp(dx, -1, 1) * 34 + rr(-16, 16), rot: rr(-.12, .12), hold: boss ? .9 : .2, life: boss ? 1.9 : 1.15, fly: true, wob: rr(0, 6) });
@@ -313,6 +314,7 @@ syncVols();
 
 // ---------------------------------------------------------------- game flow
 let overReady = false, overAt = 0, shake = 0, freeze = 0, muzzleT = 0, hurtFx = 0, killFlash = 0, killX = 0, killZ = 0, boomT = 0, boomX = 0, boomZ = 0, boomCol = [1, .9, .4], clockT = 0, lastTs = performance.now(), acc = 0;
+Object.assign(ctx, { shake: (v) => { shake += v; }, boom: (x, z, col, t) => { boomT = t; boomX = x; boomZ = z; boomCol = col; } });   // for zfx.js: a jolt of the camera, a flash of light
 let coinChain = 0, coinChainT = 0, coinAcc = 0, coinPopT = 0, camX = -12, camZ = 0, rageOn = false, bossOn = false, fovK = 0, lastGroan = 0, lastHeart = 0, hint = 0;
 function resetWorld() {
   cfx.reset(); bfx.reset(); r6.reset(); lego.reset(); voice.reset();
@@ -364,19 +366,19 @@ function handleEvents(f) {
       for (let k = 0; k < 7; k++) emit(1, x, 1.25 + rr(-.2, .2), z, dxn * rr(1, 5) + rr(-2, 2), rr(.5, 3), dzn * rr(1, 5) + rr(-2, 2), rr(.15, .35), rr(.07, .13), 1, .85, .4, 1, 14);
       for (let k = 0; k < 2; k++) emit(0, x, 1.25, z, dxn * rr(.3, 1.2) + rr(-.4, .4), rr(.2, .8), dzn * rr(.3, 1.2) + rr(-.4, .4), rr(.3, .5), rr(.3, .5), .62, .58, .56, 0, -.6);
     } else if (t === EV.HIT) {
-      const kind = a | 0; spray(x, z, b, c, kind >= 2 ? 3 : 5, 6, 1.1); mist(x, z, 1, .45); sound.play('hit', { pan: pan(x), gain: kind === 3 ? 1.2 : 1 }); crossFx('hit');
+      const kind = a | 0; spray(x, z, b, c, bigKind(kind) ? 3 : 5, 6, 1.1); mist(x, z, 1, .45); sound.play('hit', { pan: pan(x), gain: kind === 3 ? 1.2 : 1 }); crossFx('hit');
       if (Math.random() < .5) bloodDecals.add(x + b * rr(.6, 2), z + c * rr(.6, 2), rr(.5, 1.1), rr(0, TAU), rr(.6, 1));
     } else if (t === EV.KILL) {
-      const kind = (a % 10) | 0, combo = Math.max(1, (a / 10) | 0), big = kind >= 2; spray(x, z, b, c, big ? 46 : 30, big ? 10 : 8.5); chunks(x, z, b, c, big ? 14 : 7); mist(x, z, big ? 9 : 5, big ? 1.1 : .8);
+      const kind = (a % 10) | 0, combo = Math.max(1, (a / 10) | 0), big = bigKind(kind); spray(x, z, b, c, big ? 46 : 30, big ? 10 : 8.5); chunks(x, z, b, c, big ? 14 : 7); mist(x, z, big ? 9 : 5, big ? 1.1 : .8);
       bloodDecals.add(x, z, rr(1.7, 2.5) * (big ? 1.6 : 1), rr(0, TAU), 1); for (let k = 0; k < (big ? 6 : 3); k++) bloodDecals.add(x + b * rr(.5, 3) + rr(-.8, .8), z + c * rr(.5, 3) + rr(-.8, .8), rr(.9, 1.9), rr(0, TAU), rr(.65, 1));
       killFlash = .16; killX = x; killZ = z; freeze = Math.max(freeze, kind === 3 ? .22 : big ? .07 : .028); shake += kind === 3 ? 1.1 : big ? .35 : .09;
       sound.play('kill', { pan: pan(x), gain: big ? 1.25 : 1, rate: big ? .8 : 1 }); crossFx('kill'); sound.play('splat', { pan: pan(x) });
-      scorePop([100, 150, 600, 5000, 900][kind] * combo, x, 2.2, z, combo, kind, b, c);
+      scorePop(ZK_PTS[kind] * combo, x, 2.2, z, combo, kind, b, c);
       for (let k = 0; k < (big ? 16 : 6); k++) emit(1, x + rr(-.3, .3), rr(1.2, 2), z + rr(-.3, .3), rr(-2.6, 2.6) + b * 2, rr(3.5, 7.5), rr(-2.6, 2.6) + c * 2, rr(.45, .85), rr(.14, .26), 1, .85, .28, 1, 11);
     } else if (t === EV.PICKUP) {
       const kind = a | 0;
       if (kind === 0) { coinAcc += b; coinChain++; coinChainT = .45; sound.play('coin', { rate: 1 + Math.min(coinChain, 9) * .05, jitter: .01 }); }
-      else { sound.play('pickup'); pop(['', 'AMMO', 'HEALTH +' + b, 'RAGE!', 'SHOTGUN!', 'FLAMETHROWER!', 'MINIGUN!'][kind], px, 3, pz, kind === 2 ? '#7aff9a' : '#ffffff', 32); boomT = .14; boomX = px; boomZ = pz; boomCol = kind === 2 ? [.4, 1.4, .6] : [1.2, 1.2, 1.4]; }
+      else { sound.play('pickup'); pop(['', b > 1 ? 'MAX AMMO!' : 'AMMO', 'HEALTH +' + b, 'RAGE!', 'SHOTGUN!', 'FLAMETHROWER!', 'MINIGUN!'][kind], px, 3, pz, kind === 2 ? '#7aff9a' : '#ffffff', 32); boomT = .14; boomX = px; boomZ = pz; boomCol = kind === 2 ? [.4, 1.4, .6] : [1.2, 1.2, 1.4]; }
     } else if (t === EV.HURT && mode !== 'title') { hurtFx = .5; shake += .4; sound.play('hurt'); spray(px, pz, b === 0 ? 0 : (px - b) * .3, (pz - c) * .3, 8, 5, 1.2); bloodDecals.add(px + rr(-.5, .5), pz + rr(-.5, .5), rr(.8, 1.4), rr(0, TAU), .9); }
     else if (t === EV.GATE) { banner('Zone ' + (a | 0) + ' open', ZONE_SUB[(a | 0) - 1] || ''); sound.play('gate'); shake += 1; boomT = .5; boomX = x; boomZ = 0; boomCol = [1.6, 1.2, .5]; for (let k = 0; k < 40; k++) emit(0, x + rr(-1, 1), rr(.2, 2.5), rr(-9, 9), rr(-2, 2), rr(.5, 3), rr(-2, 2), rr(.8, 1.6), rr(.9, 1.7), .55, .5, .5, 0, -.5); pop('-' + fmt(b), px, 3, pz, '#ff7a6a', 28); }
     else if (t === EV.WAVE) { const w = a | 0; banner(w % 10 === 0 ? 'Boss wave ' + w : 'Wave ' + w, fmt(b) + ' of the dead', w % 10 === 0 ? 'red' : 'gold'); sound.play('wave'); }
@@ -452,7 +454,7 @@ function hitOf(f, x, z, dx, dz, kind) {
   return { f: last ? Math.max(F, .95) : F, slow: last ? .4 : 1, ux, uz, last };
 }
 function makeCorpse(zomb, x, z, kind, dx, dz, yaw, hit) {
-  const sp = kind >= 2 ? 1.6 : rr(2.2, 4.4); if (hit) { dx = hit.ux; dz = hit.uz; if (dx * dx + dz * dz < .01) { dx = -Math.sin(yaw); dz = -Math.cos(yaw); } if (hit.last) freeze = Math.max(freeze, .1); } if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp, hit)) return;
+  const sp = bigKind(kind) ? 1.6 : rr(2.2, 4.4); if (hit) { dx = hit.ux; dz = hit.uz; if (dx * dx + dz * dz < .01) { dx = -Math.sin(yaw); dz = -Math.cos(yaw); } if (hit.last) freeze = Math.max(freeze, .1); } if (corpseLayer.add(zomb, x, z, kind, dx, dz, sp, hit)) return;
   poseZombie(zomb, 1.3, 2, .35); corpses.push({ z: zomb, x, zz: z, vx: dx * sp, vz: dz * sp, t: 0, yaw: Math.atan2(dx, dz) + rr(-.5, .5) + Math.PI, kind, drag: 0 });
   if (corpses.length > 20) { const old = corpses.shift(); freeZ(old.z); }
 }
@@ -460,9 +462,9 @@ function updateCorpses(dt) {
   corpseLayer.update(dt);
   for (const c of corpses) { c.t += dt; const k = smooth01(c.t / .28); c.vx *= 1 - dt * 5; c.vz *= 1 - dt * 5; c.x += c.vx * dt; c.zz += c.vz * dt; c.drag += dt;
     if (c.t < .6 && c.drag > .07) { c.drag = 0; bloodDecals.add(c.x, c.zz, rr(.5, 1), rr(0, TAU), .8); }
-    c.z.g.position.set(c.x, lerp(0, c.kind >= 2 ? .3 : .16, k), c.zz); c.z.g.rotation.set(-Math.PI / 2 * k, c.yaw, 0, 'YXZ'); shadows.add(c.x, c.zz, c.kind >= 2 ? 1.3 : .8); }
+    c.z.g.position.set(c.x, lerp(0, ZK_LIFT[c.kind], k), c.zz); c.z.g.rotation.set(-Math.PI / 2 * k, c.yaw, 0, 'YXZ'); shadows.add(c.x, c.zz, bigKind(c.kind) ? 1.3 : .8); }
 }
-const ZRAD = [.62, .55, 1.0, 2.1, .66]; let camOv = null, aimTarget = -1;
+const ZRAD = [.62, .55, 1.0, 2.1, .66, .5, .62, .68]; let camOv = null, aimTarget = -1;
 function updateZombies(f, dt) {
   aimTarget = -1; if (mode === 'play' && mouse.moved) { let bd = 1e9; const ax = f[H.IN_AX], az = f[H.IN_AZ]; for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (!f[o]) continue; const r = ZRAD[f[o + 1] | 0] + .4, d = (f[o + 2] - ax) ** 2 + (f[o + 3] - az) ** 2; if (d < r * r && d < bd) { bd = d; aimTarget = i; } } }
   OUTM.uniforms.uGlow.value = 1.3 + .5 * Math.sin(clockT * 13); { const c = aimTarget >= 0 ? '#ff3a2e' : '#fff'; if (el.cross._c !== c) { el.cross._c = c; el.cross.style.setProperty('--c', c); } }
@@ -476,7 +478,7 @@ function updateZombies(f, dt) {
       let X = f[o + 2], Y = -(1 - born) * .6, Zp = f[o + 3], pitch = 0;
       if (site === 1) { Zp -= (1 - e) * 1.35; Y = (1 - e) * .85 + Math.sin(su * Math.PI) * .75; pitch = (1 - e) * .95; } else if (site === 2) { X -= (1 - e) * 1.35; Y = (1 - e) * .85 + Math.sin(su * Math.PI) * .75; pitch = (1 - e) * .95; } else if (site === 3) { Y = -(1 - e) * 1.8; pitch = (1 - e) * .35; }
       z.g.position.set(X, Y, Zp); z.g.rotation.set(pitch, yawZ[i], 0, 'YXZ'); setOutline(z, i === aimTarget); z.g.scale.set(sc * (1 - fl * .8), sc, sc * (1 - fl * .8)); poseZombie(z, f[o + 8] / (kind === 'runner' ? 7.4 : 3.6), i); cfx.zombie(i, z, f); bfx.zombie(i, z, f); r6.zombie(i, z, f);
-      shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : kind === 'pressman' ? 1.7 * bs * 1.3 : .72);
+      shadows.add(f[o + 2], f[o + 3], kind === 'brute' ? 1.2 : kind === 'pressman' ? 1.7 * bs * 1.3 : ZK_SHADOW[f[o + 1] | 0]);
     } else if (z) {
       const x = z.g.position.x, zz = z.g.position.z, kind = KINDS.indexOf(z.kind); let dx = Math.sin(yawZ[i]) * -1, dz = Math.cos(yawZ[i]) * -1;
       // knock direction: the kill event for this body, found by position
@@ -506,8 +508,10 @@ function updatePickups(f, dt) {
         }
       } else {
         if (!g) { g = slotP[i] = takeP(kind); } g.visible = blink;
-        g.position.set(x, .95 + Math.sin(ph) * .16 + rise, z); g.userData.inner.rotation.y = ph * .7; shadows.add(x, z, .6);
-        const c = PCOL[kind] || [1, 1, 1], pu = .7 + .3 * Math.sin(t * 4 + i);
+        const maxAmmo = kind === 1 && val >= 2;   // MAX AMMO (the last hound of a dog round): the ammo box, bigger, gold, with a tall beam
+        g.position.set(x, .95 + Math.sin(ph) * .16 + rise, z); g.userData.inner.rotation.y = ph * .7; g.scale.setScalar(maxAmmo ? 1.75 : 1); shadows.add(x, z, .6);
+        const c = maxAmmo ? [1, .82, .3] : PCOL[kind] || [1, 1, 1], pu = .7 + .3 * Math.sin(t * 4 + i);
+        if (maxAmmo) { air.put(1, x, 1.2, z, 3.2, 1, .8, .25, .3 * pu, { add: 1 }); air.put(3, x, 3.4, z, .5, 1, .85, .3, .3 * pu, { add: 1, sy: 8 }); }
         for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + t * 1.3; air.put(1, x + Math.cos(a) * .95, .08, z + Math.sin(a) * .95, .22, c[0], c[1], c[2], .75 * pu, { add: 1 }); }   // a ring on the ground
         air.put(1, x, 1.1, z, 1.6, c[0], c[1], c[2], .42, { add: 1 }); air.put(3, x, 2.3, z, .26, c[0], c[1], c[2], .16 * pu, { add: 1, sy: 4.4 });   // glow and a column of light
         if (Math.random() < .25) air.put(1, x + rr(-.5, .5), .3, z + rr(-.5, .5), .2, c[0], c[1], c[2], .9, { add: 1, vel: [0, 2.6, 0] });
@@ -630,12 +634,12 @@ function frame(ts) {
   sprites = () => {
     drawBullets(f); drawParticles();
     if (muzzleT > 0 && f[H.STATE] === 1) { const a = muzzleT / .07, s = gun === 3 ? 2.2 : gun === 4 ? 1.8 : gun === 2 ? 1.4 : 1.1; const mc = gun === 7 ? [.4, 1, .6] : [1, .72, .3]; air.put(1, tipX, 1.38, tipZ, s * a + .3, mc[0], mc[1], mc[2], 1, { add: 1 }); air.put(1, tipX, 1.38, tipZ, s * .45 * a + .1, gun === 7 ? .85 : 1, 1, gun === 7 ? .92 : .82, 1, { add: 1 }); air.put(2, tipX + fx * .5, 1.38, tipZ + fz * .5, .12 * s, 1, .85, .45, a, { add: 1, vel: [fx * .5, 0, fz * .5] }); }
-    for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o] && f[o + 1] !== 2 && f[o + 1] !== 3) { const y = 1.85, yw = yawZ[i]; for (const s of [-1, 1]) air.put(1, f[o + 2] + Math.cos(yw) * s * .13 + Math.sin(yw) * .22, y, f[o + 3] - Math.sin(yw) * s * .13 + Math.cos(yw) * .22, .2, 1, .12, .1, .8, { add: 1 }); } }   // red eyes
+    for (let i = 0; i < ZN; i++) { const o = ZB + i * ZS; if (f[o] && (f[o + 1] < 2 || f[o + 1] === 4)) { const y = 1.85, yw = yawZ[i]; for (const s of [-1, 1]) air.put(1, f[o + 2] + Math.cos(yw) * s * .13 + Math.sin(yw) * .22, y, f[o + 3] - Math.sin(yw) * s * .13 + Math.cos(yw) * .22, .2, 1, .12, .1, .8, { add: 1 }); } }   // red eyes
     air.put(1, f[H.PX], .05, f[H.PZ], 1.4, .6, .9, 1, .0, { add: 1 });
     // a health bar over every zombie that has been hurt, and always over the big ones
     for (let i = 0; i < ZN; i++) {
-      const o = ZB + i * ZS; if (!f[o]) continue; const hp = f[o + 6], mx = f[o + 12], k = f[o + 1] | 0; if (mx <= 0 || (hp >= mx - .001 && k < 2) || k === 3) continue;
-      const fr = clamp(hp / mx, 0, 1), w = k === 2 ? 1.7 : 1.0, h = k === 2 ? .16 : .11, y = [2.5, 2.25, 3.3, 0, 2.6][k], x = f[o + 2], zz = f[o + 3] + .05;
+      const o = ZB + i * ZS; if (!f[o]) continue; const hp = f[o + 6], mx = f[o + 12], k = f[o + 1] | 0; if (mx <= 0 || (hp >= mx - .001 && (k < 2 || k === 5 || k === 6)) || k === 3) continue;
+      const fr = clamp(hp / mx, 0, 1), w = k === 2 ? 1.7 : 1.0, h = k === 2 ? .16 : .11, y = [2.5, 2.25, 3.3, 0, 2.6, 1.25, 1.75, 3.1][k], x = f[o + 2], zz = f[o + 3] + .05;
       air.put(3, x, y, zz, w * 2 + .16, 0, 0, 0, .85, { sy: h * 2 + .09 });
       air.put(3, x, y, zz + .02, w * 2, .16, .05, .06, 1, { sy: h * 2 });
       if (fr > .01) air.put(3, x - w / 2 * (1 - fr), y, zz + .04, w * 2 * fr, 1, .2 + .62 * fr * fr, .16 + .2 * fr, 1, { sy: h * 2 });
@@ -645,7 +649,7 @@ function frame(ts) {
     // the shops glow so you can find them
     for (const q of world.shop) { const c = hexRGB(q.color, 1), p = .75 + .25 * Math.sin(clockT * 3 + q.x); air.put(1, q.mx, q.y, q.mz, (q.kind === 3 ? 3.4 : 2.4) * p, c[0], c[1], c[2], .5, { add: 1 }); air.put(1, q.x, .08, q.z, 1.3, c[0], c[1], c[2], .3 * p, { add: 1 }); }
     drawBossFx(f, dt);
-    world.zones.sprites(air, clockT, f);
+    world.zones.sprites(air, clockT, f); r6.sprites(air, clockT, f);
     for (let i = air_ring.length - 1; i >= 0; i--) { const q = air_ring[i]; q.t += dt; if (q.t > .45) { air_ring.splice(i, 1); continue; } const u = q.t / .45, rr2 = q.r * (.3 + .8 * u); air.put(1, q.x + Math.sin(q.a) * rr2, .5, q.z + Math.cos(q.a) * rr2, .5 * (1 - u * .6), .35, 1, .65, (1 - u) * .9, { add: 1 }); }
     if (f[H.PERK + 2] > 0 && mode === 'play' && Math.hypot(f[H.PVX], f[H.PVZ]) > 2) air.put(1, f[H.PX], .07, f[H.PZ], 1.2 + .22 * (f[H.PERK + 2] | 0), .3, 1, .5, .2 + .06 * (f[H.PERK + 2] | 0), { add: 1 });
   };

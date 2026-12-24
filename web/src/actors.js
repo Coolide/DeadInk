@@ -1,6 +1,7 @@
 // Hero, zombies and guns for Dead Ink, built from the ps2 kit's person() and Build.
 import { THREE, V3, Build, mat, tex, rect, speckle, shade, blot, css, rnd, rr, group, person, CLOTH, POSE, lerp, clamp } from '../kit/ps2.js';
 import { buildPreset, inkOutline } from './heroes.js';
+import { BUILDERS as NEW_BUILDERS, POSES as NEW_POSES } from './zmodels.js';   // round 6: the crawler, the hound and the burner
 
 // ---------------------------------------------------------------- cloth with blood on it
 function stainedCloth(base, stains = 7) {
@@ -148,9 +149,13 @@ export const ZOMBIES = {
   shambler: { name: 'SHAMBLER', hp: 3, speed: 'SLOW', pts: 100, o: { skin: '#8fa27a', hair: '#2a2a1a', style: 'short', top: '#8a7a68', pants: '#3a3a4a', head: 1.3, build: 1.0 } },
   runner:   { name: 'RUNNER', hp: 1, speed: 'FAST', pts: 150, o: { skin: '#a2b48c', hair: '#1a1410', style: 'short', top: '#a82a30', pants: '#2a2c3a', head: 1.25, build: .82 } },
   brute:    { name: 'BRUTE', hp: 14, speed: 'SLOW', pts: 600, o: { skin: '#7a8a6a', hair: '#2a2a1a', style: 'bald', top: '#4a3a52', pants: '#2a2630', head: 1.0, build: 1.5, size: 1.5 } },
+  crawler:  { name: 'CRAWLER', hp: 2, speed: 'LOW', pts: 130, o: {} },
+  hound:    { name: 'HELLHOUND', hp: 2, speed: 'FAST', pts: 160, o: {} },
+  burner:   { name: 'BURNER', hp: 8, speed: 'MEDIUM', pts: 450, o: {} },
   pressman: { name: 'THE PRESSMAN', hp: 120, speed: 'BOSS', pts: 5000, o: { skin: '#8a9a78', hair: '#2a2a1a', style: 'bald', top: '#2a2a32', pants: '#1c1c24', head: 1.05, build: 1.7, size: 2.1, shades: false } },
 };
 function buildZombie(kind, parent, v = 0) {
+  if (NEW_BUILDERS[kind]) return NEW_BUILDERS[kind](parent, v);
   const Z = ZOMBIES[kind], z = person({ ...Z.o, topTex: ZT[v % 3], moods: ['grit', 'shock'], lift: .06 }, parent);
   z.setMood(v % 2 ? 'shock' : 'grit'); z.kind = kind; z.variant = v; return z;
 }
@@ -165,16 +170,18 @@ function ownMaterial(src) {   // the kit's lights, fog and chrome map are shared
   return new THREE.ShaderMaterial({ uniforms: u, vertexShader: src.vertexShader, fragmentShader: src.fragmentShader, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, blending: src.blending, defines: { ...src.defines } });
 }
 export function makeZombie(kind, parent, v = 0) {
-  const key = kind + ':' + (v % 6); let T = TEMPLATES.get(key); if (!T) { const t = buildZombie(kind, null, v % 6); TEMPLATES.set(key, T = { t, paths: JOINTS.map((n) => pathTo(t.g, joint(t, n))) }); }
-  const g = T.t.g.clone(true), J = Object.fromEntries(JOINTS.map((n, i) => [n, T.paths[i].reduce((o, k) => o.children[k], g)])), own = new Map();
+  const key = kind + ':' + (v % 6); let T = TEMPLATES.get(key); if (!T) { const t = buildZombie(kind, null, v % 6), names = [...JOINTS, ...(t.extra || [])]; TEMPLATES.set(key, T = { t, names, paths: names.map((n) => pathTo(t.g, joint(t, n))) }); }   // `extra`: joints a model adds to the 16 (the hound's jaw and tail)
+  const g = T.t.g.clone(true), J = Object.fromEntries(T.names.map((n, i) => [n, T.paths[i].reduce((o, k) => o.children[k], g)])), own = new Map();
   g.traverse((o) => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) own.set(o.material, m = ownMaterial(o.material)); o.material = m; o.visible = false; });
   const z = { g, hips: J.hips, torso: J.torso, neck: J.neck, head: J.head, arm: { L: { sh: J["arm.L.sh"], el: J["arm.L.el"], hand: J["arm.L.hand"], s: T.t.arm.L.s }, R: { sh: J['arm.R.sh'], el: J['arm.R.el'], hand: J['arm.R.hand'], s: T.t.arm.R.s } },
     leg: { L: { hp: J['leg.L.hp'], kn: J['leg.L.kn'], ft: J['leg.L.ft'], s: T.t.leg.L.s }, R: { hp: J['leg.R.hp'], kn: J['leg.R.kn'], ft: J['leg.R.ft'], s: T.t.leg.R.s } }, H: T.t.H, setMood() { }, reach() { }, kind, variant: v };
+  for (const n of T.t.extra || []) z[n] = J[n];
   z.home = parent; return z;   // not in the scene yet: crowd.js draws it, and puts it into `home` only when it has to be a plain rig
 }
 // arms out in front, a lurching walk
 export function poseZombie(z, t, k = 0, amp = 1) {
   const w = t * (z.kind === 'runner' ? 7.4 : 3.6) + k, a = amp;
+  const np = NEW_POSES[z.kind]; if (np && np(z, w, amp) !== false) return;   // crawler, hound, burner (zmodels.js); amp below .5 is the corpse pose
   z.hips.position.y = .92 - .03 * Math.abs(Math.cos(w)) * a; z.torso.rotation.set(.28 + .06 * Math.sin(w * 2), .22 * Math.sin(w), .05 * Math.sin(w + 1)); z.head.rotation.set(.22, .3 * Math.sin(w * .5 + k), .18 * Math.sin(w * .7));
   for (const s of ['L', 'R']) {
     const q = z.leg[s].s * Math.sin(w), u = z.leg[s].s * Math.cos(w);

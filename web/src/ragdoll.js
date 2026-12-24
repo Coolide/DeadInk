@@ -10,9 +10,10 @@
 // Cost: about 25 spring updates per body and sub-step, no allocation (every slot and every temporary is made once). RAG_MAX bodies at a time; the rest use the old cheap fall.
 import { THREE } from '../kit/ps2.js';
 import { poseZombie } from './actors.js';
+import { bigKind, ZK_FLY, ZK_SIZE } from './zkinds.js';
 export const RAG_MAX = 10;
 const G = 22, REST = .36, BLEND = .22, STEP = 1 / 90, HALF_PI = Math.PI / 2, TAU = Math.PI * 2;
-const KIND_W = [1, 1.15, .5, .14, 1];   // how far a hit throws each kind: a runner is light, a brute heavy, the boss only slumps
+const KIND_W = ZK_FLY;   // how far a hit throws each kind: a runner is light, a brute heavy, the boss only slumps
 // the joints that flail: [node, component]; nodes are torso, head, left shoulder, left elbow, right shoulder, right elbow, left hip, left knee, right hip, right knee
 const JN = [0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 9], JC = [0, 2, 0, 2, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0], NJ = JN.length, NN = 10;
 const LO = [-.4, -.6, -.7, -.5, -3.1, -1.3, -2.4, -3.1, -1.3, -2.4, -1.7, 0, -1.7, 0], HI = [1.3, .6, .9, .5, .9, 1.3, .1, .9, 1.3, .1, .9, 2.3, .9, 2.3];
@@ -54,7 +55,7 @@ export function createRagdolls({ crowd, max = RAG_MAX, land, shadow }) {
       s.hop = 0; const sp = -s.hv;
       if (sp > 1.4) {   // a bounce: the limbs slap, the body rocks, dust and a stain
         s.hv = sp * REST; s.impacts++; const kk = Math.min(1.6, sp / 5), v = s.vel;
-        for (let j = 0; j < NJ; j++) v[j] += sgn() * KICK[j] * .5 * kk * (.4 + rnd()); s.Pv += sgn() * sp * .12 * (s.kind >= 2 ? .3 : 1); s.Sv += sgn() * sp * .25 * (s.kind >= 2 ? .3 : 1);
+        for (let j = 0; j < NJ; j++) v[j] += sgn() * KICK[j] * .5 * kk * (.4 + rnd()); s.Pv += sgn() * sp * .12 * (bigKind(s.kind) ? .3 : 1); s.Sv += sgn() * sp * .25 * (bigKind(s.kind) ? .3 : 1);
         if (land) land(s.c, s.cx0 + (s.cx1 - s.cx0) * (1 - Math.pow(1 - Math.min(1, t / s.T), 2.4)), s.cz0 + (s.cz1 - s.cz0) * (1 - Math.pow(1 - Math.min(1, t / s.T), 2.4)), sp);
       } else s.hv = 0;
     }
@@ -79,7 +80,7 @@ export function createRagdolls({ crowd, max = RAG_MAX, land, shadow }) {
       poseZombie(rig, 1.3, 2, .35);   // the corpse pose: the rest of every joint, and what the baked body is made in
       for (let n = 0; n < NN; n++) { const r = nodes[n].rotation; s.restAll[n * 3] = r.x; s.restAll[n * 3 + 1] = r.y; s.restAll[n * 3 + 2] = r.z; }
       for (let j = 0; j < NJ; j++) { s.rest[j] = JC[j] === 0 ? nodes[JN[j]].rotation.x : nodes[JN[j]].rotation.z; s.vel[j] = sgn() * rnd() * KICK[j] * (.5 + 1.2 * ff); }
-      const size = [1, 1, 1.5, 2.1, 1][o.kind] || 1, hc = .5 * 1.8 * size;
+      const size = ZK_SIZE[o.kind] || 1, hc = .5 * 1.8 * size;
       s.c = c; s.rig = rig; s.kind = o.kind; s.ff = ff; s.slow = o.slow || 1; s.hc = hc; s.lift = o.lift; s.y0 = o.y0; s.t = 0; s.impacts = 0;
       // the hop: how long the body is in the air, with its bounces, decides how long the flight lasts
       s.hv = (1.6 + 5.4 * ff) * (o.kind === 3 ? .6 : 1); s.hop = 0; let tair = 2 * s.hv / G, v2 = s.hv * REST; while (v2 > 1.4) { tair += 2 * v2 / G; v2 *= REST; }
