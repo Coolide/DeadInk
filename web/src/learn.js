@@ -15,7 +15,7 @@ const stack = () => { const R = rng(11); return `<svg viewBox="0 0 1600 620" wid
 ${box(R, 60, 30, 400, 150, RED)}${T(90, 76, 22, 'BLOOD', { c: RED, ls: 4, w: 700 })}${T(90, 124, 42, 'sim.blood', { w: 700 })}${T(90, 160, 21, 'rules, zombies, guns, bosses', { c: DIM })}
 ${box(R, 60, 200, 400, 150, RED)}${T(90, 246, 22, 'BLOOD', { c: RED, ls: 4, w: 700 })}${T(90, 294, 42, 'sound.blood', { w: 700 })}${T(90, 330, 21, 'every sound and every song', { c: DIM })}
 ${arr(R, 466, 190, 576, 190, 'compile')}
-${box(R, 580, 105, 230, 170, GOLD)}${T(695, 164, 22, 'WASM', { a: 'middle', c: GOLD, ls: 4, w: 700 })}${T(695, 212, 38, 'deadink', { a: 'middle', w: 700 })}${T(695, 254, 28, '265 KB', { a: 'middle', c: GREEN, w: 700 })}
+${box(R, 580, 105, 230, 170, GOLD)}${T(695, 164, 22, 'WASM', { a: 'middle', c: GOLD, ls: 4, w: 700 })}${T(695, 212, 38, 'deadink', { a: 'middle', w: 700 })}${T(695, 254, 28, '429 KB', { a: 'middle', c: GREEN, w: 700 })}
 ${arr(R, 816, 190, 916, 190, 'state', 866, 232)}
 ${box(R, 920, 30, 330, 320, BLUE)}${T(950, 76, 21, 'SHELL · JAVASCRIPT', { c: BLUE, ls: 3, w: 700 })}${T(950, 124, 42, 'three.js', { w: 700 })}${lines(950, 174, ['draws the 3D scene', 'plays the sounds', 'shows the HUD', 'reads mouse and keys'], 23, 40)}
 ${arr(R, 1256, 190, 1356, 190, 'pixels', 1306, 232)}
@@ -47,12 +47,12 @@ const patterns = () => `<div class="pgrid">${[
 const web = () => { const R = rng(23); return `<svg viewBox="0 0 1600 620" width="1600" height="620">
 ${box(R, 60, 60, 300, 190, RED)}${T(210, 112, 21, 'YOUR COMPUTER', { a: 'middle', c: RED, ls: 3, w: 700 })}${T(210, 164, 34, 'npm run pack', { a: 'middle', w: 700 })}${T(210, 208, 20, 'copies the files, no bundler', { a: 'middle', c: DIM })}
 ${arr(R, 366, 155, 466, 155)}
-${box(R, 470, 60, 330, 190, GOLD)}${T(635, 112, 21, 'THE dist/ FOLDER', { a: 'middle', c: GOLD, ls: 3, w: 700 })}${T(635, 168, 58, '2.2 MB', { a: 'middle', c: GREEN, w: 700 })}${T(635, 208, 20, 'plain files, about 40', { a: 'middle', c: DIM })}
+${box(R, 470, 60, 330, 190, GOLD)}${T(635, 112, 21, 'THE dist/ FOLDER', { a: 'middle', c: GOLD, ls: 3, w: 700 })}${T(635, 168, 58, '4.1 MB', { a: 'middle', c: GREEN, w: 700 })}${T(635, 208, 20, 'plain files, about 150', { a: 'middle', c: DIM })}
 ${arr(R, 806, 155, 906, 155, 'upload', 856, 196)}
 ${box(R, 910, 60, 330, 190, BLUE)}${T(1075, 112, 21, 'ANY STATIC HOST', { a: 'middle', c: BLUE, ls: 3, w: 700 })}${T(1075, 158, 28, 'GitHub Pages', { a: 'middle', w: 700 })}${T(1075, 194, 28, 'Netlify · Cloudflare', { a: 'middle', w: 700 })}${T(1075, 232, 17, 'examples, not tested here', { a: 'middle', c: DIM })}
 ${arr(R, 1246, 155, 1346, 155)}
 ${box(R, 1350, 60, 200, 190, GREEN)}${T(1450, 112, 21, 'BROWSER', { a: 'middle', c: GREEN, ls: 3, w: 700 })}${T(1450, 158, 24, 'WebAssembly', { a: 'middle', w: 700 })}${T(1450, 192, 24, 'WebGL', { a: 'middle', w: 700 })}${T(1450, 226, 24, 'Web Audio', { a: 'middle', w: 700 })}
-${box(R, 60, 306, 740, 250, AMBER)}${T(90, 354, 23, 'WHAT IS INSIDE', { c: GOLD, ls: 4, w: 700 })}${lines(90, 402, ['index.html and the game code (JavaScript)', 'deadink.wasm: the rules and every sound, 265 KB', 'three.js, the one library: 1.3 MB', 'five fonts and their licence texts'], 24, 40)}
+${box(R, 60, 306, 740, 250, AMBER)}${T(90, 354, 23, 'WHAT IS INSIDE', { c: GOLD, ls: 4, w: 700 })}${lines(90, 402, ['index.html and the game code (JavaScript)', 'deadink.wasm: the rules, every effect and song, 429 KB', 'voice/: 84 short hero voice lines (mp3)', 'three.js, the one library: 1.3 MB', 'five fonts and their licence texts'], 24, 40)}
 ${box(R, 840, 306, 700, 250, RED)}${T(870, 354, 23, 'WHAT IT DOES NOT NEED', { c: RED, ls: 4, w: 700 })}${lines(870, 402, ['a server or a database', 'accounts, an API, or any backend', 'a build step for the JavaScript', 'checked: loads from a plain file server'], 24, 40)}
 ${T(800, 596, 20, 'Tested in Chromium only. Other browsers are not tested.', { a: 'middle', c: DIM })}</svg>`; };
 
@@ -61,8 +61,8 @@ const mark = (ok, seed) => { const R = rng(seed); return `<svg class="mk" viewBo
 const col = (title, c, ok, items, s) => `<div class="bcol skb" data-skb="${c}"><div class="lh" style="color:${c}">${title}</div>${items.map((t, i) => `<div class="bi">${mark(ok, s + i)}<span>${t}</span></div>`).join('')}</div>`;
 const blood = () => `<div class="bwrap">${col('what is cool', GREEN, true, [
   'No garbage collector and no lifetime marks. Ownership is checked when you build.',
-  'A function lists the services it needs, so a test can swap in fakes. Our rules run in 88 tests with no browser.',
-  'It compiles to WebAssembly. All the rules and every sound here fit in 265 KB.',
+  'A function lists the services it needs, so a test can swap in fakes. Our rules run in 140 tests with no browser.',
+  'It compiles to WebAssembly. All the rules, every effect and every song here fit in 429 KB.',
   'A re-check after an edit took 0.3 s on this repo.',
   'The compiler is written in Blood, and the repo ships a skill file for AI coding agents.',
 ], 300)}${col('what hurts', RED, false, [

@@ -1,8 +1,8 @@
 # Dead Ink
 
-A top-down zombie arcade game with a PS2-era look. Night shift at the printworks: hold the plaza, open the gates, buy perks and guns, build a generator and turrets, survive the bosses.
+A top-down zombie arcade game with a PS2-era look. Night shift at the printworks: hold the plaza, power the machines, open the gates, buy perks and guns, build a generator and turrets, survive the bosses.
 
-The rules and every sound and song are written in [Blood](https://github.com/anomalyco/blood), compiled to WebAssembly (265 KB). A small three.js shell draws it. There are no audio files and no game engine.
+The rules and every sound and song are written in [Blood](https://github.com/anomalyco/blood), compiled to WebAssembly (429 KB). A small three.js shell draws it. There is no game engine, and the only audio files are the 84 short voice lines of the six heroes (made once with a text-to-speech model); every effect and every song is synthesised by Blood.
 
 ![Title](docs/title.png)
 ![In game](docs/hud.png)
@@ -24,22 +24,26 @@ npm start             # then open http://localhost:5173/web/game.html
 | `W` `A` `S` `D` | move |
 | mouse or touchpad | aim |
 | click or `Space` | fire |
-| `E` | buy (perks, wall guns, Pack-a-Punch, ammo) and open gates |
+| `E` | buy (perks, wall guns, Pack-a-Punch, ammo) and open gates. **Hold** `E` next to a dead machine or the workbench to power it (letting go keeps the progress) |
 | `R` | reload |
 | `1` `2` `3`, `Q`, mouse wheel | pick or cycle guns (three slots). Pressing a slot key or `Q` while you hold a picked-up timed gun (the shotgun) drops it |
 | `X` | cycle special ammo: fire, cryo, arc, blast, off |
 | `T` | place a turret (needs a kit; aim, then `T` again; `Esc` cancels) |
 | `F` | auto-fire |
-| `Tab` (hold) | kills, time, wave and score |
+| `Tab` (hold) | kills, time, wave and score, and the generator parts |
 | `Esc` or `P` | pause |
 | `-` `=` | master volume (title and pause screens have sliders for volume, music and effects) |
 | `M` | mute music |
+| `A` `D` or the arrows (title screen) | pick one of six survivors |
 | `L` (title screen) | "How it's built" pages, with calm music |
 
 ### How a run goes
 
 - Waves of the dead break in through shop windows and manholes. Every fifth wave brings a boss.
-- Kills drop coins, cash, ammo, health and a rage core. Walk over them.
+- Pick one of six survivors on the title screen (Rusty, Hank, Pixie, Prof. Mortimer, Vinny, Gladys). They look and talk differently and play the same. Each has funny voice lines that come at random moments.
+- Machines start dead. Hold `E` next to a perk machine, the Pack-a-Punch or the workbench to power it, while the dead are coming. Let go and the progress stays. A hit knocks you off it.
+- Kills drop coins, cash, ammo, health and a rage core. Walk over them. Bodies and blood fade after about ten seconds.
+- The music rotates through eleven tracks plus a boss track: guitar rock, a glam-funk stomp, and Zimmer-style scores (bass-heavy, emotional, inspirational, angry). The angry one turns up more in later waves, and the brick-click sounds of building and powering form a little scale.
 - Walk up to a perk machine, a wall gun or the Pack-a-Punch and press `E`. Gates open the next zone for coins (six zones: plaza, main street, pressworks, loading dock, freight yard, foundry). The ray gun is sold in the last zone.
 - The dead get tougher each wave (health up to 3.5 times and damage up to 2 times, then it stops). Pack-a-Punch has three levels (2500, 5000, 10000 coins) and the gun in your hands turns violet, cyan, then gold.
 - Special ammo (600 coins for 40 rounds, zone 4) burns, slows, chains lightning between the dead or explodes. Press `X` to switch.
@@ -57,7 +61,7 @@ flowchart LR
     S[sim.blood<br/>rules, zombies, guns]
     A[sound.blood<br/>every sound and song]
   end
-  S --> W[deadink.wasm<br/>265 KB]
+  S --> W[deadink.wasm<br/>429 KB]
   A --> W
   W -- "state array + events" --> J[three.js shell<br/>web/src]
   J -- "mouse and keys" --> W
@@ -90,7 +94,7 @@ WebAssembly builds need `wasm-ld` (on macOS with Homebrew: `brew install lld`; s
 The game is static files. No server code, no database.
 
 ```sh
-npm run pack          # builds dist/ (about 2.2 MB, about 40 files)
+npm run pack          # builds dist/ (about 4.1 MB, about 150 files, 1.5 MB of it voice clips)
 npm run check:dist    # loads dist/ from a plain file server and checks that it plays
 ```
 
@@ -113,6 +117,14 @@ To publish a new build: commit your changes, then `npm run deploy:pages`. It bui
 | `node tools/combat.mjs` | scaling, discard, Pack-a-Punch colours, bullet elements, scrap and upgrades |
 | `node tools/base.mjs` | workbench, generator, turrets, saboteurs |
 | `node tools/zones.mjs` | tour of zones 5 and 6 |
+| `node tools/stations.mjs` | hold `E` to power the workbench and machines, with a zombie interrupting |
+| `node tools/chars.mjs` | the six survivors in the menu and in play; all six play the same game |
+| `node tools/voice-check.mjs` | every voice line resolves, plays for the right hero and ducks the music |
+| `node tools/lego.mjs` | the brick-click sounds are asked for by the right events |
+| `node tools/ragdoll.mjs`, `soak.mjs` | ragdoll deaths, body and blood lifetimes, a long-run soak |
+| `node tools/flicker.mjs --walk` | counts pixels that flicker on and off, in every zone |
+| `node tools/gates.mjs` | gates 1 to 5 leave nothing behind when open |
+| `node tools/hud.mjs` | wave counter, generator panel on Tab, pop-ups never overlap |
 | `node tools/stress.mjs --tag X --uncapped --throttle 4` | frame times and draw calls with 100 zombies and a pile of bodies |
 
 The browser tools write screenshots to `shots/` (gitignored). They use Playwright's Chromium and currently look for it in the macOS Apple Silicon cache path, so they run on that platform only. Nobody can listen to audio in a test: the sound tools measure level and balance, not how it sounds.
@@ -120,8 +132,8 @@ The browser tools write screenshots to `shots/` (gitignored). They use Playwrigh
 ## Project layout
 
 ```
-blood/     sim.blood (rules), combat.blood and base.blood (round 4 rules), sound.blood (effects and music), compiled to wasm
-web/       the shell: game.html, src/ (game, world, zones, props, items, actors, crowd, corpses, hud, combatfx, basefx, learn, sketch, audio), kit/ps2.js, fonts/
+blood/     sim.blood (rules), combat.blood, base.blood, stations.blood, voice.blood, chars.blood (feature rules), sound.blood, sfx2.blood, music2.blood (effects and music), compiled to wasm
+web/       the shell: game.html, src/ (game, world, zones, props, items, actors, heroes, crowd, corpses, ragdoll, hud, combatfx, basefx, stationsfx, lego, voice, learn, sketch, audio), voice/ (the hero voice lines), kit/ps2.js, fonts/
 tools/     checks, the static server, pack
 docs/      images for this README
 .claude/   Claude Code setup: rules, skills, agents, commands, a workflow (see .claude/README.md)
@@ -135,4 +147,5 @@ MIT licensed: see [LICENSE](LICENSE). Third-party code, fonts and skills keep th
 
 - The PS2 look is built on the `/ps2` kit from [artemnovitckii/claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills) (MIT).
 - [Blood](https://github.com/anomalyco/blood) (MIT) and its agent skill; [three.js](https://threejs.org) (MIT).
+- The hero voice lines were generated with a text-to-speech model (Inworld TTS through the Higgsfield CLI); see [NOTICE](NOTICE).
 - Fonts (SIL Open Font License): Jersey 10, Newsreader, Archivo Black, Inter, Butcherman.
