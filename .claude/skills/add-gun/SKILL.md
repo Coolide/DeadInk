@@ -10,7 +10,7 @@ Gun to add: $ARGUMENTS
 
 Ask for anything missing: a lower-case name, a display label, a wall price, which zone it is sold in, and whether it needs behaviour beyond a bullet (splash, pierce, burn). Then work through the steps in order. Game logic and all sound stay in Blood. The web shell only draws and plays.
 
-Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/src/layout.js` has 8 entries, 0 to 7), sound effect id **35** (the `SFX` map ends at `chip2: 34`). Recheck both before you start.
+Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/src/layout.js` has 8 entries, 0 to 7), sound effect id **60** (the `SFX` map ends at `part2: 59`). Recheck both before you start.
 
 ## 1. Sim stats: `blood/sim.blood`
 - Update the comment above `g_cd`: "guns: pistol 0, smg 1, ... ray gun 7".
@@ -23,8 +23,8 @@ Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/sr
 - If it can be bought, extend `test "slots, wall guns, perks and Pack-a-Punch"`.
 
 ## 3. Fire sound: `blood/sound.blood`
-- Add `else if id == 35 { ... }` in `sfx()`, an entry in `sfx_ms`, and the id in the doc comment above `sfx`. Models: id 22 (revolver) and id 23 (raygun). Keep it soft and natural.
-- Tests at the end of the file: `for id in 0..35` becomes `0..36` in "every sound effect renders audible, unclipped samples" (peak must be above 0.3 and at most 0.81), `22..35` becomes `22..36` in "the new effects 22 to 28 and the variants 29 to 34 are all there", and add an explicit block for the new id in "gun shots hit full strength within five milliseconds" (copy the one for id 22).
+- Add `else if id == 60 { ... }` in `sfx()`, an entry in `sfx_ms`, and the id in the doc comment above `sfx`. Models: id 22 (revolver) and id 23 (raygun). Keep it soft and natural.
+- Tests at the end of the file: `for id in 0..60` becomes `0..61` in "every sound effect renders audible, unclipped samples" (peak must be above 0.3 and at most 0.81), `22..35` stays as it is in "the new effects 22 to 28 and the variants 29 to 34 are all there", and add an explicit block for the new id in "gun shots hit full strength within five milliseconds" (copy the one for id 22). The three "round 4 effects" tests loop over `35..60`; widen them to `35..61` too.
 
 ## 4. Layout and ids: `web/src/layout.js`
 - Append the lower-case name to `GUN_NAMES` and the label to `GUN_LABEL` (same index = gun id).
@@ -38,7 +38,7 @@ Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/sr
 
 ## 6. Wall board: `web/src/items.js` and `web/src/world.js`
 - `items.js`: add a `kind === 'name'` icon in `outline()` (the silhouette on the board) and check the model scale in `wallBoard` (`kind === 'raygun' ? 2.5 : 2.7`).
-- `world.js`: add `wallGun('name', 'LABEL', id, price, x, -10.88, 0)` next to the others. Existing: SMG -9.35, shotgun 4.65, revolver 11.65, rifle 25.65, ray gun 46.65. Pick `x` between the shop windows (`WIN_X`) and inside the zone you want. The gates are at x = -2.0, 20.6 and 36.0 (zones 1 to 4). There is room for 16 buy points (`IN`); 10 are used.
+- `world.js`: add `wallGun('name', 'LABEL', id, price, x, -10.88, 0)` next to the others. Existing: SMG -9.35, shotgun 4.65, revolver 11.65, rifle 25.65, ray gun 95.65 (the arena of zone 6). Pick `x` between the shop windows (`WIN_X`) and inside the zone you want. The gates are at x = -2.0, 20.6, 36.0, 49.3 and 74.4 (zones 1 to 6, the list `XG` in the state). There is room for 40 buy points (`IN`); the kiosks, workbench and dispenser of the other packages use some of them.
 
 ## 7. HUD and effects: `web/src/game.js`
 - `GNAMES` next to `ZNAMES` is a copy of `GUN_LABEL`. Add the label.
@@ -50,7 +50,7 @@ Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/sr
 - Special effects (splash, burn) also get a case in `tools/fx.mjs` (section 6 is the ray gun).
 
 ## 9. Docs
-- `AGENTS.md`: the wall gun list, and the "(0-34 ...)" range of sound effect ids.
+- `AGENTS.md`: the wall gun list, and the "(0-59 ...)" range of sound effect ids.
 
 ## 10. Verify
 1. `cd blood && blood check`, then `blood test`.

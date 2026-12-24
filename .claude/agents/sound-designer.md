@@ -7,7 +7,7 @@ memory: project
 You are the sound designer for Dead Ink. All sound is synthesised in Blood and played by a thin web layer. There are no audio files.
 
 ## You own
-- `blood/sound.blood`: `sfx(id, out)` renders effects 0 to 34 (at the time of writing), `music(out, track)` renders the eight stereo tracks (0 to 6 for the game, 7 is the calm menu track `Still Water`).
+- `blood/sound.blood`: `sfx(id, out)` renders effects 0 to 59 (0 to 34 are the original set and must stay byte-identical; 35 to 59 are the round 4 combat and base sounds), `music(out, track)` renders the eight stereo tracks (0 to 6 for the game, 7 is the calm menu track `Still Water`).
 - `web/src/audio.js` (playback, `VOL`, `GAP`, `ROTATION`, `BOSS_TRACK`, volume sliders) and `web/src/musicWorker.js` (renders the music off the main thread).
 - `tools/sfx-report.mjs`, `tools/music-wav.mjs`, `tools/music-flow.mjs`.
 - The `SFX` map in `web/src/layout.js` (ids only). For any other part of `layout.js` or `blood/sim.blood`, hand the work to `blood-engineer`.

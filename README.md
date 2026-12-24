@@ -1,8 +1,8 @@
 # Dead Ink
 
-A top-down zombie arcade game with a PS2-era look. Night shift at the printworks: hold the plaza, open the gates, buy perks and guns, survive the bosses.
+A top-down zombie arcade game with a PS2-era look. Night shift at the printworks: hold the plaza, open the gates, buy perks and guns, build a generator and turrets, survive the bosses.
 
-The rules and every sound and song are written in [Blood](https://github.com/anomalyco/blood), compiled to WebAssembly (200 KB). A small three.js shell draws it. There are no audio files and no game engine.
+The rules and every sound and song are written in [Blood](https://github.com/anomalyco/blood), compiled to WebAssembly (265 KB). A small three.js shell draws it. There are no audio files and no game engine.
 
 ![Title](docs/title.png)
 ![In game](docs/hud.png)
@@ -26,7 +26,9 @@ npm start             # then open http://localhost:5173/web/game.html
 | click or `Space` | fire |
 | `E` | buy (perks, wall guns, Pack-a-Punch, ammo) and open gates |
 | `R` | reload |
-| `1` `2` `3`, `Q`, mouse wheel | pick or cycle guns (three slots) |
+| `1` `2` `3`, `Q`, mouse wheel | pick or cycle guns (three slots). Pressing a slot key or `Q` while you hold a picked-up timed gun (the shotgun) drops it |
+| `X` | cycle special ammo: fire, cryo, arc, blast, off |
+| `T` | place a turret (needs a kit; aim, then `T` again; `Esc` cancels) |
 | `F` | auto-fire |
 | `Tab` (hold) | kills, time, wave and score |
 | `Esc` or `P` | pause |
@@ -38,7 +40,11 @@ npm start             # then open http://localhost:5173/web/game.html
 
 - Waves of the dead break in through shop windows and manholes. Every fifth wave brings a boss.
 - Kills drop coins, cash, ammo, health and a rage core. Walk over them.
-- Walk up to a perk machine, a wall gun or the Pack-a-Punch and press `E`. Gates open the next zone for coins. The ray gun is sold in the last zone.
+- Walk up to a perk machine, a wall gun or the Pack-a-Punch and press `E`. Gates open the next zone for coins (six zones: plaza, main street, pressworks, loading dock, freight yard, foundry). The ray gun is sold in the last zone.
+- The dead get tougher each wave (health up to 3.5 times and damage up to 2 times, then it stops). Pack-a-Punch has three levels (2500, 5000, 10000 coins) and the gun in your hands turns violet, cyan, then gold.
+- Special ammo (600 coins for 40 rounds, zone 4) burns, slows, chains lightning between the dead or explodes. Press `X` to switch.
+- Zombies drop scrap. Spend it at the three upgrade kiosks in zone 3 on caliber, fire rate and armor (five levels each).
+- Base defence: collect the four generator parts the dead drop, build the generator at the workbench, install it on the pad once, buy turret kits at the dispenser and ammo crates at the ammo kiosk, place turrets with `T` and wire each one once with `E`. Every so often saboteurs go for the generator. If it breaks, rebuild it for 15 scrap or 2000 coins. Turrets run out of ammo and the dead attack them too.
 - The skull row shows the threat level and grows with the wave. When you die, the screen shows your zombies killed and how long you lasted.
 
 ![How it's built](docs/about.png)
@@ -51,7 +57,7 @@ flowchart LR
     S[sim.blood<br/>rules, zombies, guns]
     A[sound.blood<br/>every sound and song]
   end
-  S --> W[deadink.wasm<br/>200 KB]
+  S --> W[deadink.wasm<br/>265 KB]
   A --> W
   W -- "state array + events" --> J[three.js shell<br/>web/src]
   J -- "mouse and keys" --> W
@@ -84,7 +90,7 @@ WebAssembly builds need `wasm-ld` (on macOS with Homebrew: `brew install lld`; s
 The game is static files. No server code, no database.
 
 ```sh
-npm run pack          # builds dist/ (about 1.9 MB, about 30 files)
+npm run pack          # builds dist/ (about 2.2 MB, about 40 files)
 npm run check:dist    # loads dist/ from a plain file server and checks that it plays
 ```
 
@@ -104,14 +110,18 @@ To publish a new build: commit your changes, then `npm run deploy:pages`. It bui
 | `npm run learn` | the "How it's built" pages and the calm music |
 | `node tools/music-flow.mjs` | music rotation, boss track, mute, calm track |
 | `node tools/fx.mjs` | spawn animations, aim outline, drops, ray gun |
+| `node tools/combat.mjs` | scaling, discard, Pack-a-Punch colours, bullet elements, scrap and upgrades |
+| `node tools/base.mjs` | workbench, generator, turrets, saboteurs |
+| `node tools/zones.mjs` | tour of zones 5 and 6 |
+| `node tools/stress.mjs --tag X --uncapped --throttle 4` | frame times and draw calls with 100 zombies and a pile of bodies |
 
 The browser tools write screenshots to `shots/` (gitignored). They use Playwright's Chromium and currently look for it in the macOS Apple Silicon cache path, so they run on that platform only. Nobody can listen to audio in a test: the sound tools measure level and balance, not how it sounds.
 
 ## Project layout
 
 ```
-blood/     sim.blood (rules) and sound.blood (effects and music), compiled to wasm
-web/       the shell: game.html, src/ (game, world, props, items, actors, hud, learn, sketch, audio), kit/ps2.js, fonts/
+blood/     sim.blood (rules), combat.blood and base.blood (round 4 rules), sound.blood (effects and music), compiled to wasm
+web/       the shell: game.html, src/ (game, world, zones, props, items, actors, crowd, corpses, hud, combatfx, basefx, learn, sketch, audio), kit/ps2.js, fonts/
 tools/     checks, the static server, pack
 docs/      images for this README
 .claude/   Claude Code setup: rules, skills, agents, commands, a workflow (see .claude/README.md)
