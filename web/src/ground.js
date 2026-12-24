@@ -5,6 +5,7 @@
 import { THREE, mat, bakeLight } from '../kit/ps2.js';
 import { Atlas, lcg } from './paint.js';
 import { CELLS, ADD_CELLS } from './ground_cells.js';
+import { gameClock } from './clock.js';
 
 export const PPM = 28;                    // texels per metre in the atlas (the game draws the ground at about 35 pixels per metre)
 export const LAYER_Y = .035;
@@ -39,7 +40,7 @@ export function groundKit(ctx) {
         if (!T.n) continue;
         const m = mat({ map, alpha: kind === 'blend' ? 'blend' : 'add', baked: true, glow: kind === 'blend' ? .06 : 0 }); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4;
         const mesh = new THREE.Mesh(geo(T), m); mesh.renderOrder = kind === 'blend' ? 1 : 1.5; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.groundKit = kind; ctx.scene.add(mesh); ctx.stage.dry.push(mesh); out.push(mesh);
-        if (kind === 'flick') mesh.onBeforeRender = () => { const t = performance.now() / 1000; m.uniforms.uOp.value = .74 + .12 * Math.sin(t * 2.1) + .06 * Math.sin(t * 5.3 + 1.7); };   // a tired lamp: the pool breathes between about .56 and .92, never snapping off (hard on/off dips read as the flicker bug)
+        if (kind === 'flick') mesh.onBeforeRender = () => { const t = gameClock.t; m.uniforms.uOp.value = .74 + .12 * Math.sin(t * 2.1) + .06 * Math.sin(t * 5.3 + 1.7); };   // a tired lamp: the pool breathes between about .56 and .92, never snapping off (hard on/off dips read as the flicker bug)
       }
       ctx.scene.userData.groundAtlas = A.tex.image; return out;
     },

@@ -2,6 +2,7 @@
 // Static pieces go into the merged, baked meshes of zones.js (the Stat collector). Everything that glows or moves is kept here and animated in update() and sprites().
 import { THREE, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, wetMat } from '../kit/ps2.js';
 import * as A from './zoneart.js';
+import { softBlink } from './clock.js';
 import { paintFoundry } from './foundryfloor.js';
 import * as G from './foundrygear.js';
 const { bmat, cbox, panel, pipe, worldTex, poly, hazardRect, signPanel, packAtlas } = A;
@@ -191,7 +192,7 @@ function pourEnv(t) { const P = pourState(t); if (P.ph > POUR.end) return 0; ret
 // ---------------------------------------------------------------- per frame
 export function update(f, dt, t) {
   for (const [m, base, amp, spd, ph] of anim.glows) m.uniforms.uGlow.value = base + amp * (.5 + .5 * Math.sin(t * spd + ph)) * (.7 + .3 * Math.sin(t * spd * 2.7 + ph * 3));
-  for (const b of anim.beams) b.m.uniforms.uGlow.value = Math.sin(t * 5 + b.ph) > .1 ? 1.9 : .2;
+  for (const b of anim.beams) b.m.uniforms.uGlow.value = .2 + 1.7 * softBlink(t * 5 + b.ph, .25);   // the warning strips fade in and out, they do not snap (was a hard on/off at sin > .1)
   if (anim.belt) anim.belt.uniforms.uUvO.value.x = -(t * .7 % 1);
   if (anim.slag) anim.slag.uniforms.uUvO.value.x = -(t * .22 % 1);                       // the crust drifts east with the flow
   const e = pourEnv(t); if (e > 0) { anim.glows[0][0].uniforms.uGlow.value += .45 * e; const P = pourState(t); if (P.ph > POUR.run) anim.glows[1][0].uniforms.uGlow.value += .5 * e; }

@@ -6,6 +6,7 @@ const WH = ZONE5.find((p) => p.type === 'warehouse'), BOOTH = ZONE5.find((p) => 
 import { dress, prism } from './dress5.js';
 import * as X from './yardextras.js';
 import { H } from './layout.js';
+import { softBlink } from './clock.js';
 import * as A from './zoneart.js';
 import * as F from './foundry.js';
 import { paintYard } from './yardfloor.js';
@@ -174,14 +175,14 @@ export function buildZones(stage, o) {
     for (const G of out.gates) {
       const target = zones > G.k - 1 ? 1 : 0; G.open += (target - G.open) * Math.min(1, dt * (G.yard ? 2.2 : 1.6)); const e = G.open;
       if (G.yard) { G.door.position.y = e * 3.3; G.door.visible = e < .985; } else for (const [lf, s] of G.door) { lf.position.z = s * e * 3.75; lf.visible = e < .985 || true; }
-      const flash = Math.floor(t * 2.6) % 2, closed = e < .5;
-      for (const m of G.bm) { m.uniforms.uGlow.value = closed ? (flash ? 1.8 : .15) : 1.4; m.uniforms.uTint.value.set(...(closed ? [1, .22, .15] : [.2, 1, .35])); }
+      const flash = 1 - softBlink(t * 2.6 * Math.PI), closed = e < .5;
+      for (const m of G.bm) { m.uniforms.uGlow.value = closed ? .15 + 1.65 * flash : 1.4; m.uniforms.uTint.value.set(...(closed ? [1, .22, .15] : [.2, 1, .35])); }
     }
     hook.update(t); F.update(f, dt, t);
   };
   out.sprites = (S2, t, f) => {
     for (const [x, y, z, size, c] of out.glows) { S2.put(1, x, y, z, size, c[0], c[1], c[2], .5, { add: 1 }); S2.put(1, x, y, z, size * .3, 1, .95, .8, .8, { add: 1 }); }
-    for (const G of out.gates) for (const s of [-1, 1]) { const closed = G.open < .5, fl = Math.floor(t * 2.6) % 2; S2.put(1, G.x - .9, 4.35, s * 3.0, closed ? (fl ? 1.6 : .4) : 1.1, closed ? 1 : .3, closed ? .2 : 1, closed ? .15 : .4, closed ? (fl ? .7 : .15) : .5, { add: 1 }); }
+    for (const G of out.gates) for (const s of [-1, 1]) { const closed = G.open < .5, fl = 1 - softBlink(t * 2.6 * Math.PI); S2.put(1, G.x - .9, 4.35, s * 3.0, closed ? .4 + 1.2 * fl : 1.1, closed ? 1 : .3, closed ? .2 : 1, closed ? .15 : .4, closed ? .15 + .55 * fl : .5, { add: 1 }); }
     S2.put(1, 51.4, 15.2, -9.0, .8 + .5 * (Math.sin(t * 3) > 0 ? 1 : 0), 1, .15, .1, .9, { add: 1 });                    // the crane's aircraft light
     S2.put(1, BOOTH.x + .7, 2.78, BOOTH.z + .7, 1.0, 1, .2, .15, .5 + .4 * Math.sin(t * 6), { add: 1 });                                  // the beacon on the booth
     F.sprites(S2, t, f);

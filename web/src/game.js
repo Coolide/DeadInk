@@ -2,6 +2,7 @@
 import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, hex, lerp, clamp } from '../kit/ps2.js';
 import { buildWorld, bloodField, dropFields, blobShadows, decal } from './world.js';
 import { flickerOverlay } from './flickerdbg.js';
+import { gameClock, softBlink } from './clock.js';
 import { makePickupItem } from './items.js';
 import { roadblock as makeRoadblock } from './props.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
@@ -524,7 +525,7 @@ function drawBullets(f) {
 function updateGates(f, dt) {
   const zones = f[H.ZONES], target = [zones >= 2 ? 1 : 0, zones >= 3 ? 1 : 0, zones >= 4 ? 1 : 0];
   for (const k of [0, 2]) { blockOpen[k] += (target[k] - blockOpen[k]) * Math.min(1, dt * 2.2); const b = blocks[k]; b.position.y = -blockOpen[k] * 2.6; b.visible = blockOpen[k] < .98; if (target[k] && blockOpen[k] < .9 && Math.random() < .5) emit(0, gateX[k] + rr(-.6, .6), rr(.1, 1), rr(-10, 10), rr(-1, 1), rr(.3, 1.2), rr(-1, 1), rr(.6, 1), rr(.8, 1.4), .5, .48, .5, 0, -.5); }
-  const bflash = Math.floor(clockT * 2.6) % 2; for (const b of blocks) if (b && b.visible) for (const bm of b.userData.beacons) bm.uniforms.uGlow.value = bflash ? 1.7 : .15;
+  const bflash = 1 - softBlink(clockT * 2.6 * Math.PI); for (const b of blocks) if (b && b.visible) for (const bm of b.userData.beacons) bm.uniforms.uGlow.value = .15 + 1.55 * bflash;   // (fades in and out, it does not snap)
   shutOpen += (target[1] - shutOpen) * Math.min(1, dt * 2.4); world.shut.position.y = shutOpen * 4.1; world.shut.visible = shutOpen < .97;
   for (let k = 0; k < gatePads.length; k++) { const open = zones > k + 1, afford = f[H.COINS] >= f[H.PRICE0 + k], pulse = 1 + Math.sin(clockT * 4) * .04; gatePads[k].set(zones !== k + 1, afford); gatePads[k].r.scale.set(pulse, 1, pulse); gatePads[k].g.scale.set(pulse, 1, pulse); }
   if (zones < 4) for (let z = -9; z <= 9; z += 6) if (zones <= 3 && (zones === 1 || zones === 3)) air.put(1, gateX[zones - 1], 3.5, z, 1.1, 1, .15, .15, .5 + .35 * Math.sin(clockT * 5 + z), { add: 1 });
@@ -588,7 +589,7 @@ let sprites = () => { };
 let fpsN = 0, fpsT = 0, fps = 0;
 function frame(ts) {
   requestAnimationFrame(frame); const w0 = performance.now();
-  const raw = ts - lastTs; let dt = Math.min(.05, raw / 1000); lastTs = ts; if (mode === 'pause') return; clockT += dt; fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; window.__fps = fps; }
+  const raw = ts - lastTs; let dt = Math.min(.05, raw / 1000); lastTs = ts; if (mode === 'pause') return; clockT += dt; gameClock.t = clockT; fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; window.__fps = fps; }
   const f = blood.view(); sound.quiet = mode === 'title'; const attract = mode === 'title' && !learnOpen;   // the demo game behind the menu is silent, and it stands still while the About pages are open
   // input
   if (mode === 'play' || attract) {

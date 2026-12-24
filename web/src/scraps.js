@@ -4,6 +4,7 @@
 import { THREE, mat } from '../kit/ps2.js';
 import { lcg } from './paint.js';
 import { swatch, sheetTex } from './dress.js';
+import { gameClock } from './clock.js';
 
 export function makeScraps(scene, n = 84) {
   const R = lcg(31337), rr = (a, b) => a + R() * (b - a), sw = ['paper', 'news', 'paperTorn', 'news'].map((k) => swatch(k));
@@ -25,7 +26,7 @@ export function makeScraps(scene, n = 84) {
   let last = 0, gust = 4, live = 0;
   const lift = (s, dx, dz, push, h) => { const d = Math.hypot(dx, dz) || 1; s.vx = dx / d * push * rr(.5, 1) + rr(-.5, .5); s.vz = dz / d * push * rr(.5, 1) + rr(-.5, .5); s.vy = h * rr(.7, 1.2); s.spin = rr(-9, 9); s.up = true; live++; };
   mesh.onBeforeRender = () => {
-    const now = performance.now() / 1000; if (now - last < .008) return; const dt = Math.min(.05, now - last); last = now;                                  // it runs in the mirror pass too: once a frame
+    const now = gameClock.t; if (now - last < .0005) return; const dt = Math.min(.05, now - last); last = now;                                  // game clock, not the wall clock: it stands still while the game is paused or frozen; it runs in the mirror pass too, and dt is 0 the second time in a frame
     const f = window.DEADINK && window.DEADINK.state && window.DEADINK.state(); if (!f) return; const hx = f[1], hz = f[2], sp = Math.hypot(f[3], f[4]);
     gust -= dt; let pick = -1; if (gust < 0) { gust = rr(5, 11); pick = 1; }
     let dirty = false;
