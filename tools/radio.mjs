@@ -115,13 +115,14 @@ check('relay 3 (zone 3) wired too: two relays', g.relay[2] === 1 && g.nrel === 2
 
 // ---- 6. the first transmission: tuning 2 s ahead, the caption, the gate dimming, one at a time
 await evClear(); await goto(42.2, -3.2, { 9: 1, 24: 99999, [X.COOL]: 0 }, 300);
-let tuned = false, started = false, gapSeen = 0, frames = 0, capShot = false; const t0 = Date.now(); let cp = null, maxPlay = 0, lastId = -1;
+let tuned = false, started = false, gapSeen = 0, frames = 0, capShot = false, tuneShot = false, tuneInfo = null; const t0 = Date.now(); let cp = null, maxPlay = 0, lastId = -1;
 while (Date.now() - t0 < 36000) {
-  g = await get(); cp = await caption(); if (g.tuneid > 0) tuned = true; if (g.play > 0) { started = true; lastId = g.play - 1; maxPlay = Math.max(maxPlay, g.play); }
+  g = await get(); cp = await caption(); if (g.tuneid > 0) { tuned = true; if (!tuneShot && cp) { tuneShot = true; tuneInfo = { chip: await chip(), cap: cp }; await b.shot('r15a-tuning.png'); } } if (g.play > 0) { started = true; lastId = g.play - 1; maxPlay = Math.max(maxPlay, g.play); }
   if (cp) { frames++; if (cp.gap) gapSeen++; } if (cp && !capShot && g.playt < 12) { capShot = true; await b.shot('r15-caption.png'); }
   if (started && g.play === 0) break; await page.waitForTimeout(250);
 }
 check('the tuning flourish comes first (E_RTUNE a=0) and then the clip starts (E_RTX b=0, c = its length)', tuned && started && (await evs(101)).length >= 1 && (await evs(100)).some((e) => e[3] === 0 && e[4] === 0 && e[5] > 5), JSON.stringify({ tune: await evs(101), tx: await evs(100) }));
+check('while tuning the chip shows the dial and the caption box says TUNING', !!tuneInfo && /TUNING \d+ AM/.test(tuneInfo.chip) && tuneInfo.cap.who === 'TUNING', JSON.stringify(tuneInfo));
 check('transmission 0 is the one that plays first', lastId === 0, 'id ' + lastId);
 check('the caption showed the speaker and the words', !!cp || frames > 4, JSON.stringify(cp));
 console.log('  caption frames', frames, 'dimmed (gate) frames', gapSeen);

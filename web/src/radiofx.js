@@ -285,7 +285,7 @@ export function createRadioFx(ctx) {
       else if (radio < 1.5) { v = 'RADIO READY'; k1 = 'TAKE IT TO THE TOWER'; cls = 'on'; led = '#ffd23a'; }
       else if (tow < 1.5) { v = 'POWERING UP'; k1 = 'TOWER'; led = '#ffd23a'; }
       else if (quiet) { v = 'TOWER QUIET'; k1 = 'GENERATOR DOWN'; cls = 'bad'; led = Math.floor(ck2 * 4) % 2 ? '#ff4a3a' : '#5a1a14'; }
-      else if (tuneId >= 0) { v = 'TUNING...'; k1 = 'INCOMING'; cls = 'air'; led = '#ffd23a'; }
+      else if (tuneId >= 0) { const u = clamp(f[XRI.TUNE] / 2, 0, 1); v = 'TUNING ' + (1180 - Math.round(u * u * 360 * (.55 + .45 * Math.sin(ck2 * 31)))) + ' AM'; k1 = 'INCOMING'; cls = 'air'; led = '#ffd23a'; }
       else if (playId >= 0) { v = 'ON AIR'; k1 = 'TRANSMISSION ' + (playId + 1); cls = 'air'; led = '#5dffa0'; }
       else { v = nh + ' / 12'; k1 = 'TRANSMISSIONS'; cls = 'on'; const b = .5 + .5 * Math.sin(ck2 * 2.2); led = `rgb(${(60 + 90 * b) | 0},${(160 + 95 * b) | 0},${(100 + 60 * b) | 0})`; }
       if (h.rk.textContent !== k1) h.rk.textContent = k1; if (h.rv.textContent !== v) h.rv.textContent = v; h.rv.className = 'rv ' + cls;
@@ -302,17 +302,24 @@ export function createRadioFx(ctx) {
     } else if (arrow.style.display !== 'none') arrow.style.display = 'none';
     // ---- the caption of the transmission that plays
     if (playId >= 0) { if (cap.id !== playId || cap.endAt >= 0) startCaption(playId, f[XRI.PLAYD]); cap.t0 = ck2 - (f[XRI.PLAYD] - f[XRI.PLAYT]); }   // the sim's own clock of the clip, so the words follow it even through a freeze frame
+    const tuning = tuneId >= 0 && playId < 0, tuned = tuning && (cap.id < 0 || cap.endAt >= 0);
+    if (tuned && rcap.dataset.tune !== '1') { rcap.dataset.tune = '1'; cap.id = -1; }
     const active = cap.id >= 0 && (playId === cap.id || (cap.endAt >= 0 && ck2 - cap.endAt < (cap.cut ? .9 : 1.1)));
     if (!active && cap.id >= 0 && cap.endAt >= 0) { cap.id = -1; }
-    if (rcap.style.display !== (active ? 'block' : 'none')) { rcap.style.display = active ? 'block' : 'none'; if (ctx.el && ctx.el.keys) ctx.el.keys.style.visibility = active ? 'hidden' : ''; }
+    if (tuning && !active) {   // the two seconds of tuning: the caption box shows the dial settling, no words yet
+      if (rcap.style.display !== 'block') { rcap.style.display = 'block'; if (ctx.el && ctx.el.keys) ctx.el.keys.style.visibility = 'hidden'; }
+      const u = clamp(f[XRI.TUNE] / 2, 0, 1), fr = 1180 - Math.round(u * u * 360 * (.55 + .45 * Math.sin(ck2 * 31))), t1 = '~ ~ ~  ' + fr + ' AM  ~ ~ ~'; const rx = rcap.querySelector('.rx'); if (rx.textContent !== t1) rx.textContent = t1; rx.classList.add('gap'); rcap.style.setProperty('--rc', '#ffd23a'); rcap.querySelector('.rn').textContent = 'TUNING'; rcap.querySelector('.rm').textContent = 'INCOMING'; rcap.classList.remove('sol'); rcap.style.opacity = '1'; state.lastShown = ''; rcap.querySelector('.rbar').style.width = ((1 - u) * 100).toFixed(1) + '%';
+      for (const b of rcap.querySelectorAll('.vu i')) b.style.height = (2 + Math.random() * 12).toFixed(1) + 'px';
+    } else if (rcap.dataset.tune === '1' && !tuning) { rcap.dataset.tune = ''; if (!active) rcap.style.display = 'none'; }
+    if (!tuning && rcap.style.display !== (active ? 'block' : 'none')) { rcap.style.display = active ? 'block' : 'none'; if (ctx.el && ctx.el.keys) ctx.el.keys.style.visibility = active ? 'hidden' : ''; }
     if (active) {
       const el = ck2 - cap.t0, i = Math.max(0, cap.pcs.findIndex((p) => el < p.end)), p = cap.pcs[cap.endAt >= 0 && !cap.cut ? cap.pcs.length - 1 : i < 0 ? cap.pcs.length - 1 : i], who = SPEAKERS[p.who] || SPEAKERS.DISPATCH, gate = gateNow() && !(cap.endAt >= 0 && !cap.cut);
       const cut = cap.endAt >= 0 && cap.cut, shown = cut ? p.text.slice(0, Math.max(3, Math.floor(p.text.length * .55))) + ' ...kzzt...' : p.text, sol = p.who === 'SOLACE';
       const key = (cap.id + ':' + cap.pcs.indexOf(p) + ':' + shown); const rx = rcap.querySelector('.rx');
       if (key !== state.lastShown) { state.lastShown = key; rx.textContent = shown; const rn = rcap.querySelector('.rn'); rn.textContent = who.name; rcap.style.setProperty('--rc', who.color); rcap.classList.toggle('sol', sol); const ti = script[cap.id]; rcap.querySelector('.rm').textContent = ti ? ti.title : ''; }
-      rx.classList.toggle('gap', gate);
+      rx.classList.toggle('gap', gate); { const rm = rcap.querySelector('.rm'), want = gate ? '...kzzt...' : (script[cap.id] ? script[cap.id].title : ''); if (rm.textContent !== want) rm.textContent = want; }
       if (sol && !gate) rx.style.transform = Math.floor(ck2 * 14) % 7 === 0 ? `translateX(${(Math.sin(ck2 * 90) * 3).toFixed(1)}px)` : ''; else if (rx.style.transform) rx.style.transform = '';
-      const bars = rcap.querySelectorAll('.vu i'); for (let b = 0; b < bars.length; b++) bars[b].style.height = (gate || cut ? 2 : 3 + Math.abs(Math.sin(ck2 * 11 + b * 1.7) * Math.sin(ck2 * 4.3 + b)) * 11).toFixed(1) + 'px';
+      const tick = Math.floor(ck2 * 20); if (tick !== state.barT) { state.barT = tick; const bars = rcap.querySelectorAll('.vu i'); for (let b = 0; b < bars.length; b++) bars[b].style.height = (gate || cut ? 2 : 3 + Math.abs(Math.sin(ck2 * 11 + b * 1.7) * Math.sin(ck2 * 4.3 + b)) * 11).toFixed(1) + 'px'; }
       rcap.querySelector('.rbar').style.width = (clamp(el / cap.dur, 0, 1) * 100).toFixed(1) + '%'; rcap.style.opacity = cap.endAt >= 0 ? (1 - clamp((ck2 - cap.endAt) / (cut ? .9 : 1.1), 0, 1)).toFixed(2) : '1';
     }
     // ---- the log on the Tab screen
