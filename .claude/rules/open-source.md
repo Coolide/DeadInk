@@ -14,7 +14,7 @@ Dead Ink is released under the MIT licence. The repo root must hold `LICENSE` (M
 - Never delete, shorten or edit a `LICENSE`, an OFL text, a copyright line or an attribution header. Never relicense third-party files.
 - Before adding a dependency, font, image, audio sample or pasted code, find its licence. Accept MIT, BSD, ISC, Apache-2.0, CC0, and OFL for fonts. Refuse GPL, "non-commercial" and unlicensed material. Add it to `NOTICE` in the same change.
 - A font file added to `web/fonts/` needs its OFL text in the same folder. Do not rename or edit font files.
-- Sound is synthesised in Blood. Do not add recorded audio or music files. The one exception is the hero voice lines in `web/voice/` (84 short mp3 clips made once with a text-to-speech model by `tools/voices.mjs`; see `NOTICE`). Do not add other audio files.
+- Sound is synthesised in Blood. Do not add recorded audio or music files. The one exception is the voice lines in `web/voice/` (the heroes' lines and the radio transmissions in `web/voice/radio/`: 164 short mp3 clips made once with a text-to-speech model by `tools/voices.mjs`; see `NOTICE`). Do not add other audio files.
 - When you copy a vendored skill again, keep `UPSTREAM.md` current: source URL, commit or tag, date, licence.
 
 ## No secrets and no machine paths in committed files

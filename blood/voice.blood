@@ -10,6 +10,13 @@ namespace deadink
 //   - idle speaks after about 25 s without a kill (25 to 30 s), then after 1.6 times as long again, until the next kill;
 //   - the 100th kill is a rare easter egg line (waits for the cool-down so it is never lost);
 //   - a line is never the same as the last one of that character and category (when there are two or more).
+// Round 6 (the lore package) adds the story lines, said by the same hero, in 11 more categories:
+//   - HINTS (start, h_scrap, h_part, h_radio, h_board, h_trunk): a curious line at the start of the run (2.4 s in) and the first time the hero takes scrap, a generator part, a radio part, crafts a barricade kit or the police trunk opens.
+//     Each is said once per run. They ignore the global cool-down (a hint is not lost to chatter) and keep their own: 2 s after any line before the next story line; one that is not due yet or has to wait is kept, not dropped
+//     (the start line is dropped when it is still waiting at 12 s). Never while a transmission plays (E_RTUNE to the end of E_RTX), and nothing else is said then either, except death and the boss.
+//   - REPLIES to the radio (radio_on, radio_a, radio_b, radio_ai, radio_cure), 1.5 s after a transmission ends (E_RTX b = 1): radio_cure after the last (11), radio_ai after the first of 7 or 8, always; radio_on when the tower
+//     comes on (E_TOWER a = 1, or after the first transmission if that moment was lost); after any other transmission a generic reply with a chance of 70 percent, radio_a or radio_b, never the same one twice in a row.
+//     A new transmission cancels replies that are still waiting.
 // How many clips exist for each character and category comes from the files on disk (vc_n, generated below). A category with no clips is never said.
 const E_QUIP: f32 = 70.0
 const XV: u64 = 7040
@@ -20,10 +27,21 @@ const V_IDLEAT: u64 = 7042
 const V_MILE: u64 = 7043
 const V_LASTCAT: u64 = 7044
 const V_LASTLINE: u64 = 7045
-// the last line said in each category, plus 1 (0: none yet): 6 characters x 16 categories
+// round 6: the radio and the hints
+const V_TXT: u64 = 7046       // seconds the hero is kept quiet for a transmission (E_RTUNE 2.6, E_RTX start: the clip plus 1 s, end: 0)
+const V_HINTT: u64 = 7047     // seconds until the next story line (hint or reply) may be said: 2 after every line
+const V_LASTGEN: u64 = 7048   // the generic reply said last: 0 none, 1 radio_a, 2 radio_b
+const V_ONSAID: u64 = 7049    // radio_on has been asked for (1) or said
+const V_AIDONE: u64 = 7050    // radio_ai has been asked for
+const V_HEARD: u64 = 7051     // transmissions that have ended this run
+// the last line said in each category, plus 1 (0: none yet), by category (one hero per run): 32 slots
 const V_LAST: u64 = 7056
-// how many lines of each category were said this run (7152 to 7164)
-const V_SAID: u64 = 7152
+// how many lines of each category were said this run: 32 slots
+const V_SAID: u64 = 7088
+// hint categories already asked for this run (1): 32 slots
+const V_HSEEN: u64 = 7120
+// story lines waiting, by category 13 to 28: the run time they are due (0: none waiting): 16 slots, 7152 to 7167
+const V_PQ: u64 = 7152
 // category numbers: the order of "categories" in tools/voices.lines.json
 const VQ_WAVE: u64 = 0
 const VQ_KILL: u64 = 1
@@ -38,18 +56,32 @@ const VQ_GATE: u64 = 9
 const VQ_DEATH: u64 = 10
 const VQ_IDLE: u64 = 11
 const VQ_MILE: u64 = 12
+const VQ_START: u64 = 13
+const VQ_H_SCRAP: u64 = 14
+const VQ_H_PART: u64 = 15
+const VQ_H_RADIO: u64 = 16
+const VQ_H_BOARD: u64 = 17
+const VQ_H_TRUNK: u64 = 18
+const VQ_R_ON: u64 = 19
+const VQ_R_A: u64 = 20
+const VQ_R_B: u64 = 21
+const VQ_R_AI: u64 = 22
+const VQ_R_CURE: u64 = 23
 // vcounts:begin (generated from the clips on disk by `node tools/voices.mjs --index`: do not edit by hand)
-/// How many clips character ch (0 to 5) has in category cat (0 wave, 1 kill, 2 multi, 3 hurt, 4 low, 5 empty, 6 perk, 7 build, 8 boss, 9 gate, 10 death, 11 idle, 12 milestone). 0 means: never say that category.
+/// How many clips character ch (0 to 5) has in category cat (0 wave, 1 kill, 2 multi, 3 hurt, 4 low, 5 empty, 6 perk, 7 build, 8 boss, 9 gate, 10 death, 11 idle, 12 milestone, 13 start, 14 h_scrap, 15 h_part, 16 h_radio, 17 h_board, 18 h_trunk, 19 radio_on, 20 radio_a, 21 radio_b, 22 radio_ai, 23 radio_cure). 0 means: never say that category.
 fn vc_n(ch: u64, cat: u64) -> u64 {
-    if ch >= 6 || cat >= 13 { return 0 }
-    let t: [f32; 78] = [1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-    t[ch * 13 + cat].to_u64()
+    if ch >= 6 || cat >= 24 { return 0 }
+    let t: [f32; 144] = [1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    t[ch * 24 + cat].to_u64()
 }
 // vcounts:end
 fn voice_init(mut s: [f32]) {
     s[V_RNG] = ((s[H_RNG].to_u64() * 7919 + 4243) % 16777216).to_f32()
     s[V_IDLEAT] = 25.0 + vc_rnd(mut s) * 5.0
     s[H_QUIPT] = 3.0
+    // the start line: a curious remark 2.4 s into the run, once
+    s[V_HSEEN + VQ_START] = 1.0
+    vc_queue(mut s, VQ_START, 2.4)
 }
 /// The voice's own random stream (the same generator as rnd, on its own slot).
 fn vc_rnd(mut s: [f32]) -> f32 {
@@ -60,7 +92,7 @@ fn vc_rnd(mut s: [f32]) -> f32 {
 }
 /// A line of category cat for character ch (n lines exist, n >= 1), never the one said last in that category when there is a choice.
 fn vc_pick(mut s: [f32], ch: u64, cat: u64, n: u64) -> u64 {
-    let slot: u64 = V_LAST + ch * 16 + cat
+    let slot: u64 = V_LAST + cat
     let last: u64 = s[slot].to_u64()
     let r: f32 = vc_rnd(mut s)
     let pick: u64 = 0
@@ -83,6 +115,7 @@ fn vc_say(mut s: [f32], cat: u64) {
     let busy: f32 = (s[H_ALIVE] / 40.0).min(1.0)
     s[H_QUIPT] = 6.0 + busy * 4.0 + vc_rnd(mut s) * 2.0
     s[V_IDLE] = 0.0
+    s[V_HINTT] = 2.0
     s[V_LASTCAT] = cat.to_f32() + 1.0
     s[V_LASTLINE] = line.to_f32()
     s[V_SAID + cat] += 1.0
@@ -90,7 +123,7 @@ fn vc_say(mut s: [f32], cat: u64) {
 }
 /// A chance to speak: only when the cool-down is over and the run is more than 2 s old. The same category twice in a row has 0.4 times the chance, so a swarm of hits is not a stream of "ow".
 fn vc_try(mut s: [f32], cat: u64, p: f32) {
-    if s[H_T] < 2.0 || s[H_QUIPT] > 0.0 { return }
+    if s[H_T] < 2.0 || s[H_QUIPT] > 0.0 || s[V_TXT] > 0.0 { return }
     let chance: f32 = if s[V_LASTCAT] == cat.to_f32() + 1.0 { p * 0.4 } else { p }
     if vc_rnd(mut s) >= chance { return }
     vc_say(mut s, cat)
@@ -100,7 +133,7 @@ fn vc_low_check(mut s: [f32]) {
     let hp: f32 = s[H_HP]
     if hp <= 0.0 { return }
     if hp <= s[H_MAXHP] * 0.3 {
-        if s[H_QUIPL] < 0.5 && s[H_T] >= 2.0 && s[H_QUIPT] <= 0.0 {
+        if s[H_QUIPL] < 0.5 && s[H_T] >= 2.0 && s[H_QUIPT] <= 0.0 && s[V_TXT] <= 0.0 {
             s[H_QUIPL] = 1.0
             vc_say(mut s, VQ_LOW)
         }
@@ -108,15 +141,79 @@ fn vc_low_check(mut s: [f32]) {
         s[H_QUIPL] = 0.0
     }
 }
+/// Puts a story line (category 13 to 28) in the queue, due at run time `due`.
+fn vc_queue(mut s: [f32], cat: u64, due: f32) {
+    if cat >= 13 && cat < 29 { s[V_PQ + cat - 13] = due.max(0.001) }
+}
+/// A hint: asked for the first time in a run only, said when the cool-downs allow.
+fn vc_hint(mut s: [f32], cat: u64) {
+    if s[V_HSEEN + cat] > 0.5 { return }
+    s[V_HSEEN + cat] = 1.0
+    vc_queue(mut s, cat, s[H_T])
+}
+fn vc_due(s: [f32], cat: u64) -> bool {
+    let d: f32 = s[V_PQ + cat - 13]
+    d > 0.0 && s[H_T] >= d
+}
+/// Says the first story line that is due: the replies to the radio first (they are about what was just heard), then the hints. One per step, 2 s apart, never over a transmission.
+fn vc_story_step(mut s: [f32]) {
+    // the start line is only worth saying at the start
+    if s[V_PQ + VQ_START - 13] > 0.0 && s[H_T] > 12.0 { s[V_PQ + VQ_START - 13] = 0.0 }
+    if s[V_HINTT] > 0.0 || s[V_TXT] > 0.0 { return }
+    let said: bool = false
+    for cat in VQ_R_ON..24 {
+        if !said && vc_due(s, cat) {
+            s[V_PQ + cat - 13] = 0.0
+            vc_say(mut s, cat)
+            said = true
+        }
+    }
+    for cat in VQ_START..VQ_R_ON {
+        if !said && vc_due(s, cat) {
+            s[V_PQ + cat - 13] = 0.0
+            vc_say(mut s, cat)
+            said = true
+        }
+    }
+}
+/// A transmission has ended (id): the hero's reply is queued 1.5 s ahead.
+fn vc_radio_end(mut s: [f32], id: f32) {
+    s[V_HEARD] += 1.0
+    let due: f32 = s[H_T] + 1.5
+    if id > 10.5 {
+        vc_queue(mut s, VQ_R_CURE, due)
+    } else if (id > 6.5 && id < 8.5) && s[V_AIDONE] < 0.5 {
+        s[V_AIDONE] = 1.0
+        vc_queue(mut s, VQ_R_AI, due)
+    } else if s[V_ONSAID] < 0.5 {
+        s[V_ONSAID] = 1.0
+        vc_queue(mut s, VQ_R_ON, due)
+    } else if vc_rnd(mut s) < 0.7 {
+        // radio_a or radio_b at random, but never the one said last
+        let pick: u64 = if vc_rnd(mut s) < 0.5 { 1 } else { 2 }
+        if s[V_LASTGEN] == pick.to_f32() { pick = 3 - pick }
+        s[V_LASTGEN] = pick.to_f32()
+        vc_queue(mut s, VQ_R_A + pick - 1, due)
+    }
+}
+/// The tower found the next transmission (E_RTUNE): nothing is said for a while, and replies that were still waiting are for the one before.
+fn vc_radio_tune(mut s: [f32]) {
+    s[V_TXT] = 2.6
+    for cat in VQ_R_ON..24 { s[V_PQ + cat - 13] = 0.0 }
+    if s[V_SAID + VQ_R_ON] < 0.5 { s[V_ONSAID] = 0.0 }
+}
 fn voice_step(mut s: [f32], dt: f32) {
     s[H_QUIPT] = (s[H_QUIPT] - dt).max(0.0)
+    s[V_HINTT] = (s[V_HINTT] - dt).max(0.0)
+    s[V_TXT] = (s[V_TXT] - dt).max(0.0)
     s[V_IDLE] += dt
     if s[H_T] < 2.0 { return }
+    vc_story_step(mut s)
     vc_low_check(mut s)
-    if s[V_MILE] > 0.5 && s[H_QUIPT] <= 0.0 {
+    if s[V_MILE] > 0.5 && s[H_QUIPT] <= 0.0 && s[V_TXT] <= 0.0 {
         s[V_MILE] = 0.0
         vc_say(mut s, VQ_MILE)
-    } else if s[V_IDLE] >= s[V_IDLEAT] && s[H_QUIPT] <= 0.0 {
+    } else if s[V_IDLE] >= s[V_IDLEAT] && s[H_QUIPT] <= 0.0 && s[V_TXT] <= 0.0 {
         s[V_IDLE] = 0.0
         s[V_IDLEAT] = s[V_IDLEAT] * 1.6
         vc_say(mut s, VQ_IDLE)
@@ -156,10 +253,40 @@ fn voice_on_event(mut s: [f32], kind: f32, x: f32, z: f32, a: f32, b: f32, c: f3
         vc_try(mut s, VQ_EMPTY, 0.4)
     } else if kind == E_PERK || kind == E_PAP || kind == E_POWERED || kind == E_UPGRADE {
         vc_try(mut s, VQ_PERK, 0.85)
-    } else if kind == E_GBUILD || kind == E_TPLACE || kind == E_GINSTALL || kind == E_KITBUY || kind == E_GFIX {
+    } else if kind == E_GBUILD || kind == E_TPLACE || kind == E_GINSTALL || kind == E_KITBUY || kind == E_GFIX || kind == E_RBUILT {
         vc_try(mut s, VQ_BUILD, 0.85)
     } else if kind == E_GATE {
         vc_try(mut s, VQ_GATE, 0.9)
+    } else if kind == E_SCRAP {
+        vc_hint(mut s, VQ_H_SCRAP)
+    } else if kind == E_PART {
+        vc_hint(mut s, VQ_H_PART)
+    } else if kind == E_RPART {
+        vc_hint(mut s, VQ_H_RADIO)
+    } else if kind == E_CRAFT {
+        // a = 0 is the barricade kit (the radio and the generator have their own events)
+        if a < 0.5 { vc_hint(mut s, VQ_H_BOARD) }
+    } else if kind == E_TRUNKOPEN {
+        vc_hint(mut s, VQ_H_TRUNK)
+    } else if kind == E_TOWER {
+        // a = 1: the tower comes on; a = 0: the radio was installed
+        if a > 0.5 && s[V_ONSAID] < 0.5 {
+            s[V_ONSAID] = 1.0
+            vc_queue(mut s, VQ_R_ON, s[H_T] + 1.5)
+        } else if a < 0.5 {
+            vc_try(mut s, VQ_BUILD, 0.85)
+        }
+    } else if kind == E_RTUNE {
+        vc_radio_tune(mut s)
+    } else if kind == E_RTX {
+        // b = 0 starts (c = seconds of the clip), b = 1 ends (a = the transmission id)
+        if b < 0.5 {
+            s[V_TXT] = c.max(6.0) + 1.0
+            for cat in VQ_R_ON..24 { s[V_PQ + cat - 13] = 0.0 }
+        } else {
+            s[V_TXT] = 0.0
+            vc_radio_end(mut s, a)
+        }
     }
 }
 // ---------------------------------------------------------------- tests
@@ -318,7 +445,7 @@ test "voice: a line is never the same as the last one of that character and cate
     for ch in 0..6 {
         init(mut s, 21)
         vc_t_prep(mut s, ch)
-        for cat in 0..13 {
+        for cat in 0..24 {
             let n: u64 = vc_n(ch, cat)
             if n >= 2 {
                 let seen: u64 = 0
@@ -346,7 +473,7 @@ test "voice: every category with clips raises E_QUIP with its character, a line 
         vc_t_prep(mut s, ch)
         s[H_PX] = 12.5
         s[H_PZ] = -3.0
-        for cat in 0..13 {
+        for cat in 0..24 {
             let n: u64 = vc_n(ch, cat)
             s[H_QUIPT] = 0.0
             s[H_EVN] = 0.0
@@ -515,4 +642,312 @@ test "voice: the same seed and character give the same game and the same lines, 
     for i in ZB..BB { if a[i] != c[i] { game = false } }
     assert game
     assert a[H_QUIPS] > 0.0
+}
+// ---------------------------------------------------------------- tests: round 6, the hints and the replies to the radio
+/// How many E_QUIP events of category cat are in the event list.
+fn vc_t_cat(s: [f32], cat: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        if s[EB + i * ES] == E_QUIP && s[EB + i * ES + 3] == cat.to_f32() { n += 1 }
+    }
+    n
+}
+/// How many hint and reply lines (categories 13 to 23) are in the event list.
+fn vc_t_story(s: [f32]) -> u64 {
+    let n: u64 = 0
+    for cat in 13..24 { n += vc_t_cat(s, cat) }
+    n
+}
+/// Runs the voice for `secs` seconds of run time in 50 ms steps.
+fn vc_t_run(mut s: [f32], secs: f32) {
+    let n: u64 = (secs / 0.05 + 0.5).to_u64()
+    for i in 0..n {
+        s[H_T] += 0.05
+        voice_step(mut s, 0.05)
+    }
+}
+test "voice: every hero has a clip in each of the 11 hint and reply categories, and a hero's category numbers are the table's" {
+    for ch in 0..6 {
+        for cat in 13..24 { assert vc_n(ch, cat) >= 1 }
+    }
+    assert VQ_START == 13
+    assert VQ_H_TRUNK == 18
+    assert VQ_R_ON == 19
+    assert VQ_R_CURE == 23
+}
+test "voice: the start line is said once, 2.4 s into the run, by every hero" {
+    let s = new_state()
+    for ch in 0..6 {
+        init(mut s, 31)
+        s[H_CHAR] = ch.to_f32()
+        s[V_IDLEAT] = 9999.0
+        s[H_EVN] = 0.0
+        vc_t_run(mut s, 2.3)
+        assert vc_t_cat(s, VQ_START) == 0
+        vc_t_run(mut s, 0.5)
+        assert vc_t_cat(s, VQ_START) == 1
+        let o: u64 = vc_t_at(s)
+        assert s[o + 5] == ch.to_f32()
+        assert s[o + 4] < vc_n(ch, VQ_START).to_f32()
+        // it is the first thing said, and it is not said again
+        vc_t_run(mut s, 40.0)
+        assert vc_t_cat(s, VQ_START) == 1
+        assert s[V_SAID + VQ_START] == 1.0
+    }
+}
+test "voice: the start line is dropped when it is still waiting at 12 s, and a late run does not say it" {
+    let s = new_state()
+    init(mut s, 5)
+    s[H_CHAR] = 2.0
+    s[V_IDLEAT] = 9999.0
+    s[H_EVN] = 0.0
+    s[H_T] = 13.0
+    vc_t_run(mut s, 3.0)
+    assert vc_t_cat(s, VQ_START) == 0
+    assert s[V_PQ + VQ_START - 13] == 0.0
+}
+test "voice: each hint is asked for by its own event, said the first time only, and nothing else asks for it" {
+    let s = new_state()
+    for ch in 0..6 {
+        for k in 0..5 {
+            init(mut s, 41)
+            vc_t_prep(mut s, ch)
+            let cat: u64 = 14 + k
+            // the first time
+            s[H_EVN] = 0.0
+            if k == 0 { emit(mut s, E_SCRAP, 1.0, 1.0, 2.0, 2.0, 0.0) }
+            if k == 1 { emit(mut s, E_PART, 1.0, 1.0, 0.0, 1.0, 0.0) }
+            if k == 2 { emit(mut s, E_RPART, 1.0, 1.0, 1.0, 1.0, 0.0) }
+            if k == 3 { emit(mut s, E_CRAFT, 1.0, 1.0, 0.0, 1.0, 0.0) }
+            if k == 4 { emit(mut s, E_TRUNKOPEN, 1.0, 1.0, 0.0, 0.0, 0.0) }
+            vc_t_run(mut s, 4.0)
+            assert vc_t_cat(s, cat) == 1
+            assert vc_t_story(s) == 1
+            let o: u64 = vc_t_at(s)
+            assert s[o + 5] == ch.to_f32()
+            // and never again, however often it happens
+            for again in 0..5 {
+                s[H_EVN] = 0.0
+                if k == 0 { emit(mut s, E_SCRAP, 1.0, 1.0, 2.0, 2.0, 0.0) }
+                if k == 1 { emit(mut s, E_PART, 1.0, 1.0, 0.0, 1.0, 0.0) }
+                if k == 2 { emit(mut s, E_RPART, 1.0, 1.0, 1.0, 1.0, 0.0) }
+                if k == 3 { emit(mut s, E_CRAFT, 1.0, 1.0, 0.0, 1.0, 0.0) }
+                if k == 4 { emit(mut s, E_TRUNKOPEN, 1.0, 1.0, 0.0, 0.0, 0.0) }
+                vc_t_run(mut s, 8.0)
+                assert vc_t_cat(s, cat) == 0
+            }
+            assert s[V_SAID + cat] == 1.0
+        }
+    }
+    // the radio and the generator crafted at the bench are not barricade kits
+    init(mut s, 41)
+    vc_t_prep(mut s, 4)
+    emit(mut s, E_CRAFT, 1.0, 1.0, 1.0, 1.0, 0.0)
+    emit(mut s, E_CRAFT, 1.0, 1.0, 2.0, 1.0, 0.0)
+    vc_t_run(mut s, 4.0)
+    assert vc_t_story(s) == 0
+}
+test "voice: a hint ignores the chatter cool-down and keeps its own: a hint is not lost, the next one waits 2 s" {
+    let s = new_state()
+    init(mut s, 9)
+    vc_t_prep(mut s, 3)
+    // the chatter cool-down is on (7 s left): the hint is still said at once
+    s[H_QUIPT] = 7.0
+    emit(mut s, E_SCRAP, 1.0, 1.0, 1.0, 1.0, 0.0)
+    emit(mut s, E_PART, 1.0, 1.0, 0.0, 1.0, 0.0)
+    vc_t_run(mut s, 0.1)
+    assert vc_t_story(s) == 1
+    assert vc_t_cat(s, VQ_H_SCRAP) == 1
+    assert s[V_HINTT] > 1.8 && s[V_HINTT] <= 2.0
+    // 1.5 s later the second one is still waiting, not lost; at 2.1 s it is said
+    vc_t_run(mut s, 1.5)
+    assert vc_t_story(s) == 1
+    vc_t_run(mut s, 0.7)
+    assert vc_t_story(s) == 2
+    assert vc_t_cat(s, VQ_H_PART) == 1
+    // a line of chatter also starts the 2 s: a hint right after it waits
+    let t = new_state()
+    init(mut t, 9)
+    vc_t_prep(mut t, 3)
+    vc_say(mut t, VQ_GATE)
+    emit(mut t, E_RPART, 1.0, 1.0, 0.0, 1.0, 0.0)
+    vc_t_run(mut t, 1.5)
+    assert vc_t_cat(t, VQ_H_RADIO) == 0
+    vc_t_run(mut t, 0.7)
+    assert vc_t_cat(t, VQ_H_RADIO) == 1
+}
+test "voice: nothing is said while a transmission plays: no hint, no reply, no chatter, and the hint comes after it" {
+    let s = new_state()
+    init(mut s, 12)
+    vc_t_prep(mut s, 1)
+    s[V_ONSAID] = 1.0
+    emit(mut s, E_RTUNE, 1.0, 1.0, 3.0, 0.0, 0.0)
+    emit(mut s, E_SCRAP, 1.0, 1.0, 1.0, 1.0, 0.0)
+    emit(mut s, E_RTX, 1.0, 1.0, 3.0, 0.0, 18.0)
+    assert s[V_TXT] >= 18.9
+    // 18 s of kills, gates, hurt and empty clicks: not one line
+    for i in 0..360 {
+        s[H_QUIPT] = 0.0
+        s[V_LASTCAT] = 0.0
+        emit(mut s, E_KILL, 1.0, 1.0, 60.0, 0.0, 0.0)
+        emit(mut s, E_GATE, 1.0, 1.0, 2.0, 500.0, 0.0)
+        emit(mut s, E_EMPTY, 1.0, 1.0, 0.0, 0.0, 0.0)
+        vc_t_run(mut s, 0.05)
+        assert vc_t_quips(s) == 0
+        s[H_EVN] = 0.0
+    }
+    // the transmission ends: the hint that waited is said, then the reply
+    emit(mut s, E_RTX, 1.0, 1.0, 3.0, 1.0, 0.0)
+    assert s[V_TXT] == 0.0
+    vc_t_run(mut s, 0.2)
+    assert vc_t_cat(s, VQ_H_SCRAP) == 1
+    // a transmission that is cut short (the generator went down) frees the voice at its end all the same, and the tuning alone only holds 2.6 s
+    let t = new_state()
+    init(mut t, 12)
+    vc_t_prep(mut t, 1)
+    emit(mut t, E_RTUNE, 1.0, 1.0, 3.0, 0.0, 0.0)
+    emit(mut t, E_SCRAP, 1.0, 1.0, 1.0, 1.0, 0.0)
+    vc_t_run(mut t, 2.4)
+    assert vc_t_story(t) == 0
+    vc_t_run(mut t, 0.4)
+    assert vc_t_cat(t, VQ_H_SCRAP) == 1
+}
+test "voice: the reply comes 1.5 s after the transmission ends, always after the last one (cure) and after Solace first speaks (ai)" {
+    let s = new_state()
+    for ch in 0..6 {
+        init(mut s, 77 + ch.to_u32())
+        vc_t_prep(mut s, ch)
+        s[V_ONSAID] = 1.0
+        // the last transmission: the cure line, at 1.5 s and not before
+        emit(mut s, E_RTX, 1.0, 1.0, 11.0, 1.0, 0.0)
+        vc_t_run(mut s, 1.4)
+        assert vc_t_story(s) == 0
+        vc_t_run(mut s, 0.3)
+        assert vc_t_cat(s, VQ_R_CURE) == 1
+        let o: u64 = vc_t_at(s)
+        assert s[o + 5] == ch.to_f32()
+        // transmission 7: the ai line, always; then 8: not a second time
+        let t = new_state()
+        init(mut t, 77 + ch.to_u32())
+        vc_t_prep(mut t, ch)
+        t[V_ONSAID] = 1.0
+        emit(mut t, E_RTX, 1.0, 1.0, 7.0, 1.0, 0.0)
+        vc_t_run(mut t, 1.4)
+        assert vc_t_story(t) == 0
+        vc_t_run(mut t, 0.3)
+        assert vc_t_cat(t, VQ_R_AI) == 1
+        t[H_EVN] = 0.0
+        emit(mut t, E_RTX, 1.0, 1.0, 8.0, 1.0, 0.0)
+        vc_t_run(mut t, 4.0)
+        assert vc_t_cat(t, VQ_R_AI) == 0
+        assert t[V_SAID + VQ_R_AI] == 1.0
+    }
+    // if transmission 7 never came, transmission 8 gets the ai line
+    let u = new_state()
+    init(mut u, 3)
+    vc_t_prep(mut u, 0)
+    u[V_ONSAID] = 1.0
+    emit(mut u, E_RTX, 1.0, 1.0, 8.0, 1.0, 0.0)
+    vc_t_run(mut u, 1.7)
+    assert vc_t_cat(u, VQ_R_AI) == 1
+    // a new transmission (the tower finds the next one) cancels a reply that is still waiting
+    let v = new_state()
+    init(mut v, 3)
+    vc_t_prep(mut v, 0)
+    v[V_ONSAID] = 1.0
+    emit(mut v, E_RTX, 1.0, 1.0, 11.0, 1.0, 0.0)
+    vc_t_run(mut v, 0.5)
+    emit(mut v, E_RTUNE, 1.0, 1.0, 5.0, 0.0, 0.0)
+    vc_t_run(mut v, 6.0)
+    assert vc_t_story(v) == 0
+}
+test "voice: radio_on is said 1.5 s after the tower comes on, once; if the tuning cut it off it is said after the first transmission instead" {
+    let s = new_state()
+    init(mut s, 14)
+    vc_t_prep(mut s, 5)
+    emit(mut s, E_TOWER, 1.0, 1.0, 0.0, 0.0, 0.0)
+    vc_t_run(mut s, 1.7)
+    assert vc_t_cat(s, VQ_R_ON) == 0
+    emit(mut s, E_TOWER, 1.0, 1.0, 1.0, 0.0, 0.0)
+    vc_t_run(mut s, 1.4)
+    assert vc_t_cat(s, VQ_R_ON) == 0
+    vc_t_run(mut s, 0.3)
+    assert vc_t_cat(s, VQ_R_ON) == 1
+    emit(mut s, E_TOWER, 1.0, 1.0, 1.0, 0.0, 0.0)
+    vc_t_run(mut s, 4.0)
+    assert vc_t_cat(s, VQ_R_ON) == 1
+    // the tower came on, and the tuning for transmission 0 began 1 s later
+    let t = new_state()
+    init(mut t, 14)
+    vc_t_prep(mut t, 5)
+    emit(mut t, E_TOWER, 1.0, 1.0, 1.0, 0.0, 0.0)
+    vc_t_run(mut t, 1.0)
+    emit(mut t, E_RTUNE, 1.0, 1.0, 0.0, 0.0, 0.0)
+    emit(mut t, E_RTX, 1.0, 1.0, 0.0, 0.0, 20.0)
+    vc_t_run(mut t, 21.0)
+    assert vc_t_cat(t, VQ_R_ON) == 0
+    emit(mut t, E_RTX, 1.0, 1.0, 0.0, 1.0, 0.0)
+    vc_t_run(mut t, 1.7)
+    assert vc_t_cat(t, VQ_R_ON) == 1
+}
+test "voice: after an ordinary transmission the reply has a chance of 70 percent, is radio_a or radio_b, and is never the same twice in a row" {
+    let s = new_state()
+    init(mut s, 6)
+    vc_t_prep(mut s, 0)
+    s[V_ONSAID] = 1.0
+    s[V_AIDONE] = 1.0
+    let spoke: u64 = 0
+    let last: u64 = 0
+    let repeats: u64 = 0
+    let a_count: u64 = 0
+    for i in 0..400 {
+        s[H_EVN] = 0.0
+        s[V_TXT] = 0.0
+        s[V_HINTT] = 0.0
+        emit(mut s, E_RTX, 1.0, 1.0, 2.0, 1.0, 0.0)
+        vc_t_run(mut s, 1.7)
+        let a: u64 = vc_t_cat(s, VQ_R_A)
+        let b: u64 = vc_t_cat(s, VQ_R_B)
+        assert a + b <= 1
+        assert vc_t_story(s) == a + b
+        if a + b == 1 {
+            spoke += 1
+            let now: u64 = if a == 1 { 1 } else { 2 }
+            if now == last { repeats += 1 }
+            last = now
+            if a == 1 { a_count += 1 }
+        }
+    }
+    assert spoke > 240 && spoke < 320
+    assert repeats == 0
+    assert a_count > 100 && a_count < spoke - 100
+}
+/// The radio events of the determinism test, by second.
+fn vc_t_script(mut s: [f32], k: u64) {
+    if k == 3 { emit(mut s, E_SCRAP, 1.0, 1.0, 1.0, 1.0, 0.0) }
+    if k == 6 { emit(mut s, E_RTUNE, 1.0, 1.0, 0.0, 0.0, 0.0) }
+    if k == 7 { emit(mut s, E_RTX, 1.0, 1.0, 0.0, 0.0, 9.0) }
+    if k == 9 { emit(mut s, E_RTX, 1.0, 1.0, 0.0, 1.0, 0.0) }
+    if k == 14 { emit(mut s, E_RTX, 1.0, 1.0, 2.0, 1.0, 0.0) }
+    if k == 20 { emit(mut s, E_RTX, 1.0, 1.0, 11.0, 1.0, 0.0) }
+}
+test "voice: the same seed and the same radio events give the same hints and replies" {
+    let a = new_state()
+    let b = new_state()
+    init(mut a, 21)
+    init(mut b, 21)
+    a[H_CHAR] = 4.0
+    b[H_CHAR] = 4.0
+    for k in 0..30 {
+        vc_t_script(mut a, k)
+        vc_t_script(mut b, k)
+        vc_t_run(mut a, 1.0)
+        vc_t_run(mut b, 1.0)
+    }
+    let same: bool = true
+    for i in XV..(XV + 128) { if a[i] != b[i] { same = false } }
+    for i in 0..a[H_EVN].to_u64() * ES { if a[EB + i] != b[EB + i] { same = false } }
+    assert same
+    assert a[H_EVN] == b[H_EVN]
+    assert vc_t_story(a) >= 3
 }

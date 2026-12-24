@@ -21,7 +21,7 @@ await page.goto(live || `http://127.0.0.1:${port}/DeadInk/`);
 await page.waitForFunction(() => window.DEADINK, null, { timeout: 60000 });
 await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
 // the voice clips: index.json and every clip it lists must be served from the sub-path (a 404 here is also caught by the response listener above)
-const vc = await page.evaluate(async () => { try { const ix = await (await fetch('voice/index.json')).json(); let n = 0, bad = 0; for (const c of ix.chars) for (const cat of ix.categories) for (let i = 0; i < (c.cats[cat] || []).length; i++) { n++; const r = await fetch(`voice/${c.key}/${cat}-${i}.mp3`, { method: 'HEAD' }); if (!r.ok) bad++; } return { n, bad }; } catch (e) { return { n: 0, bad: -1 }; } });
+const vc = await page.evaluate(async () => { try { const ix = await (await fetch('voice/index.json')).json(); let n = 0, bad = 0; for (const c of ix.chars) for (const cat of ix.categories) for (let i = 0; i < (c.cats[cat] || []).length; i++) { n++; const r = await fetch(`voice/${c.key}/${cat}-${i}.mp3`, { method: 'HEAD' }); if (!r.ok) bad++; } if (ix.radio) { const fs = [...ix.radio.tx.flatMap((t) => t.parts.map((p) => p.f)), ix.radio.loop.f]; for (const f of fs) { n++; const r = await fetch(`voice/${f}`, { method: 'HEAD' }); if (!r.ok) bad++; } } return { n, bad }; } catch (e) { return { n: 0, bad: -1 }; } });   // the heroes' clips and the radio's (ix.radio)
 if (!vc.n || vc.bad) log.push(`voice: ${vc.n} clips listed, ${vc.bad} not served`);
 console.log(`voice clips served: ${vc.n}`);
 const st = await page.evaluate(() => { const s = window.DEADINK.state(); return { mode: window.DEADINK.mode, wave: s[9], t: +s[0].toFixed(1) }; });

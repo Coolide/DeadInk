@@ -1,5 +1,5 @@
 {
-  "note": "The voice lines of the six heroes. One voice per character, locked. Keep each line short (about 1 to 3 seconds), funny, family-friendly. The generator (tools/voices.mjs) makes one clip per line; the order of the categories is the category number Blood sends in event 70.",
+  "note": "The voice lines of the six heroes. One voice per character, locked. Keep each line short (about 1 to 3 seconds), funny, family-friendly. The generator (tools/voices.mjs) makes one clip per line; the order of the categories is the category number Blood sends in event 70. Round 6 adds six hint categories (start, h_scrap, h_part, h_radio, h_board, h_trunk): a curious remark at the start and at the first scrap, generator part, radio part, barricade kit and trunk, in each hero's voice; their replies to the radio live in tools/radio.lines.json (hero) and are appended as categories 19 to 23.",
   "model": "inworld_text_to_speech",
   "categories": [
     "wave",
@@ -14,7 +14,13 @@
     "gate",
     "death",
     "idle",
-    "milestone"
+    "milestone",
+    "start",
+    "h_scrap",
+    "h_part",
+    "h_radio",
+    "h_board",
+    "h_trunk"
   ],
   "characters": [
     {
@@ -61,6 +67,24 @@
         ],
         "milestone": [
           "A hundred! Mum said printing was safe."
+        ],
+        "start": [
+          "Rattling trunk. Please, please be a sandwich."
+        ],
+        "h_scrap": [
+          "Scrap! A workbench would love this."
+        ],
+        "h_part": [
+          "That's a piece of a generator! Where's the rest? Please be somewhere safe."
+        ],
+        "h_radio": [
+          "A radio part! If I fix it, who talks back?"
+        ],
+        "h_board": [
+          "Boards and nails! Those windows would look so much better shut."
+        ],
+        "h_trunk": [
+          "A pistol! Okay. Point it away from me. Away from me!"
         ]
       }
     },
@@ -108,6 +132,24 @@
         ],
         "milestone": [
           "A hundred. Decent day's work."
+        ],
+        "start": [
+          "Dented cop trunk. Taxpayers paid for that."
+        ],
+        "h_scrap": [
+          "Scrap steel. A workbench would love that."
+        ],
+        "h_part": [
+          "Generator part. Union says there's three more."
+        ],
+        "h_radio": [
+          "Radio part. Bet whoever's on the other end is management."
+        ],
+        "h_board": [
+          "Planks. Nail 'em over windows. Problem solved."
+        ],
+        "h_trunk": [
+          "Pistol. Standard issue. About time."
         ]
       }
     },
@@ -155,6 +197,24 @@
         ],
         "milestone": [
           "One hundred! Tattooing that on my elbow!"
+        ],
+        "start": [
+          "Ooh, a dented trunk! Secrets! Hee hee!"
+        ],
+        "h_scrap": [
+          "Shiny junk! Somebody could build stuff!"
+        ],
+        "h_part": [
+          "A machine bit! Find the others!"
+        ],
+        "h_radio": [
+          "Talky thing! Fix it, it talks back!"
+        ],
+        "h_board": [
+          "Wood and nails! Big wooden window hugs!"
+        ],
+        "h_trunk": [
+          "A boom stick! Can I keep it?"
         ]
       }
     },
@@ -202,6 +262,24 @@
         ],
         "milestone": [
           "One hundred specimens! Grant secured!"
+        ],
+        "start": [
+          "Dented trunk. Something objects to confinement. Fascinating."
+        ],
+        "h_scrap": [
+          "Scrap metal! A workbench awaits my genius."
+        ],
+        "h_part": [
+          "A generator component. Obviously one of several."
+        ],
+        "h_radio": [
+          "Radio parts! Someone, somewhere, is listening."
+        ],
+        "h_board": [
+          "Timber over windows. Physics, applied. Magnificent."
+        ],
+        "h_trunk": [
+          "A pistol! Trunks contain things. Confirmed."
         ]
       }
     },
@@ -249,6 +327,24 @@
         ],
         "milestone": [
           "A hundred! On the business card!"
+        ],
+        "start": [
+          "Somebody roughed up that trunk. Wonder what it owes."
+        ],
+        "h_scrap": [
+          "Scrap metal. Workbench turns that into money."
+        ],
+        "h_part": [
+          "Generator part. Where's the rest? Let's shake somebody down."
+        ],
+        "h_radio": [
+          "Radio part. Fix it, who calls? My agent."
+        ],
+        "h_board": [
+          "Boards! Nail 'em over a window. No walk-ins."
+        ],
+        "h_trunk": [
+          "A piece! Ma always said, check the trunk."
         ]
       }
     },
@@ -296,6 +392,24 @@
         ],
         "milestone": [
           "A hundred! I'll knit that on a pillow."
+        ],
+        "start": [
+          "A dented trunk. What's inside, dears?"
+        ],
+        "h_scrap": [
+          "Scrap metal. A good workbench could do wonders."
+        ],
+        "h_part": [
+          "A generator part, dear. There'll be more."
+        ],
+        "h_radio": [
+          "A radio part. Wonder who's out there listening."
+        ],
+        "h_board": [
+          "Boards and nails. A shut window stays shut."
+        ],
+        "h_trunk": [
+          "A pistol. Handle it gently, dears. It's sensitive."
         ]
       }
     }
