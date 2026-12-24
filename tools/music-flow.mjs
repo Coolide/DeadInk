@@ -37,7 +37,7 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   check(i0.raw === '', 'no raw copy is kept (the samples go straight into an AudioBuffer)');
   await page.waitForTimeout(2200); const wk = await info(); check(wk.worker === false && wk.asked === '', 'the worker is closed once the renders are done (its wasm memory goes with it)');
   // ---- start the game, keep the hero alive, hold the wave at 1
-  await page.keyboard.press('Enter'); await S(() => setInterval(() => { const f = window.DEADINK.state(); if (window.DEADINK.mode === 'play') { f[5] = 9999; } }, 100));
+  await page.keyboard.press('Enter'); await S(() => { window.__keep = setInterval(() => { const f = window.DEADINK.state(); if (window.DEADINK.mode === 'play') { f[5] = 9999; } }, 100); });
   await page.waitForFunction(() => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track !== 7, null, { timeout: 60000 }); await page.waitForTimeout(1500);
   let i1 = await info(); console.log('game on  ', JSON.stringify(i1)); check(i1.cur === first, `the game starts with the track that was built at load (${first})`); check(!i1.bufs.split(',').includes('7'), 'the calm track is freed once the game has started');
   // ---- a rotation of many tracks at a chosen wave; returns the tracks heard. wave: the wave the sim shows; the next track is asked for by the director itself
@@ -80,6 +80,12 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   check(di.mpos >= VICTORY.at && di.dur - di.mpos < 13, `it plays on from there: ${(di.dur - di.mpos).toFixed(1)} s are left before the rotation goes on`);
   await S(() => { const f = window.DEADINK.state(); f[9] = 6; f[10] = 99999; }); await page.waitForTimeout(500);
   const hv = await hop(6); console.log('after victory', JSON.stringify(hv.after)); check(ROTATION.includes(hv.after.cur) || hv.after.cur === ANGRY.track, 'then the rotation goes on');
+  // game over (the real one: the hero dies) and a new game: the track that was planned is already here, so the new game starts at once
+  await S(() => { const f = window.DEADINK.state(); f[9] = 6; f[10] = 99999; }); await page.waitForFunction(() => { const s = window.DEADINK.sound; return s.cur && s.cur.track !== 6 && s.mpos > 3.2 && s.next != null && s.musicBufs[s.next]; }, null, { timeout: 60000, polling: 100 });
+  await S(() => { const s = window.DEADINK.sound; window.__planned = s.next; clearInterval(window.__keep); window.DEADINK.state()[5] = 0; }); await page.waitForFunction(() => window.DEADINK.mode === 'over', null, { timeout: 20000 }); await page.waitForTimeout(5000); const go = await info(); console.log('game over', JSON.stringify(go));
+  check(go.cur === null && go.n <= 1, `after game over the music stops and one track is kept ready for the next game (${go.bufs})`);
+  const t1 = await S(() => { const s = window.DEADINK.sound, t0 = performance.now(); s.music(true, 1); return { ms: +(performance.now() - t0).toFixed(1), cur: s.cur && s.cur.track, planned: window.__planned }; }); console.log('new game ', JSON.stringify(t1));
+  check(t1.cur !== null && t1.cur !== 12 && (t1.planned === 12 || t1.cur === t1.planned), `a new game starts at once (${t1.ms} ms) with the planned track (${t1.planned}), never with the angry one (it started ${t1.cur})`);
   await page.keyboard.press('KeyM'); await page.waitForTimeout(2800); const mi = await info(); console.log('muted    ', JSON.stringify(mi)); check(mi.busGain < 0.01, 'mute silences the music bus');
   const fin = await S(() => ({ peak: window.__peak, stats: window.DEADINK.sound.stats })); console.log('totals', JSON.stringify(fin));
   console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors'); check(log.length === 0, 'no console errors or warnings (game page)'); await page.close();
@@ -114,5 +120,13 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
   await S(() => window.DEADINK.sound.calm(true)); await p2.waitForFunction(() => window.DEADINK.sound.cur && window.DEADINK.sound.cur.track === 7, null, { timeout: 60000, polling: 100 }); const c7 = await st(); check(c7.cur === CALM_TRACK && c7.loop === true, 'back on the title screen the calm track is rendered again and calm(true) plays it'); check(c7.raw === '', 'the raw copy is freed');
   await S(() => window.DEADINK.sound.calm(false)); await p2.waitForTimeout(1300);
   console.log(log2.length ? 'LOG (calm page):\n  ' + log2.join('\n  ') : 'no console errors (calm page)'); check(log2.length === 0, 'no console errors or warnings on the calm page'); await p2.close();
+}
+// ================================================================ page 3: the game starts before the worker has finished anything (nothing may be dropped, music must still start)
+{
+  const { page: p3, log: log3 } = await mk();
+  await p3.goto(`${base}/web/game.html?q=1`); await p3.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
+  const r = await p3.evaluate(async () => { const s = window.DEADINK.sound; await s.start(); const early = Object.keys(s.musicBufs).length; s.music(true, 1, false, 0.016); const t0 = performance.now(); while (!s.cur && performance.now() - t0 < 30000) { await new Promise((q) => setTimeout(q, 50)); s.music(true, 1, false, 0.05); } return { early, cur: s.cur && s.cur.track, waited: Math.round(performance.now() - t0), stats: s.stats, calm: !!s.musicBufs[7] }; });
+  console.log('early start', JSON.stringify(r)); check(r.cur !== null && r.stats.dropped === 0, `starting the game before any track is built still starts one (after ${r.waited} ms), and the arriving render is not dropped`);
+  console.log(log3.length ? 'LOG (early start):\n  ' + log3.join('\n  ') : 'no console errors (early start page)'); check(log3.length === 0, 'no console errors or warnings on the early-start page'); await p3.close();
 }
 await browser.close(); server.close(); console.log(fails.length ? `FAILED: ${fails.length} check(s)` : 'ALL CHECKS PASSED'); process.exit(fails.length ? 1 : 0);

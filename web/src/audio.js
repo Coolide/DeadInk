@@ -37,7 +37,7 @@ export class Sound {
   _keepSet() {
     const k = new Set(); if (this.cur) k.add(this.cur.track);
     if (this.next != null) k.add(this.next);
-    if (!this.playing && this.first != null) k.add(this.first);
+    if (this.first != null && (!this.playing || !this.cur)) k.add(this.first);   // the first track is wanted until it is playing
     if (this._quiet || this.calmOn) k.add(CALM_TRACK);
     if (this.bossFetch) k.add(BOSS_TRACK);
     if (this.cur && this.cur.track === BOSS_TRACK) k.add(VICTORY.track);
@@ -147,7 +147,11 @@ export class Sound {
     const t = this.ctx.currentTime; this.rate = rate; this.wantMusic = on;
     if (on && !this.cur) { if (!this.playing) { this.playing = true; this._pickFirst(); } if (!this._play(this.first, .5)) { for (const k of ROTATION) if (this.musicBufs[k] && this._play(k, .5)) break; } }   // retries every frame until the worker has a track ready
     this.musicBus.gain.cancelScheduledValues(t); this.musicBus.gain.setTargetAtTime(on && !this.mute ? this.musicGain : 0, t, on && !this.mute ? .5 : .12);
-    if (!on && this.playing) { this.playing = false; const c = this.cur; this.cur = null; if (this.next != null && this.musicBufs[this.next]) this.first = this.next; this.next = null; this.bossFetch = false; if (c) setTimeout(() => { try { c.src.stop(); c.src.disconnect(); c.g.disconnect(); } catch { } this._trim(); }, 2500); return; }
+    if (!on && this.playing) {   // game over: the next game starts with the track that was planned (never the angry one: the waves start again at 1), or with a new pick that is rendered now
+      this.playing = false; const c = this.cur; this.cur = null; const n = this.next;
+      this.first = n != null && n !== ANGRY.track && this.musicBufs[n] ? n : ROTATION[(Math.random() * ROTATION.length) | 0]; this.next = null; this.bossFetch = false; this._trim(); this._want(this.first);
+      if (c) setTimeout(() => { try { c.src.stop(); c.src.disconnect(); c.g.disconnect(); } catch { } this._trim(); }, 2500); return;
+    }
     if (!this.cur) return; const eff = this._eff(this.cur.track, rate); this.cur.src.playbackRate.setTargetAtTime(eff, t, 1.5); this.mpos += dt * eff;
     this.bossFetch = boss || this._wave() % 5 === 4 || this.cur.track === BOSS_TRACK; if (this.bossFetch) this._want(BOSS_TRACK);   // the boss comes on every 5th wave: it is rendered during the 4th
     if (this.cur.track === BOSS_TRACK) this._want(VICTORY.track);
