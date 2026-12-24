@@ -127,8 +127,9 @@ if (want('looks') || want('fx')) {
     for (const name of ['crawler', 'hound', 'burner']) {
       await clear(); await B.goto(8, 0, 200); await put(0, KIND[name], 12, 0, { hp: 1, yaw: 3.14 }); await page.waitForTimeout(600);
       await page.evaluate(() => { const f = window.DEADINK.state(); f[128] = 0; f[11] = 0; }); await page.waitForTimeout(2200);
-      await cam({ pos: [12.2 + 1.4, 3.6, 0 + 2.6], look: [11.4, 0, 0], fov: 32 }); await page.waitForTimeout(300);
-      const a = await page.screenshot({ clip: { x: 500, y: 250, width: 600, height: 400 } }); await cam({ pos: [12.2, 7.5, .4], look: [11.4, 0, 0], fov: 32 }); await page.waitForTimeout(300); const b = await page.screenshot({ clip: { x: 500, y: 250, width: 600, height: 400 } });
+      const bc = await page.evaluate(() => { const c = window.DEADINK.corpseLayer.list[0]; return c ? [c.fx + Math.sin(c.phi) * .55, c.fz + Math.cos(c.phi) * .55] : [11.4, 0]; });
+      await cam({ pos: [bc[0] + 1.4, 3.4, bc[1] + 2.6], look: [bc[0], 0, bc[1]], fov: 30 }); await page.waitForTimeout(300);
+      const a = await page.screenshot({ clip: { x: 500, y: 250, width: 600, height: 400 } }); await cam({ pos: [bc[0], 6.8, bc[1] + .5], look: [bc[0], 0, bc[1]], fov: 30 }); await page.waitForTimeout(300); const b = await page.screenshot({ clip: { x: 500, y: 250, width: 600, height: 400 } });
       await sheet([a, b], 2, `zombies-corpse-${name}.png`, 1); console.log(`corpse ${name}: shots/zombies-corpse-${name}.png`);
     }
     await cam(null);
@@ -176,27 +177,31 @@ if (want('looks') || want('fx')) {
     await clear(); await page.evaluate(() => { const f = window.DEADINK.state(); f[9] = 5; f[24] = .05; f[12] = 3; f[13] = 5; f[16] = 400; f[17] = 400; f[5] = 1e6; f[35] = 1e6; f[1] = 8; f[2] = 0; });
     await page.waitForTimeout(900); await page.screenshot({ path: join(shots, 'zombies-fx-doground-banner.png') });
     const ban = await page.evaluate(() => document.getElementById('banner').innerText), wash0 = await page.evaluate(() => +(document.getElementById('zdogwash') || { style: { opacity: -1 } }).style.opacity);
-    ok(/DOG ROUND/i.test(ban), `the banner says "${ban.replace(/\n/g, ' / ')}"`); ok(wash0 > .15, `the red siren wash is on (opacity ${wash0.toFixed(2)})`);
+    ok(/DOG ROUND/i.test(ban), `the banner says "${ban.replace(/\n/g, ' / ')}"`); { const dbg = await page.evaluate(() => ({ mode: window.DEADINK.mode, dog: window.DEADINK.state()[7616], wave: window.DEADINK.state()[9] })); ok(wash0 > .15, `the red siren wash is on (opacity ${wash0.toFixed(2)}; ${JSON.stringify(dbg)})`); }
     await page.waitForTimeout(5000); await page.screenshot({ path: join(shots, 'zombies-fx-doground.png') });
     const cnt = await page.evaluate(() => { const f = window.DEADINK.state(); let h = 0, o = 0; for (let i = 0; i < 100; i++) { const q = 128 + i * 20; if (f[q]) f[q + 1] === 6 ? h++ : o++; } return { h, o, wave: f[9], dog: f[7616] }; });
     ok(cnt.wave === 6 && cnt.dog === 1 && cnt.h >= 6 && cnt.o === 0, `wave ${cnt.wave}: ${cnt.h} hounds out, ${cnt.o} others`);
-    // the pack goes down one by one (lit and almost dead: combat's fire finishes each; the last one drops MAX AMMO)
+    // the pack goes down one by one (lit and almost dead: combat's fire finishes each; the last one drops MAX AMMO). The hero holds an empty shotgun, so a pickup that lands at his feet shows as a refill
+    await page.evaluate(() => { const f = window.DEADINK.state(); f[13] = 3; f[16] = 0; f[17] = 0; f[64] = 3; f[36] = 0; });
     for (let n = 0; n < 40; n++) { const left = await page.evaluate(() => { const f = window.DEADINK.state(); let k = 0; for (let i = 0; i < 100; i++) { const q = 128 + i * 20; if (f[q] && k < 3) { f[q + 6] = .01; f[q + 16] = 1; f[7936 + i] = 5; k++; } } f[5] = 1e6; let m = 0; for (let i = 0; i < 100; i++) if (f[128 + i * 20]) m++; return m + f[10]; }); if (!left) break; await page.waitForTimeout(400); }
     await trig(false); await page.waitForTimeout(500);
     const after = await page.evaluate(() => { const f = window.DEADINK.state(); let n = 0, left = f[10]; for (let i = 0; i < 100; i++) if (f[128 + i * 20]) n++; let max = 0, at = null; for (let i = 0; i < 96; i++) { const q = 3408 + i * 8; if (f[q] && f[q + 1] === 1 && f[q + 4] === 2) { max++; at = [f[q + 2], f[q + 3]]; } } return { n, left, max, at, dog: f[7616], kills: f[28], gun: f[13], ammo: f[16], hp: f[5], px: f[1], pz: f[2], mode: window.DEADINK.mode }; });
-    ok(after.n === 0 && after.max === 1, `the pack is down and one MAX AMMO pickup lies at ${after.at ? after.at.map((v) => v.toFixed(1)) : '-'} (${JSON.stringify(after)})`);
+    const takenAlready = after.max === 0 && after.ammo === 8;
+    ok(after.n === 0 && (after.max === 1 || takenAlready), `the pack is down and the last hound left MAX AMMO ${takenAlready ? 'at the hero\'s feet (already taken: the shotgun is full again)' : 'at ' + (after.at ? after.at.map((v) => v.toFixed(1)) : '-')}`);
     await page.waitForTimeout(300); await page.screenshot({ path: join(shots, 'zombies-fx-maxammo.png') });
     // walk onto it: the guns are full again
-    if (after.at) { await page.evaluate(([x, z]) => { const f = window.DEADINK.state(); f[1] = x; f[2] = z; f[16] = 1; f[17] = 2; f[13] = 3; f[64] = 3; f[67] = 1; f[70] = 2; f[76 - 76 + 29] = 0; }, after.at); await page.waitForTimeout(500);
+    if (after.at && !takenAlready) { await page.evaluate(([x, z]) => { const f = window.DEADINK.state(); f[1] = x; f[2] = z; f[16] = 1; f[17] = 2; f[13] = 3; f[64] = 3; f[67] = 1; f[70] = 2; f[76 - 76 + 29] = 0; }, after.at); await page.waitForTimeout(500);
       const full = await page.evaluate(() => { const f = window.DEADINK.state(); return [f[16], f[17]]; }); ok(full[0] === 8 && full[1] === 64, `max ammo refilled the shotgun: ${full[0]} in the magazine, ${full[1]} in reserve`);
       const ban2 = await page.evaluate(() => document.getElementById('banner').innerText); ok(/MAX AMMO/i.test(ban2), `and the banner says "${ban2.replace(/\n/g, ' / ')}"`); await page.screenshot({ path: join(shots, 'zombies-fx-maxammo-taken.png') }); }
     // 4. a manhole rattles before the crawler comes up
     await clear(); await page.evaluate(() => { const f = window.DEADINK.state(); f[9] = 6; f[24] = 99999; f[12] = 3; f[1] = 2; f[2] = 0; });
     await page.evaluate(() => { const f = window.DEADINK.state(), q = 7616 + 12; f[q] = .9; f[q + 1] = 4; f[q + 2] = 7.4; f[q + 3] = 0; f[11] += 1; const n = f[30] | 0, o = 4176 + n * 6; f.set([104, 4, 7.4, 5, 4, .9], o); f[30] = n + 1; });
-    const rb = []; for (let i = 0; i < 4; i++) { await page.waitForTimeout(i ? 200 : 100); rb.push(await page.screenshot({ clip: { x: 560, y: 560, width: 460, height: 320 } })); }
-    await page.waitForTimeout(500); rb.push(await page.screenshot({ clip: { x: 560, y: 560, width: 460, height: 320 } })); rb.push(await page.screenshot({ clip: { x: 560, y: 560, width: 460, height: 320 } }));
+    await cam({ pos: [4, 4.6, 11.4], look: [4, .2, 7.4], fov: 34 }); const rb = [], CL = { x: 560, y: 260, width: 480, height: 380 };
+    for (let i = 0; i < 4; i++) { await page.waitForTimeout(i ? 200 : 100); rb.push(await page.screenshot({ clip: CL })); }
+    await page.waitForTimeout(500); rb.push(await page.screenshot({ clip: CL })); await page.waitForTimeout(400); rb.push(await page.screenshot({ clip: CL }));
     await sheet(rb, 3, 'zombies-fx-manhole.png', 1);
     const cr = await page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 100; i++) { const q = 128 + i * 20; if (f[q] && f[q + 1] === 5) return [f[q + 2], f[q + 3]]; } return null; });
+    await cam(null);
     ok(!!cr && Math.abs(cr[0] - 4) < 2.5 && cr[1] > 3, `a crawler came up at the manhole ${cr ? cr.map((v) => v.toFixed(1)) : 'never'}`);
   }
   if (B.log.length) console.log(B.log.join('\n'));

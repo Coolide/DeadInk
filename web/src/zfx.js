@@ -75,7 +75,7 @@ export function createZombiesFx(ctx) {
     frame(dt, f) {
       const t = ctx.clock(); ensureWash();
       // the siren: red at the edges of the screen and in the fog while the pack is out, easing in and out
-      const on = f[Z2] > .5 && window.DEADINK && window.DEADINK.mode === 'play' ? 1 : 0;   // (not on the title screen, where the demo game may reach a dog round) dog += (on - dog) * Math.min(1, dt * (on ? 1.6 : .9)); if (dog < .003 && !on) dog = 0;
+      const on = f[Z2] > .5 && window.DEADINK && window.DEADINK.mode === 'play' ? 1 : 0; dog += (on - dog) * Math.min(1, dt * (on ? 1.6 : .9)); if (dog < .003 && !on) dog = 0;   // (not on the title screen, where the demo game may reach a dog round)
       const pulse = .55 + .45 * Math.sin(t * 3.8); if (wash) wash.style.opacity = (dog * (.55 + .45 * pulse)).toFixed(3); setFog(dog > 0 ? dog * (.1 + .16 * pulse) : 0);
       for (let i = blasts.length - 1; i >= 0; i--) { const b = blasts[i]; b.t += dt; if (b.t > BLAST_T) blasts.splice(i, 1); }
       for (let i = howls.length - 1; i >= 0; i--) { const h = howls[i]; h.t += dt; if (h.t > .9) howls.splice(i, 1); }
