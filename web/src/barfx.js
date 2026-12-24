@@ -19,7 +19,7 @@ const markOf = (f, j) => { const v = f[BARX.MARK + (j / 3 | 0)] | 0, d = j % 3; 
 
 // ---------------------------------------------------------------- the wood: one atlas, 2 columns x 4 rows of 192 x 40 px cells. Cells 0 to 3 are plank looks, 4 is the post and brace wood.
 const CW = 192, CH = 40;
-const cellUV = (c) => [(c % 2) * .5, 1 - (Math.floor(c / 2) + 1) * .25];
+const cellUV = (c) => [(c % 2) * .5, 1 - (Math.floor(c / 2) + 1) * .25], CELLS = [0, 1, 2, 3, 4].map(cellUV);
 function paintCell(g, cx, cy, c, R) {
   const ox = cx * CW, oy = cy * CH, face = [['#7a5634', '#4a301c'], ['#86683f', '#523a20'], ['#6c4c30', '#42291a'], ['#765a3a', '#4a3320'], ['#5a4128', '#33200f']][c];
   g.fillStyle = '#a58660'; g.fillRect(ox, oy, CW, 4);                      // the top edge, worn pale
@@ -59,7 +59,7 @@ function makeInst(geo, material, cap, scene) {
   const g = geo.clone(), iuv = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); iuv.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iUv', iuv);
   const im = new THREE.InstancedMesh(g, material, cap); im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const white = new THREE.Color(1, 1, 1); for (let i = 0; i < cap; i++) im.setColorAt(i, white); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(im); let n = 0; const col = new THREE.Color();
-  return { im, begin() { n = 0; }, add(mx, cell, k = 1) { if (n >= cap) return; im.setMatrixAt(n, mx); const [u, v] = cellUV(cell); iuv.array[n * 2] = u; iuv.array[n * 2 + 1] = v; im.setColorAt(n, col.setRGB(k, k * .97, k * .93)); n++; }, end() { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; iuv.needsUpdate = true; im.instanceColor.needsUpdate = true; }, get n() { return n; } };
+  return { im, begin() { n = 0; }, add(mx, cell, k = 1) { if (n >= cap) return; im.setMatrixAt(n, mx); const uv = CELLS[cell]; iuv.array[n * 2] = uv[0]; iuv.array[n * 2 + 1] = uv[1]; im.setColorAt(n, col.setRGB(k, k * .97, k * .93)); n++; }, end() { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; iuv.needsUpdate = true; im.instanceColor.needsUpdate = true; }, get n() { return n; } };
 }
 const glowTex = () => tex(64, 64, (g) => { const q = g.createRadialGradient(32, 38, 2, 32, 34, 34); q.addColorStop(0, 'rgba(255,196,110,1)'); q.addColorStop(.45, 'rgba(255,128,48,.62)'); q.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }, { soft: true, mip: false });
 
@@ -220,18 +220,18 @@ export function createBarricadeFx(ctx) {
       if (b < NP && n > n0 && fitp < 1) { const p = plankPos(W, b, V), side = (n % 2 ? -1 : 1) * W.L * .42, q = at(W, W.c + side, p.y, .08, new THREE.Vector3()); nails(q.x, q.y, q.z, 5); dust(q.x, q.y, q.z, 1, .4); }
     }
     lastHold = hold; lastFitp = fitp;
-    hammerFrame(dt, hold, fitp);
+    hammerFrame(dt, hold, fitp, f);
   }
   // ---- the hero hammers: a hammer in the right hand while E is held at a window, the arm winds up and strikes three times per board (the hits above are tied to the same beat)
   let hammer = null;
-  function hammerFrame(dt, hold, fitp) {
+  function hammerFrame(dt, hold, fitp, f) {
     const h = ctx.hero; if (!h || !h.arm) return;
     if (!hammer) {
       hammer = group(null); new Build().ink('#6a4a2a').box(.032, .30, .032, 0, -.15, 0).mesh(mat({}), hammer); new Build().ink('#7a7e8e').box(.07, .06, .15, 0, -.31, .0).ink('#a6aabc').box(.075, .02, .16, 0, -.34, 0).mesh(mat({ env: .3 }), hammer);
       hammer.visible = false; h.arm.R.hand.add(hammer); hammer.position.set(0, -.06, .03); hammer.rotation.set(-1.25, 0, 0);
     }
     if (hammer.parent !== h.arm.R.hand) h.arm.R.hand.add(hammer);
-    const on = hold > 0 && (ctx.f[H.STATE] | 0) === 1; hammer.visible = on; if (!on) return;
+    const on = hold > 0 && (f[H.STATE] | 0) === 1; hammer.visible = on; if (!on) return;
     const u = (fitp * 3) % 1, wind = u < .6 ? ease(u / .6) : 1 - clamp01((u - .6) / .12), hit = u > .6 && u < .8 ? Math.sin(clamp01((u - .6) / .2) * Math.PI) : 0;
     h.reach('R', .12, .34 + .36 * wind, .30 + .26 * (1 - wind) + .04 * hit, [1, -.6, 0]); h.torso.rotation.x += .1 * (1 - wind) + .04;
   }

@@ -38,7 +38,7 @@ await set({ 12: 3, 24: 99999, 122: 1 }); await killAll();   // zones 1 to 3 open
 
 // 1. the workbench says what it needs
 await goto(17.5, -0.2); let g = await get(); const p1 = await prompt();
-check('workbench prompt with no parts', g.near[0] === 8 && /WORKBENCH 0\/4 PARTS/.test(p1), JSON.stringify({ near: g.near, p1 }));
+check('workbench prompt with no parts (round 6: the barricade kit is offered while the generator cannot be built)', g.near[0] === 50 && /CRAFT BARRICADE KIT/.test(p1), JSON.stringify({ near: g.near, p1 }));
 console.log('  base panel:', await bhud()); await shot('b01-bench-empty.png');
 // 2. the four parts lie on the ground, each its own model
 await goto(-6, 3.2, {}, 300); for (let i = 0; i < 4; i++) await part(i, i, -9.5 + i * 1.7, 1.2);
