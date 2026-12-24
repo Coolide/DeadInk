@@ -34,10 +34,10 @@ const bhud = () => page.evaluate(() => { const b = document.getElementById('bhud
 
 await page.goto(`${base}/web/game.html?q=1`); await page.waitForFunction(() => window.DEADINK, null, { timeout: 90000 });
 await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.mouse.move(1100, 450);
-await set({ 12: 2, 24: 99999 }); await killAll();   // zones 1 and 2 open, no waves
+await set({ 12: 3, 24: 99999, 122: 1 }); await killAll();   // zones 1 to 3 open (the dispenser is in zone 3), no waves, the workbench powered (the hold-to-power itself is tested by tools/stations.mjs)
 
 // 1. the workbench says what it needs
-await goto(-12, 7.2); let g = await get(); const p1 = await prompt();
+await goto(17.5, -0.2); let g = await get(); const p1 = await prompt();
 check('workbench prompt with no parts', g.near[0] === 8 && /WORKBENCH 0\/4 PARTS/.test(p1), JSON.stringify({ near: g.near, p1 }));
 console.log('  base panel:', await bhud()); await shot('b01-bench-empty.png');
 // 2. the four parts lie on the ground, each its own model
@@ -46,7 +46,7 @@ await page.waitForTimeout(500); await shot('b02-parts-on-ground.png');
 // walking over them picks them up one at a time
 for (let i = 0; i < 4; i++) { await goto(-9.5 + i * 1.7, 1.2, {}, 250); g = await get(); }
 check('all four parts picked up', g.parts === 15, 'mask ' + g.parts);
-await goto(-12, 7.2, {}, 700); const p2 = await prompt(); check('workbench offers to build the generator', /BUILD GENERATOR/.test(p2), p2); await shot('b03-bench-ready.png');
+await goto(17.5, -0.2, {}, 700); const p2 = await prompt(); check('workbench offers to build the generator', /BUILD GENERATOR/.test(p2), p2); await shot('b03-bench-ready.png');
 await tap('KeyE'); g = await get(); check('E builds the generator and the parts are used up', g.gen === 1 && g.parts === 0, 'gen ' + g.gen + ' parts ' + g.parts);
 await page.waitForTimeout(700); await shot('b04-bench-built.png');
 // 3. carry it to the pad and install it
@@ -56,7 +56,7 @@ await tap('KeyE', 150); await page.waitForTimeout(150); await shot('b07-generato
 check('generator installed with 300 hp, sabotage timer 45 to 70 s', g.gen === 2 && g.genhp === 300 && g.sabt >= 40 && g.sabt <= 70, JSON.stringify({ gen: g.gen, hp: g.genhp, sabt: g.sabt })); await shot('b08-generator-running.png');
 await tap('KeyE'); g = await get(); check('installing is one time only', g.gen === 2 && g.genhp === 300);
 // 4. buy kits and crates
-await goto(-15, 7.2, { 7: 10000 }, 700); const p4 = await prompt(); check('dispenser prompt', g && /TURRET KIT/.test(p4), p4); await shot('b09-dispenser.png');
+await goto(26.0, 2.5, { 7: 10000 }, 700); const p4 = await prompt(); check('dispenser prompt', g && /TURRET KIT/.test(p4), p4); await shot('b09-dispenser.png');
 await tap('KeyE'); await tap('KeyE'); g = await get(); check('two kits for 3,000 coins', g.kits === 2 && g.coins === 7000, JSON.stringify({ kits: g.kits, coins: g.coins }));
 await goto(2, 7.2, {}, 700); await tap('KeyE'); await tap('KeyE'); await tap('KeyE'); g = await get(); check('three ammo crates for 1,050 coins', g.crates === 3 && g.coins === 5950, JSON.stringify({ crates: g.crates, coins: g.coins })); await shot('b10-ammo-kiosk.png');
 // 5. place two turrets: a red ghost where it cannot go, a green one where it can
@@ -111,8 +111,8 @@ const SND = ['turret', 'turret_empty', 'place', 'wire', 'bench', 'part', 'gen_st
 const sn = await page.evaluate((names) => { const s = window.DEADINK.sound, miss = names.filter((n) => !s.bufs[n]); let err = null; try { for (const n of names) s.play(n, { pan: .2 }); } catch (e) { err = String(e); } return { ready: s.ready, missing: miss.length, of: names.length, err }; }, SND);
 check('playing sound names that do not exist is harmless', sn.err === null, JSON.stringify(sn));
 // every event id 40 to 59 goes through the shell handler without an error, and ids outside that range are left alone
-const evs = await page.evaluate(() => { const b = window.DEADINK.bfx, out = []; for (let t = 38; t <= 61; t++) { try { out.push(b.event(t, 7, 3, 1, 1, 1) ? 1 : 0); } catch (e) { out.push('ERR ' + t + ' ' + e.message); } } return out; });
-check('events 40 to 59 are handled, 38, 39, 60, 61 are not', evs.every((v, i) => (i + 38 >= 40 && i + 38 <= 59 ? v === 1 : v === 0)), JSON.stringify(evs));
+const evs = await page.evaluate(() => { const b = window.DEADINK.bfx, out = []; for (let t = 38; t <= 65; t++) { try { out.push(b.event(t, 7, 3, 1, 1, 1) ? 1 : 0); } catch (e) { out.push('ERR ' + t + ' ' + e.message); } } return out; });
+check('events 40 to 64 are handled (base and stations), 38, 39 and 65 are not', evs.every((v, i) => (i + 38 >= 40 && i + 38 <= 64 ? v === 1 : v === 0)), JSON.stringify(evs));
 console.log('final panel:', await bhud());
 const perf = await page.evaluate(() => ({ fps: window.DEADINK.fps, ms: window.__ms })); console.log('fps', JSON.stringify(perf));
 console.log(log.length ? 'LOG:\n  ' + log.join('\n  ') : 'no console errors');

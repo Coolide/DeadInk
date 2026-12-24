@@ -118,7 +118,7 @@ check('the slot shows three stars, all gold at level 3, and the name says PAP II
 
 // ---------------------------------------------------------------- 4. Pack-a-Punch machine: three levels, then maxed
 console.log('--- Pack-a-Punch machine');
-await prep(39.6, -8.7, { [H.COINS]: 20000, [H.GUN]: 1, [64]: 1, [H.LEVEL]: 0, [73]: 0 }); await page.waitForTimeout(500);
+await prep(39.6, -8.7, { [H.COINS]: 20000, [H.GUN]: 1, [64]: 1, [H.LEVEL]: 0, [73]: 0, [121]: 1 }); await page.waitForTimeout(500);   // [121]: Pack-a-Punch powered (it starts dead, see tools/stations.mjs)
 const pap = []; for (let i = 0; i < 4; i++) { const c = (await getS([H.COINS]))[0]; await tap('KeyE'); await page.waitForTimeout(200); const [lv, c2, fl] = await getS([H.LEVEL, H.COINS, H.NEARFLAG]); pap.push([lv, c - c2, fl]); if (i === 2) { await page.waitForTimeout(1200); await shot('c11-pap3-banner.png'); } }
 console.log(' (level, coins paid, near flag):', JSON.stringify(pap));
 check('PaP: 2500, 5000, 10000 coins to levels 1, 2, 3, then maxed and free', JSON.stringify(pap.map((p) => [p[0], p[1]])) === JSON.stringify([[1, 2500], [2, 5000], [3, 10000], [3, 0]]) && pap[3][2] === 4, JSON.stringify(pap));

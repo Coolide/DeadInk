@@ -505,6 +505,7 @@ test "Pack-a-Punch has three levels: 2.2x, 3.6x and 5.5x damage for 2500, 5000 a
     assert close(pap_price(2.0), 10000.0)
     let s = new_state()
     init(mut s, 6); lab(mut s)
+    stn_power_all(mut s)
     s[H_COINS] = 20000.0
     kiosk_at(mut s, 3.0, 0.0)
     s[H_IN_USE] = 1.0; step(mut s, 0.016); s[H_IN_USE] = 0.0; step(mut s, 0.016)
@@ -1089,7 +1090,8 @@ test "caliber adds 10 percent damage, fire rate takes 7 percent off the cooldown
     w[H_IN_USE] = 1.0; step(mut w, 0.016); w[H_IN_USE] = 0.0; step(mut w, 0.016)
     assert w[H_HP] == 120.0
     assert w[H_MAXHP] == 120.0
-    // Juggernog keeps the armor
+    // Juggernog keeps the armor (a powered machine sells)
+    stn_power_all(mut w)
     w[IB] = 1.0
     w[IB + 3] = 1.0
     w[H_COINS] = 5000.0

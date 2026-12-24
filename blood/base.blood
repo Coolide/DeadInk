@@ -610,7 +610,7 @@ fn base_shop(mut s: [f32], o: u64, press: bool) {
             }
         }
     } else if kind == 8 {
-        // the workbench: nothing to do once the generator exists
+        // the workbench: stations_gate() has already stopped us unless it is powered (hold E, stations.blood). Nothing to do once the generator exists
         if s[H_GEN] < 0.5 {
             let n: u64 = base_part_count(s)
             let ready: bool = n == 4
@@ -686,11 +686,12 @@ fn base_pad_shop(mut s: [f32], o: u64, press: bool) {
 }
 
 // ---------------------------------------------------------------- tests
-/// The four things the shell lists on the south wall: dispenser (-15, 7.9), ammo crate (2, 7.9), workbench (-12, 7.9) and the generator pad (7.5, 6.3).
+/// The four things the shell lists: dispenser (zone 3, a free-standing kiosk in the street, used from (26.0, 2.5)), ammo crate (zone 2, south wall, 2, 7.9), workbench (zone 2, a free-standing bench in the street, used from (17.5, -0.1)) and the generator pad (zone 2, 7.5, 6.3).
+/// (Not at the east end of zone 3: gate 3 opens by itself for anyone within 2.6 m of x 36 who can pay, so a hero buying a kit there would pay for the gate too.)
 fn base_world(mut s: [f32]) {
     let k: [f32; 4] = [6.0, 7.0, 8.0, 9.0]
-    let px: [f32; 4] = [-15.0, 2.0, -12.0, 7.5]
-    let pz: [f32; 4] = [7.9, 7.9, 7.9, 6.3]
+    let px: [f32; 4] = [26.0, 2.0, 17.5, 7.5]
+    let pz: [f32; 4] = [2.5, 7.9, -0.1, 6.3]
     for i in 0..4 {
         let o: u64 = IB + (30 + i) * IS
         s[o] = k[i]
@@ -847,8 +848,9 @@ test "the workbench builds the generator only with all four parts" {
     let s = new_state()
     init(mut s, 36)
     base_arena(mut s)
-    s[H_PX] = -12.0
-    s[H_PZ] = 7.0
+    stn_power_all(mut s)
+    s[H_PX] = 17.5
+    s[H_PZ] = 1.0
     s[H_PARTS] = 7.0
     base_press_e(mut s)
     assert s[H_GEN] == 0.0
@@ -1507,8 +1509,8 @@ test "the turret dispenser and the ammo crate: prices, and the limits of four tu
     init(mut s, 62)
     base_arena(mut s)
     s[H_COINS] = 20000.0
-    s[H_PX] = -15.0
-    s[H_PZ] = 7.0
+    s[H_PX] = 26.0
+    s[H_PZ] = 3.0
     base_press_e(mut s)
     assert s[H_KITS] == 1.0
     assert s[H_COINS] == 18500.0

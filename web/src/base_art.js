@@ -3,6 +3,7 @@
 // Everything faces +z and stands on y = 0 at its own origin. The shell (basefx.js) places and animates them.
 import { THREE, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, group, person, CLOTH, hex } from '../kit/ps2.js';
 import { bevel, disc, darker, woodT } from './props.js';
+import { noPowerTag } from './items.js';
 
 const M = {}; const memo = (k, f) => (M[k] ||= f());
 const TAU = Math.PI * 2;
@@ -126,14 +127,22 @@ export function makeGenerator(parent) {
 }
 
 // ---------------------------------------------------------------- the workbench: a wooden top on steel legs, a vice, tools, a work lamp, a lit sign that counts the parts
-const signT = (mask, mode, n) => {   // mode: 0 collecting, 1 all four found, 2 the generator is built
+const signT = (mask, mode, n, pw = 1) => {   // mode: 0 collecting, 1 all four found, 2 the generator is built, 3 no power yet (pw: the power so far, 0 to 1; eight bars)
   const draw = (g, w, h) => {
+    if (mode === 3) {
+      const lit = Math.floor(pw * 8 + 1e-6), part = pw * 8 - lit;
+      rect(g, 0, 0, w, h, '#161320'); rect(g, 2, 2, w - 4, h - 4, '#1e1a2a'); shade(g, 2, 2, w - 4, 22, 'rgba(255,255,255,.1)', 'rgba(255,255,255,0)');
+      words(g, pw > 0.001 ? 'POWERING' : 'NO POWER', w / 2, 13, 17, pw > 0.001 ? '#ffd23a' : '#ff6a4a', { max: w - 14, glow: pw > 0.001 ? '#ff9a30' : '#ff2a1a' });
+      for (let i = 0; i < 8; i++) { const x = 9 + i * 14, on = i < lit, half = i === lit && part > .05; rect(g, x, 27, 11, 18, '#05040c'); rect(g, x + 1, 28, 9, 16, on ? '#ffd23a' : '#2a2638'); if (half) rect(g, x + 1, 44 - Math.round(16 * part), 9, Math.round(16 * part), '#a8861c'); if (on) rect(g, x + 1, 28, 9, 4, 'rgba(255,255,255,.45)'); }
+      words(g, 'HOLD E', w / 2, 51, 8, '#c8c0d4', { max: 60 });
+      return;
+    }
     const ready = mode === 1, built = mode === 2;
     rect(g, 0, 0, w, h, '#161320'); rect(g, 2, 2, w - 4, h - 4, ready ? '#3a2a10' : built ? '#10301c' : '#242036'); shade(g, 2, 2, w - 4, 22, 'rgba(255,255,255,.14)', 'rgba(255,255,255,0)');
     words(g, ready ? 'BUILD GENERATOR' : built ? 'GENERATOR BUILT' : 'WORKBENCH ' + n + '/4', w / 2, 13, ready || built ? 15 : 17, ready ? '#ffd23a' : built ? '#9fffb0' : '#fff6dc', { max: w - 14, glow: ready ? '#ff9a30' : undefined });
     for (let i = 0; i < 4; i++) { const x = 16 + i * 32, on = ready || built || (mask >> i) & 1; rect(g, x - 11, 26, 24, 22, on ? '#3a3a20' : '#1a1826'); g.strokeStyle = on ? '#ffd23a' : '#4a4660'; g.lineWidth = 2; g.strokeRect(x - 10, 27, 22, 20); partGlyph(g, i, x + 1, 37, on ? 1 : 0); }
   };
-  return { draw, key: mask + ':' + mode + ':' + n };
+  return { draw, key: mask + ':' + mode + ':' + n + ':' + (mode === 3 ? Math.floor(pw * 32) : 0) };
 };
 /** A tiny icon of part i (0 engine, 1 coil, 2 pistons, 3 fuel tank) for signs; lit = coloured, else grey. */
 export function partGlyph(g, i, cx, cy, lit) {
@@ -165,13 +174,15 @@ export function makeWorkbench(parent) {
   // the sign leans out towards the camera like the machines' marquees
   const sg = group(g, .05, 1.34, -.46); sg.rotation.x = -.5; const canvasT = tex(128, 56, signT(0, 0, 0).draw, { cap: 128 });
   bevel(new Build().ink('#2a2632'), 1.36, .66, .08, 0, 0, 0, .03).mesh(plainM(), sg);
-  new Build().ink('#ffffff').quad([-.62, -.28, .045], [.62, -.28, .045], [.62, .28, .045], [-.62, .28, .045]).mesh(mat({ map: canvasT, glow: 1.0 }), sg);
-  new Build().ink('#ffffff').quad([.62, -.28, -.045], [-.62, -.28, -.045], [-.62, .28, -.045], [.62, .28, -.045]).mesh(mat({ map: canvasT, glow: .5 }), sg);
+  const signM = [mat({ map: canvasT, glow: 1.0 }), mat({ map: canvasT, glow: .5 })];   // the shell dims them while the bench has no power
+  new Build().ink('#ffffff').quad([-.62, -.28, .045], [.62, -.28, .045], [.62, .28, .045], [-.62, .28, .045]).mesh(signM[0], sg);
+  new Build().ink('#ffffff').quad([.62, -.28, -.045], [-.62, -.28, -.045], [-.62, .28, -.045], [.62, .28, -.045]).mesh(signM[1], sg);
   const legs2 = new Build().ink('#3a3448'); legs2.beam([-.55, -.3, 0], [-.55, -.6, -.2], .04, .04).beam([.55, -.3, 0], [.55, -.6, -.2], .04, .04); legs2.mesh(steelM(), sg);
   let last = '';
-  const sign = { update(mask, mode, n) { const s = signT(mask, mode, n); if (s.key === last) return; last = s.key; const cv = canvasT.image, c = cv.getContext('2d'); s.draw(c, cv.width, cv.height); canvasT.needsUpdate = true; } };
+  const sign = { update(mask, mode, n, pw = 1) { const s = signT(mask, mode, n, pw); if (s.key === last) return; last = s.key; const cv = canvasT.image, c = cv.getContext('2d'); s.draw(c, cv.width, cv.height); canvasT.needsUpdate = true; } };
   const rack = [0, 1, 2, 3].map((i) => { const pg = partModel(i, g); pg.scale.setScalar(.55); pg.position.set(-.55 + i * .42, 1.2, .1); pg.visible = false; return pg; });
-  return { g, sign, lamp: lampB, rack };
+  const tag = noPowerTag(g, 1.15); tag.position.set(.62, 1.62, .56);   // hangs on the front of the bench until it has power (stationsfx.js drops it)
+  return { g, sign, lamp: lampB, rack, signM, tag };
 }
 
 // ---------------------------------------------------------------- the generator pad: a hazard-striped plate set into the street, with a pulsing outline
