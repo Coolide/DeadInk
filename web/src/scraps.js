@@ -11,7 +11,7 @@ export function makeScraps(scene, n = 84) {
   for (let i = 0; i < n; i++) {
     // most lie near the walls and in the corners, like real litter; some in the open
     const edge = R() < .55, x = rr(-18.8, 47.5), z = edge ? (R() < .5 ? rr(-9.9, -8.2) : rr(8.3, 9.8)) : rr(-8.5, 8.5);
-    S.push({ x, z, y: .045, vx: 0, vy: 0, vz: 0, rot: rr(0, 6.28), spin: 0, tilt: 0, ph: rr(0, 6.28), up: false, w: rr(.1, .15), d: rr(.07, .11) });
+    S.push({ x, z, y: .055, vx: 0, vy: 0, vz: 0, rot: rr(0, 6.28), spin: 0, tilt: 0, ph: rr(0, 6.28), up: false, w: rr(.1, .15), d: rr(.07, .11) });
     const t = sw[i % 4]; U.set([t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]], i * 8); for (let k = 0; k < 4; k++) N.set([0, 1, 0], i * 12 + k * 3); I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   }
   const g = new THREE.BufferGeometry(), pa = new THREE.BufferAttribute(P, 3); pa.setUsage(THREE.DynamicDrawUsage);
@@ -39,7 +39,7 @@ export function makeScraps(scene, n = 84) {
       }
       s.vy = Math.max(-.7, s.vy - 6.5 * dt); const k = Math.exp(-1.6 * dt); s.vx *= k; s.vz *= k;                                                         // light: it floats down, it does not fall
       s.ph += dt * 11; s.x += (s.vx + Math.sin(s.ph * .7) * .5) * dt; s.z += (s.vz + Math.cos(s.ph * .6) * .4) * dt; s.y += s.vy * dt; s.rot += s.spin * dt; s.spin *= Math.exp(-.7 * dt); s.tilt = Math.sin(s.ph) * (.9 * Math.min(1, s.y * 3 + .1));
-      if (s.y <= .045 && s.vy < 0) { s.y = .045; s.up = false; s.tilt = 0; s.vx = s.vz = s.vy = 0; live--; s.x = Math.max(-19, Math.min(48.4, s.x)); s.z = Math.max(-9.9, Math.min(9.9, s.z)); }
+      if (s.y <= .055 && s.vy < 0) { s.y = .055; s.up = false; s.tilt = 0; s.vx = s.vz = s.vy = 0; live--; s.x = Math.max(-19, Math.min(48.4, s.x)); s.z = Math.max(-9.9, Math.min(9.9, s.z)); }
       write(i); dirty = true;
     }
     if (dirty) pa.needsUpdate = true;
