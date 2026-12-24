@@ -16,6 +16,8 @@ import { batchStatic } from './batch.js';
 import { lego } from './lego.js';
 import { voice } from './voice.js';
 import { chars } from './chars.js';
+import { heroTick } from './heroes.js';
+import { createCharCard } from './charcard.js';
 import { LEARN_PAGES, LEARN_TITLES, learnPage as renderLearn, sketchify, chevron } from './learn.js';
 import { H, HR5, ZB, ZN, ZS, BB, BN, BS, PB, PN, PS, EB, ES, EV, GUN_NAMES, GUN_LABEL, PERKS, BOSSES, CB, CN, CS, IB, IN, IS, WIN_X, WEST_Z, HOLE_X, GATE_X, GATE_PRICE, ZONE_NAMES, ZONE_SUB, ZONE_COUNT, zoneAt } from './layout.js';
 
@@ -45,7 +47,8 @@ chars.load(); lego.init(ctx); voice.init(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); f[HR5.CHAR] = chars.selected; };
 reinit(1);
 const bloodDecals = bloodField(stage), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
-const hero = makeHero(scene); let heroGun = '';
+let hero = makeHero(scene, chars.selected), heroGun = ''; const heroes = new Map([[chars.selected, hero]]);   // one rig per survivor, built the first time it is shown
+function useHero(i) { const next = heroes.get(i) || (heroes.set(i, makeHero(scene, i)), heroes.get(i)); if (next !== hero) { hero.g.visible = false; hero = next; hero.g.visible = true; heroGun = ''; } blood.view()[HR5.CHAR] = i; }
 const _ndc = new THREE.Vector2(), aimPlane = new THREE.Plane(new V3(0, 1, 0), -1.0), ray = new THREE.Raycaster(), _hit = new V3();
 
 // ---------------------------------------------------------------- zombie, pickup and corpse pools
@@ -226,6 +229,9 @@ const TITLE_ART = `<div style="inset:0;background:radial-gradient(ellipse at 50%
  <div class="lbtn" data-learn style="left:1096px;top:664px">${BTN_KEYS('L')}<span>how it's built</span></div>
  <div class="cap sm" style="left:0;width:1600px;bottom:30px;text-align:center">wasd to move &nbsp;·&nbsp; mouse or touchpad to aim &nbsp;·&nbsp; click or space to fire &nbsp;·&nbsp; e to buy &nbsp;·&nbsp; 1 2 3 q guns &nbsp;·&nbsp; - = volume &nbsp;·&nbsp; m music &nbsp;·&nbsp; esc pause</div>`;
 el.title.innerHTML = TITLE_ART; bigTitle($('ttl'), 'DEAD INK', { width: 980 });
+// the survivor card (charcard.js): A / D or the arrows pick, a click on the survivor pokes them; the choice is saved by chars.select and reaches Blood as H.CHAR
+const card = createCharCard(el.title, { chars, active: () => mode === 'title' && !learnOpen, onChange: (i, user, poke) => { if (!poke) { if (user) chars.select(i); useHero(i); } if (user) try { if (typeof voice.preview === 'function') voice.preview(i); } catch (e) { console.warn('voice preview failed', e); } } });
+card.show(chars.selected);
 // ---- "how it's built": five short pages, with calm music (Blood's track 7) while they are open
 const navBtn = (d) => `<span class="sbtn skb" data-nav="${d}" data-skb="#f1eddf">${chevron(d)}</span>`;
 el.learn.innerHTML = `<div style="inset:0;background:radial-gradient(ellipse at 50% 40%,#150d11,#06030a)"></div>
@@ -248,6 +254,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (learnOpen) { if (e.code === 'ArrowRight' || e.code === 'KeyD') showLearnPage(learnPage + 1); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') showLearnPage(learnPage - 1); else if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyL' || e.code === 'Enter') closeLearn(); if (e.code !== 'KeyM' && e.code !== 'Minus' && e.code !== 'Equal') return; }
   else if (e.code === 'KeyL' && mode === 'title') { openLearn(); return; }
+  if (mode === 'title' && !learnOpen) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') card.step(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') card.step(1); }
   if (e.code === 'Enter') { if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') setPause(true); else if (mode === 'pause') setPause(false); }
   if (e.code === 'KeyF' && mode === 'play') { autoFire = !autoFire; msgLock = performance.now() + 1100; say(autoFire ? 'auto-fire on' : 'auto-fire off'); }
@@ -262,7 +269,7 @@ addEventListener('keyup', (e) => { if (MK[e.code]) keys[MK[e.code]] = false; if 
 addEventListener('wheel', (e) => { if (mode === 'play') pend.sw = e.deltaY > 0 ? 4 : 5; }, { passive: true });
 const toRoot = (e) => { const r = root.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * 1600; mouse.y = (e.clientY - r.top) / r.height * 900; mouse.moved = true; el.cross.style.left = mouse.x + 'px'; el.cross.style.top = mouse.y + 'px'; };
 addEventListener('pointermove', toRoot);
-addEventListener('pointerdown', (e) => { toRoot(e); const hit = e.target.closest && e.target.closest('[data-nav],[data-back],[data-learn],a'); if (hit) { if (hit.dataset.nav) showLearnPage(learnPage + +hit.dataset.nav); else if ('back' in hit.dataset) closeLearn(); else if ('learn' in hit.dataset) openLearn(); return; } if (learnOpen) return; if (e.target.closest && e.target.closest('.vol')) return; if (e.button === 0) { mouse.down = true; if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); } });
+addEventListener('pointerdown', (e) => { toRoot(e); const hit = e.target.closest && e.target.closest('[data-nav],[data-back],[data-learn],[data-cstep],[data-cpick],[data-cpoke],a'); if (hit) { if (hit.dataset.nav) showLearnPage(learnPage + +hit.dataset.nav); else if ('back' in hit.dataset) closeLearn(); else if ('learn' in hit.dataset) openLearn(); else if (mode === 'title' && !learnOpen) card.click(hit.dataset); return; } if (learnOpen) return; if (e.target.closest && e.target.closest('.vol,.chcard')) return; if (e.button === 0) { mouse.down = true; if (mode === 'title') startGame(); else if (mode === 'over' && overReady) startGame(); else if (mode === 'pause') setPause(false); } });
 addEventListener('pointerup', () => { mouse.down = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => { mouse.down = false; tabHeld = false; for (const k in keys) keys[k] = false; if (mode === 'play') setPause(true); });
@@ -496,7 +503,7 @@ function heroFx(f, dt) {
 function updateHero(f, dt) {
   heroFx(f, dt);
   const kind = GUN_NAMES[f[H.TLEFT] > 0 ? f[H.TGUN] | 0 : f[H.GUN] | 0]; if (kind !== heroGun) { heroGun = kind; equip(hero, kind); }
-  const moving = Math.hypot(f[H.PVX], f[H.PVZ]) > .8; (moving ? poseRun : poseShoot)(hero, clockT * 2.4, 0);
+  const moving = Math.hypot(f[H.PVX], f[H.PVZ]) > .8; (moving ? poseRun : poseShoot)(hero, clockT * 2.4, 0); heroTick(hero, clockT * 2.4, Math.hypot(f[H.PVX], f[H.PVZ]));
   hero.torso.rotation.x += f[H.RECOIL] * .12; hero.g.position.set(f[H.PX], 0, f[H.PZ]); hero.g.rotation.y = f[H.FACE]; hero.g.visible = !(f[H.HURT] > 0 && Math.floor(clockT * 22) % 2 === 0); shadows.add(f[H.PX], f[H.PZ], .85);
 }
 let ammoMax = 1, lastGunId = -1, lastCombo = 1, lastHp = -1, lastWaveShown = -1, lastSlots = '', lastPerks = '';
@@ -607,6 +614,7 @@ function frame(ts) {
   crowd.end();   // the crowd's matrices and tints go to the GPU (crowd.js)
   // render
   const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
+  if (mode === 'title') card.frame(clockT, dt);   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
   if (showAim) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
@@ -670,5 +678,6 @@ mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); win
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });
+Object.assign(window.DEADINK, { chars, card, heroes }); Object.defineProperty(window.DEADINK, 'hero', { get: () => hero });   // tools/chars.mjs
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen
