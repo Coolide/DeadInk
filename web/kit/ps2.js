@@ -75,7 +75,7 @@ vec4 snapPos(vec4 p, vec3 v, vec3 n){
 }
 // how far (in pixels) snapPos moved the vertex over the screen: the fragment shader moves the texture lookup back by the same amount (first order, through the screen derivatives), so the picture on a
 // surface stays glued to the real surface while its outline still snaps (no texture swim: a texel under a pixel used to change whenever a neighbouring vertex hopped to the next pixel)
-vec2 snapD(vec4 p){ if (p.w <= 0.) return vec2(0.); vec2 t = p.xy / p.w * uSnap; return floor(t + .5) - t; }\n`;
+vec2 snapD(vec4 p){ if (p.w <= 0. || uSnap.x > 8192.) return vec2(0.); vec2 t = p.xy / p.w * uSnap; return floor(t + .5) - t; }\n`;
 const LIGHT = SNAP + `uniform vec3 uAmbT,uAmbB,uKeyD,uKeyC,uFill,uEye; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}]; uniform vec4 uDP[${ND}]; uniform vec3 uDC[${ND}];
 vec3 pt(vec4 P, vec3 C, vec3 w, vec3 n){ vec3 d = P.xyz - w; float r = length(d) + .001, a = max(0., 1. - r / P.w); return C * a * a * (.28 + .72 * max(0., dot(n, d / r))); }
 vec3 flash(vec3 w, vec3 n){ vec3 L = vec3(0.); for (int i = 0; i < ${ND}; i++) L += pt(uDP[i], uDC[i], w, n); return L; }\n`;

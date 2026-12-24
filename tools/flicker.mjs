@@ -57,9 +57,9 @@ await page.evaluate(() => {
   };
   fl.freeze = (on) => { window.__fts = on ? window.__lastTs : null; };
   // capture n frames; the camera (if given) starts at cam and moves by (dx, dz) metres per frame
-  fl.run = (n, cam, dx, dz) => new Promise((res) => {
+  fl.run = (n, cam, dx, dz, dtMs = 0) => new Promise((res) => {
     fl.frames = []; fl.ids = []; fl.cams = []; let i = 0; const D = window.DEADINK, put = (k) => { if (cam) D.camera({ pos: [cam.pos[0] + dx * k, cam.pos[1], cam.pos[2] + dz * k], look: [cam.look[0] + dx * k, cam.look[1], cam.look[2] + dz * k], fov: cam.fov }); };
-    put(0); const cb = () => { fl.cams.push(window.DEADINK.stage.cam.position.x); fl.frames.push(grab()); if (fl.useIds) fl.ids.push(fl.idGrab()); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
+    put(0); const cb = () => { if (dtMs && window.__fts != null) window.__fts += dtMs; fl.cams.push(window.DEADINK.stage.cam.position.x); fl.frames.push(grab()); if (fl.useIds) fl.ids.push(fl.idGrab()); i++; if (i < n) { put(i); raf(cb); } else res(n); }; raf(cb);
   });
   fl.analyse = (T, tile = 16) => {
     const F = fl.frames, n = F.length, W = fl.W, H = fl.H, N = W * H, spikes = new Uint16Array(N), diffs = new Uint16Array(N);
@@ -70,7 +70,7 @@ await page.evaluate(() => {
     if (fl.ids.length === n) for (let t = 1; t < n - 1; t++) { const a = fl.ids[t - 1], b = fl.ids[t], c = fl.ids[t + 1]; for (let i = 0; i < N; i++) if (a[i] === c[i] && b[i] !== a[i]) { idf[i]++; const k = (a[i] >>> 16) + '|' + (b[i] >>> 16) + (a[i] >>> 16 === b[i] >>> 16 ? '|self' : ''); let e = pairs.get(k); if (!e) pairs.set(k, e = { a: a[i] >>> 16, b: b[i] >>> 16, n: 0, vis: 0, px: i, va: a[i] & 65535, vb: b[i] & 65535 }); e.n++; if (spikes[i]) { e.vis++; e.px = i; e.va = a[i] & 65535; e.vb = b[i] & 65535; } } }
     const swimBy = new Map();
     for (let i = 0; i < N; i++) { if (idf[i]) flips++; if (spikes[i] && idf[i]) vis++; else if (spikes[i]) { swim++; if (fl.ids.length === n) { const o = fl.ids[(n / 2) | 0][i] >>> 16; swimBy.set(o, (swimBy.get(o) || 0) + 1); } } }
-    fl.idf = idf;
+    fl.idf = idf; fl.diffs = diffs;
     let toggling = 0, events = 0, changing = 0; for (let i = 0; i < N; i++) { if (spikes[i]) { toggling++; events += spikes[i]; } if (diffs[i]) changing++; }
     const tw = Math.ceil(W / tile), th = Math.ceil(H / tile), tiles = new Uint32Array(tw * th), hot = new Int32Array(tw * th).fill(-1);
     for (let i = 0; i < N; i++) if (spikes[i]) { const x = i % W, y = (i / W) | 0, k = ((y / tile) | 0) * tw + ((x / tile) | 0); tiles[k] += spikes[i]; if (hot[k] < 0 || spikes[i] > spikes[hot[k]]) hot[k] = i; }
@@ -109,13 +109,13 @@ await page.evaluate(() => {
   // luminance and identity of one pixel over the captured frames (what a toggling pixel does, frame by frame)
   fl.series = (px, py) => { const i = py * fl.W + px; return { lum: fl.frames.map((f) => f[i]).join(' '), id: fl.ids.length ? fl.ids.map((f) => (f[i] >>> 16) + ':' + (f[i] & 65535)).join(' ') : '' }; };
   // what kind of pair is this? seam: the two triangles share an edge (one surface, pixel ownership of the seam hops); coplanar: parallel, less than 0.12 m apart, not sharing an edge (a z-fight);
-  // silhouette: different planes (an outline hops by a pixel); thin: one of them is under 0.01 m2 or 6 cm wide (sub-pixel geometry)
+  // coincident: parallel and within 1.2 cm (nothing separates them, a z-fight by construction); silhouette: different planes (an outline hops by a pixel); thin: one of them is under 0.01 m2 or 6 cm wide (sub-pixel geometry)
   fl.classify = (id1, v1, id2, v2) => { const A = fl.tri(id1, v1), B = fl.tri(id2, v2); if (!A || !B) return 'unknown';
     const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); let shared = 0; for (const p of A.c) for (const q of B.c) if (d(p, q) < 2e-3) shared++;
     const nrm = (t) => { const [a, b, c] = t.c, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; return n.map((x) => x / l); };
     const na = nrm(A), nb = nrm(B), dot = Math.abs(na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2]), sep = Math.abs(na[0] * (B.c[0][0] - A.c[0][0]) + na[1] * (B.c[0][1] - A.c[0][1]) + na[2] * (B.c[0][2] - A.c[0][2]));
     const thin = (t) => { if (t.area < .01) return true; const e = [d(t.c[0], t.c[1]), d(t.c[1], t.c[2]), d(t.c[2], t.c[0])]; return 2 * t.area / Math.max(...e) < .06; };
-    if (thin(A) || thin(B)) return 'thin'; if (shared >= 2) return 'seam'; if (dot > .99 && sep < .12) return 'coplanar'; return 'silhouette'; };
+    if (thin(A) || thin(B)) return 'thin'; if (shared >= 2) return 'seam'; if (dot > .99 && sep < .012) return 'coincident'; if (dot > .99 && sep < .12) return 'coplanar'; return 'silhouette'; };
   fl.groundAt = (px, py, raw) => { const D = window.DEADINK, cam = D.stage.cam; const e = cam.matrixWorld.elements, p = cam.projectionMatrixInverse.elements; const nx = (px + .5) / fl.W * 2 - 1, ny = -((py + .5) / fl.H * 2 - 1); const v = [nx, ny, 1, 1]; const w = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) w[r] = p[r] * v[0] + p[r + 4] * v[1] + p[r + 8] * v[2] + p[r + 12] * v[3]; const dir = [w[0] / w[3], w[1] / w[3], w[2] / w[3]]; const wd = [e[0] * dir[0] + e[4] * dir[1] + e[8] * dir[2], e[1] * dir[0] + e[5] * dir[1] + e[9] * dir[2], e[2] * dir[0] + e[6] * dir[1] + e[10] * dir[2]]; const o = [e[12], e[13], e[14]]; const t = -o[1] / wd[1]; return [o[0] + wd[0] * t, o[2] + wd[2] * t].map((v) => raw ? v : +v.toFixed(1)); };
 });
 await page.evaluate(async (ids) => { await window.__fl.idInit(); window.__fl.useIds = ids; }, !process.argv.includes('--noids'));
@@ -157,9 +157,11 @@ for (const [k, name, x] of ZONES.flatMap((z) => Array(+arg('repeat', 1)).fill(z)
   const mpp = await page.evaluate(() => { const a = window.__fl.groundAt(380, 225, true), b = window.__fl.groundAt(420, 225, true); return Math.hypot(a[0] - b[0], a[1] - b[1]) / 40; }), step = mpp * SPEED;
   if (process.argv.includes('--cams')) console.log('   groundAt', JSON.stringify(await page.evaluate(() => { const c = window.DEADINK.stage.cam; return { a: window.__fl.groundAt(380, 225, true), b: window.__fl.groundAt(420, 225, true), W: window.__fl.W, H: window.__fl.H, me: c.matrixWorld.elements.slice(0, 16).map((v) => +v.toFixed(2)), pi: c.projectionMatrixInverse.elements.map((v) => +v.toFixed(3)) }; })));
   if (process.argv.includes('--cams')) console.log('   metres per pixel at the centre', mpp.toFixed(5), 'step per frame', step.toFixed(5));
+  await page.evaluate(([n, cam]) => window.__fl.run(n, cam, 0, 0), [60, cam]);   // the game keeps 10 percent of the last frame (ghost): let the picture settle first, or the decay is counted
   await page.evaluate(([n, cam]) => window.__fl.run(n, cam, 0, 0), [+arg('stillframes', 12), cam]); const still = await page.evaluate((T) => window.__fl.analyse(T), T);
   if (process.argv.includes('--firstdiff')) { const d = await page.evaluate(() => { const f = window.__fl, L = f.frames[0], prev = f.prevFirst; f.prevFirst = L.slice(); if (!prev) return null; const W = f.W, T = 40, tiles = new Map(); let n = 0, hist = [0, 0, 0, 0]; for (let i = 0; i < L.length; i++) { const e = Math.abs(prev[i] - L[i]); if (e) { n++; hist[e < 4 ? 0 : e < 12 ? 1 : e < 30 ? 2 : 3]++; const k = ((i / W / T) | 0) + ',' + (((i % W) / T) | 0); tiles.set(k, (tiles.get(k) || 0) + 1); } } return { n, hist, top: [...tiles.entries()].sort((p, q) => q[1] - p[1]).slice(0, 8) }; }); console.log('   first frame vs the previous pass:', JSON.stringify(d)); }
-  const per = [], classes = { seam: 0, coplanar: 0, silhouette: 0, thin: 0, unknown: 0, rest: 0 }, pairMap = new Map(), swimMap = new Map(); let heat = null, hot = [];
+  if (still.changing > 0) { const w = await page.evaluate(() => { const f = window.__fl, W = f.W, T = 24, tiles = new Map(); for (let i = 0; i < f.diffs.length; i++) if (f.diffs[i]) { const k = ((i / W / T) | 0) + ',' + (((i % W) / T) | 0); let e = tiles.get(k); if (!e) tiles.set(k, e = { n: 0, i }); e.n++; } return [...tiles.entries()].sort((p, q) => q[1].n - p[1].n).slice(0, 4).map(([k, e]) => ({ k, n: e.n, x: e.i % W, y: (e.i / W) | 0 })); }); for (const t of w) { const hits = await page.evaluate(([x, y]) => window.__fl.rayAt(x, y, 2), [t.x, t.y]); console.log(`   still-changing tile ${t.k}: ${t.n} px, e.g. ${t.x},${t.y}: ` + hits.map((q) => `[#${q.id} ${q.mat} ${q.tris} tris ${q.box}]`).join(' ')); } }
+  const per = [], classes = { seam: 0, coincident: 0, coplanar: 0, silhouette: 0, thin: 0, unknown: 0, rest: 0 }, pairMap = new Map(), swimMap = new Map(); let heat = null, hot = [];
   for (let o = 0; o < SHIFTS.length; o++) {
     const c2 = { pos: [cam.pos[0] + SHIFTS[o][0], cam.pos[1], cam.pos[2] + SHIFTS[o][1]], look: [cam.look[0] + SHIFTS[o][0], cam.look[1], cam.look[2] + SHIFTS[o][1]], fov: cam.fov };
     await page.evaluate(([n, cam, dx, dz]) => window.__fl.run(n, cam, dx, dz), [NF, c2, step * .8, step * .6]); const pan = await page.evaluate((T) => window.__fl.analyse(T), T);
@@ -174,14 +176,24 @@ for (const [k, name, x] of ZONES.flatMap((z) => Array(+arg('repeat', 1)).fill(z)
       await page.screenshot({ path: join(B.root, 'shots', `fl-${k}-${name}.png`) });
     }
   }
+  // walking: the clock runs, the hero runs east for about 3 m, the camera follows. Only surfaces that fight (coplanar pairs that are not sharing an edge, and seams) are counted: thin things and outlines move honestly in this test
+  let walk = null;
+  if (process.argv.includes('--walk')) {
+    await page.evaluate(() => { window.__fl.freeze(false); window.DEADINK.camera(null); }); await goto(x, 0, 1200); await page.keyboard.down('KeyD');
+    await page.evaluate(([n]) => window.__fl.run(n, null, 0, 0), [Math.min(NF, 30)]); await page.keyboard.up('KeyD');
+    const wp = await page.evaluate((T) => window.__fl.analyse(T), T); let co = 0, se = 0;
+    for (const q of wp.pairs) { const c = await page.evaluate(([a, va, b, vb]) => window.__fl.classify(a, va, b, vb), [q.a, q.va, q.b, q.vb]); if (c === 'coincident') co += q.vis; if (c === 'seam') se += q.vis; }
+    walk = { frames: wp.frames, coplanar: co, seam: se, toggling: wp.toggling, vis: wp.vis };
+  }
   const N = per.length, top = [...pairMap.values()].filter((q) => !arg('kind', '') || q.cls === arg('kind', '')).sort((p, q) => q.vis - p.vis).slice(0, +arg('top', 6)), pairs = [];
   for (const q of top) pairs.push({ ...q, A: await page.evaluate((i) => window.__fl.describe(i), q.a), B: q.a === q.b ? 'same mesh' : await page.evaluate((i) => window.__fl.describe(i), q.b), ground: await page.evaluate(([x, y]) => window.__fl.groundAt(x, y), [q.px % per[0].W, (q.px / per[0].W) | 0]), tA: await page.evaluate(([i, v]) => window.__fl.tri(i, v), [q.a, q.va]), tB: await page.evaluate(([i, v]) => window.__fl.tri(i, v), [q.b, q.vb]) });
   for (const q of pairs) { delete q.tA?.c; delete q.tB?.c; }
   const cls = Object.fromEntries(Object.entries(classes).map(([a, v]) => [a, Math.round(v / N)]));
-  const r = { zone: k, name, size: per[0].W + 'x' + per[0].H, stillChanging: still.changing, panToggling: mean(per.map((p) => p.tog)), panToggleList: per.map((p) => p.tog), panEvents: mean(per.map((p) => p.events)), flips: mean(per.map((p) => p.flips)), flipping: mean(per.map((p) => p.vis)), swim: mean(per.map((p) => p.swim)), classes: cls, ppm: Math.round(mean(per.map((p) => p.tog)) / (per[0].W * per[0].H) * 1e6), pairs: pairs.map((q) => ({ cls: q.cls, vis: Math.round(q.vis / N), A: q.A, B: q.B, ground: q.ground })), hot }; results.push(r);
+  const r = { walk, zone: k, name, size: per[0].W + 'x' + per[0].H, stillChanging: still.changing, panToggling: mean(per.map((p) => p.tog)), panToggleList: per.map((p) => p.tog), panEvents: mean(per.map((p) => p.events)), flips: mean(per.map((p) => p.flips)), flipping: mean(per.map((p) => p.vis)), swim: mean(per.map((p) => p.swim)), classes: cls, ppm: Math.round(mean(per.map((p) => p.tog)) / (per[0].W * per[0].H) * 1e6), pairs: pairs.map((q) => ({ cls: q.cls, vis: Math.round(q.vis / N), A: q.A, B: q.B, ground: q.ground })), hot }; results.push(r);
   results[results.length - 1].worst = Math.max(...per.map((p) => p.tog));
   console.log(`zone ${k} ${name.padEnd(8)} ${r.size} still: ${still.changing} px change  |  pan ${NF} frames at ${SPEED} px/frame from ${N} starts: mean ${r.panToggling} px toggle (${r.ppm} per million; per start ${r.panToggleList.join(' ')}), ${r.panEvents} spikes`);
-  console.log(`   flips by kind (visible pixels, mean): seam ${cls.seam}, coplanar ${cls.coplanar}, silhouette ${cls.silhouette}, thin ${cls.thin}, other ${cls.rest + cls.unknown}`);
+  if (walk) console.log(`   walking (real time, the hero runs east about 3 m, ${walk.frames} frames): ${walk.coplanar} px of coincident surfaces fighting (within 1.2 cm of each other; decals, thin things and outlines move honestly here and are not counted)`);
+  console.log(`   flips by kind (visible pixels, mean): seam ${cls.seam}, coincident ${cls.coincident}, coplanar ${cls.coplanar}, silhouette ${cls.silhouette}, thin ${cls.thin}, other ${cls.rest + cls.unknown}`);
   console.log(`   of those: ${r.flipping} are the surface on top flipping (z-fight or depth mismatch), ${r.swim} are the same surface changing colour (texture or shading swim); ${r.flips} pixels flip identity in all`);
   if (!JSON_OUT && process.argv.includes('--swim')) for (const [id, n] of [...swimMap.entries()].sort((p, q) => q[1] - p[1]).slice(0, 6)) console.log(`   swim ${String(Math.round(n / N)).padStart(5)}: ` + await page.evaluate((i) => window.__fl.describe(i), id));
   if (!JSON_OUT) for (const q of pairs) { console.log(`   flip [${q.cls}] ${String(Math.round(q.vis / N)).padStart(4)} visible, at ground ${q.ground.join(',')}: ${q.A}   <->   ${q.B}`); const tt = (t) => t ? `y ${t.y.join('/')} x ${t.x.join('..')} z ${t.z.join('..')} ny ${t.ny} area ${t.area}` : '?'; console.log(`         tri A: ${tt(q.tA)}   |   tri B: ${tt(q.tB)}`); }
