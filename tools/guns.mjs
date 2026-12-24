@@ -156,6 +156,16 @@ if (want('grenade')) {
   const [hx, hy] = await project(-4, 5.0, 0); await zoomShot('g4b-grenade-game-zoom.png', { x: Math.round(hx - 130), y: Math.round(hy - 100), width: 260, height: 200 }, 4);
   await page.evaluate(() => { window.DEADINK.state()[2128] = 0; });
 }
+// ---------------------------------------------------------------- 4c. the muzzle and the small things that fly (lead type, brass, smoke) from a close camera
+if (want('close')) {
+  console.log('--- close-ups of firing');
+  for (const g of [8, 9, 10]) {
+    const nm = GUN_NAMES[g]; await equip(g, { x: -8, z: 0 }); await cam({ pos: [-6.6, 1.9, 3.4], look: [-6.9, 1.3, 0], fov: 30 }); await wait(500); await settle(-5.2, 0);
+    await page.mouse.down(); let got = 0; for (let k = 0; k < 6; k++) { await wait(g === 9 ? 700 : 60); await shot(`g6-close-${nm}-${k}.png`); got++; if (g !== 8 && k === 1) break; } await page.mouse.up(); await wait(300);
+    check(nm + ': ' + got + ' close-up frames of firing written', got >= 2);
+  }
+  await cam(null);
+}
 // ---------------------------------------------------------------- 5. Pack-a-Punch colours in the hands
 if (want('pap')) {
   console.log('--- Pack-a-Punch');
