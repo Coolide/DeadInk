@@ -403,7 +403,7 @@ function spawnFx(x, z, pn) {
   const site = siteOf(x, z);
   if (site === 1 || site === 2) {
     const w = nearestOf(world.windows.filter((q) => (site === 1) === (q.face === 'n')), x, z); if (w) { w.pane.visible = true; w.shards.visible = true; }
-    if (site === 1) { glassBurst(x, 1.4, -10.5, 0, 1, 34); mist(x, -10.2, 4, 1.1); } else { glassBurst(-19.3, 1.4, z, 1, 0, 34); mist(-19, z, 4, 1.1); }
+    if (world.bar && world.bar.spawn(x, z)) { /* boards in front of the glass: barfx.js draws the muffled version */ } else if (site === 1) { glassBurst(x, 1.4, -10.5, 0, 1, 34); mist(x, -10.2, 4, 1.1); } else { glassBurst(-19.3, 1.4, z, 1, 0, 34); mist(-19, z, 4, 1.1); }
     shake += .16; sound.play('glass', { pan: pn, gain: .9 }); sound.play('spawn', { pan: pn, gain: .6 });
   } else if (site === 3) {
     const h = nearestOf(world.holes, x, z); if (h) { h.cover.visible = false; h.hole.visible = true; }

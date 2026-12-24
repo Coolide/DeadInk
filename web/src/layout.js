@@ -24,7 +24,8 @@ export const EV_V = { QUIP: 70 };   // voice events, ids 70 to 79 (x, z, categor
 // Round 6. Spare block XB ranges: radio 7296..7423, barricades 7424..7551, arsenal 7552..7615, zombies2 7616..7679, bosses2 7680..7743, guns2 7744..7807, free 7808..7935.
 export const XR6 = { RADIO: 7296, BAR: 7424, ARSENAL: 7552, Z2: 7616, B2: 7680, GUNS2: 7744, FREE: 7808 };
 export const EV_A = { PUNCH: 80, TRUNKHIT: 81, TRUNKOPEN: 82, SLOTUP: 83, GUNGET: 84, SLOTFULL: 85 };            // arsenal events 80 to 87
-export const EV_BAR = { BOARDHIT: 88, BOARDBREAK: 89, BOARDUP: 90, CRAFT: 91, BOARDFULL: 92 };                // barricade events 88 to 95
+export const EV_BAR = { BOARDHIT: 88, BOARDBREAK: 89, BOARDUP: 90, CRAFT: 91, BOARDFULL: 92, BARNEED: 93, BARCLIMB: 94, BARREACH: 95 };   // barricade events 88 to 95 (93 refused at the bench, 94 a dead one climbs out, 95 a hand reaches through)
+export const BARX = { KITS: 7424, LOOSE: 7425, FITP: 7426, FITW: 7427, HOLD: 7432, FITTED: 7433, TORN: 7434, ATK: 7437, BOARDS: 7440, TEAR: 7469, MARK: 7498, SHOCK: 7544, WN: 29 };   // barricade.blood: kits carried, loose boards, fitting progress, window held + 1, boards of window i, tear seconds of window i, 3 marks per float (window + 1 of each zombie slot), the boss shockwave (+1 x, +2 radius)
 export const EV_R = { RPART: 96, RBUILT: 97, TOWER: 98, RELAY: 99, RTX: 100, RTUNE: 101 };                     // radio events 96 to 103
 export const EV_Z = { ZSPECIAL: 104, DOGROUND: 105 };                                                          // zombies events 104 to 107
 export const EV_BOSS = { BOSS2ATK: 108, HELMET: 109 };                                                         // bosses events 108 to 111
