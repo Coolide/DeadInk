@@ -1,4 +1,4 @@
-// Drives a whole run by poking the Blood state: gates, perk machines, wall guns, Pack-a-Punch, slots, boss wave 5, pause, death, retry.
+// Drives a whole run by poking the Blood state: the five gates (six zones), perk machines, wall guns, Pack-a-Punch, slots, boss wave 5, pause, death, retry.
 // Screenshots go to shots/f*.png. Usage: node tools/flow.mjs
 import { chromium } from 'playwright';
 import { existsSync, readdirSync } from 'node:fs';
@@ -24,6 +24,12 @@ await set({ 7: 600, 1: -3.2, 2: 0 }); await page.waitForTimeout(500); console.lo
 // 1b. gates 2 and 3 by walking in with coins (the hero is clamped to the unlocked zones, so this comes first)
 await goto(19.0, 0, 1300); await page.waitForTimeout(1500); console.log('gate2', JSON.stringify({ zones: (await get()).zones }));
 await goto(34.4, 0, 2300); await page.waitForTimeout(1500); console.log('gate3', JSON.stringify({ zones: (await get()).zones }));
+// 1c. gates 4 and 5 (the freight yard and the foundry): too few coins leave them shut and take nothing, the price opens them
+await goto(47.6, 0, 3199); await page.waitForTimeout(600); const g4a = await get(); console.log('gate4 with 3199 coins', JSON.stringify({ zones: g4a.zones, coins: g4a.coins, px: g4a.px })); await shot('f1c-gate4-shut.png');
+await goto(47.6, 0, 3300); await page.waitForTimeout(1800); const g4b = await get(); console.log('gate4', JSON.stringify({ zones: g4b.zones, coins: g4b.coins })); await shot('f1d-gate4-open.png');
+await goto(72.4, 0, 4499); await page.waitForTimeout(600); const g5a = await get(); console.log('gate5 with 4499 coins', JSON.stringify({ zones: g5a.zones, coins: g5a.coins, px: g5a.px }));
+await goto(72.4, 0, 4600); await page.waitForTimeout(1800); const g5b = await get(); console.log('gate5', JSON.stringify({ zones: g5b.zones, coins: g5b.coins })); await shot('f1e-gate5-open.png');
+if (g4a.zones !== 4 || g4b.zones !== 5 || g5a.zones !== 5 || g5b.zones !== 6) log.push('GATES WRONG: ' + JSON.stringify([g4a.zones, g4b.zones, g5a.zones, g5b.zones]));
 // 2. perk machine: walk to FIRE RATE, buy four levels, check price steps
 await killAll(); await goto(18.4, -8.9, 9000, 1800); console.log('near FIRE RATE', JSON.stringify((await get()).near)); await shot('f2-machine.png');
 for (let i = 0; i < 5; i++) { const c0 = (await get()).coins; await tap('KeyE'); const g = await get(); console.log(' E ->', 'perk0=' + g.perks[0], 'cost=' + (c0 - g.coins)); }
@@ -33,7 +39,7 @@ await goto(-17.6, -8.9, 9000); await tap('KeyE'); await tap('KeyE'); const jg = 
 await goto(-15.2, -8.9, 9000); await tap('KeyE'); await goto(32.65, -8.9, 9000); await tap('KeyE'); console.log('perks', JSON.stringify((await get()).perks));
 // 4. wall guns: SMG, shotgun, rifle, then buy the SMG again (half price ammo)
 await goto(-9.35, -9.38, 3000, 1800); console.log('near SMG', JSON.stringify((await get()).near)); await shot('f3-wall-smg.png'); await tap('KeyE'); console.log('after smg', JSON.stringify(await get()));
-await goto(4.65, -9.38, 3000, 1500); await shot('f3b-wall-shotgun.png'); await tap('KeyE'); await goto(11.65, -9.38, 3000, 1200); await shot('f3c-revolver.png'); await tap('KeyE'); await goto(25.65, -9.38, 3000); await tap('KeyE'); await goto(46.65, -9.38, 5000, 1500); await shot('f3d-raygun.png'); await tap('KeyE'); console.log('raygun slotG', JSON.stringify((await get()).slotG)); const wg = await get(); console.log('after rifle', JSON.stringify({ slotG: wg.slotG, slotA: wg.slotA, coins: wg.coins }));
+await goto(4.65, -9.38, 3000, 1500); await shot('f3b-wall-shotgun.png'); await tap('KeyE'); await goto(11.65, -9.38, 3000, 1200); await shot('f3c-revolver.png'); await tap('KeyE'); await goto(25.65, -9.38, 3000); await tap('KeyE'); await goto(95.65, -9.38, 5000, 1500); await shot('f3d-raygun.png'); await tap('KeyE'); console.log('raygun slotG', JSON.stringify((await get()).slotG)); const wg = await get(); console.log('after rifle', JSON.stringify({ slotG: wg.slotG, slotA: wg.slotA, coins: wg.coins }));
 await goto(-9.35, -9.38, 3000); const c0 = (await get()).coins; await tap('KeyE'); console.log('smg again cost', c0 - (await get()).coins);
 // 5. slot switch with 1, 2, 3, Q
 for (const k of ['Digit1', 'Digit2', 'Digit3', 'KeyQ']) { await tap(k); const g = await get(); console.log('switch', k, 'slot', g.slot, 'gun', g.gun); }

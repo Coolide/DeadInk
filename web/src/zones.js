@@ -46,14 +46,15 @@ function yardGround(stage, LAMPS, scene) {
 
 // ---------------------------------------------------------------- the walls of the gates, painted concrete with stripes and numbers
 function wallMat(label, tone) {
-  const t = tex(128, 128, (g) => {
-    rect(g, 0, 0, 128, 128, tone); for (let y = 0; y < 100; y += 25) { rect(g, 0, y, 128, 2, 'rgba(10,8,20,.5)'); rect(g, 0, y + 2, 128, 1, 'rgba(255,255,255,.12)'); } for (let x = 0; x < 128; x += 64) rect(g, x, 0, 2, 100, 'rgba(10,8,20,.4)');
+  const t = tex(128, 160, (g) => {
+    rect(g, 0, 0, 128, 160, tone); for (let y = 0; y < 100; y += 25) { rect(g, 0, y, 128, 2, 'rgba(10,8,20,.5)'); rect(g, 0, y + 2, 128, 1, 'rgba(255,255,255,.12)'); } for (let x = 0; x < 128; x += 64) rect(g, x, 0, 2, 100, 'rgba(10,8,20,.4)');
     for (let i = 0; i < 16; i++) { shade(g, rnd() * 128, 0, 3 + rnd() * 5, 30 + rnd() * 90, 'rgba(20,14,30,.4)', 'rgba(20,14,30,0)'); } rect(g, 0, 100, 128, 28, '#1c1a24'); hazardRect(g, 0, 100, 128, 128, 14, .95);
     words(g, label, 64, 54, 50, 'rgba(236,230,214,.85)', { max: 80 }); speckle(g, 0, 0, 128, 128, 300, .3, .12, 2); grime(g, 0, 0, 128, 128, 30, .3);
-  }, { cap: 128 });
+    rect(g, 0, 128, 128, 32, tone); rect(g, 0, 128, 128, 3, 'rgba(10,8,20,.5)'); speckle(g, 0, 128, 128, 32, 200, .3, .12, 2);   // a plain strip for the tops
+  }, { cap: 160 });
   return bmat(t);
 }
-const WALL_TOP = [.02, .86, .98, .99];
+const WALL_TOP = [.02, .02, .98, .17], WALL_FACE = [0, .2, 1, 1];
 function corrT(base, rib) {
   return tex(64, 64, (g) => { rect(g, 0, 0, 64, 64, base); for (let k = 0; k < 16; k++) { rect(g, k * 4, 0, 1, 64, 'rgba(255,255,255,.25)'); rect(g, k * 4 + 2, 0, 2, 64, 'rgba(0,0,0,.25)'); } rect(g, 0, 50, 64, 14, '#1c1a24'); hazardRect(g, 0, 50, 64, 64, 8, .95); for (let i = 0; i < 10; i++) shade(g, rnd() * 64, 0, 2, 20 + rnd() * 30, 'rgba(120,70,30,.4)', 'rgba(120,70,30,0)'); rect(g, 0, 0, 64, 4, rib); speckle(g, 0, 0, 64, 64, 120, .3, .12, 1); }, { cap: 64 });
 }
@@ -91,8 +92,8 @@ function blastT() { return tex(64, 96, (g) => { rect(g, 0, 0, 64, 96, '#4c4a58')
 function gate(S, o, k, out) {
   const gx = GATE_X[k - 1], yard = k === 4, tone = yard ? '#6c6c84' : '#6a5654', wm = wallMat(String(k), tone), pl = S.b(bmat(null));
   S.at(gx, 0, 0, 0);
-  for (const s of [-1, 1]) { cbox(S.b(wm).ink('#ffffff'), 1.6, 4.8, 6.6, 0, 2.4, s * 6.9, { c: .06, all: [0, 0, 1, 1], reg: { py: WALL_TOP, pz: [.0, .0, 1, 1] }, nu: 1, nv: 2, edge: [0, 0, 1, 1], edgeInk: '#4a4658' }); cbox(pl.ink('#3a3844'), 1.9, .22, 6.9, 0, 4.9, s * 6.9, { c: .04 }); }
-  cbox(S.b(wm).ink('#d8d4e0'), 1.8, 1.2, 8.2, 0, 4.4, 0, { c: .06, reg: { py: WALL_TOP }, nu: 1, nv: 1, edge: [0, 0, 1, 1], edgeInk: '#4a4658' });
+  for (const s of [-1, 1]) { cbox(S.b(wm).ink('#ffffff'), 1.6, 4.8, 6.6, 0, 2.4, s * 6.9, { c: .06, all: WALL_FACE, reg: { py: WALL_TOP }, nu: 1, nv: 2, edge: WALL_TOP, edgeInk: '#4a4658' }); cbox(pl.ink('#3a3844'), 1.9, .22, 6.9, 0, 4.9, s * 6.9, { c: .04 }); }
+  cbox(S.b(wm).ink('#d8d4e0'), 1.8, 1.2, 8.2, 0, 4.4, 0, { c: .06, all: WALL_FACE, reg: { py: WALL_TOP }, nu: 1, nv: 1, edge: WALL_TOP, edgeInk: '#4a4658' });
   pl.ink('#46404c'); for (const s of [-1, 1]) cbox(pl, .5, 3.9, .4, 0, 1.95, s * 3.7, { c: .04 });
   for (const s of [-1, 1]) { pl.ink('#d8a020'); pl.box(.3, .12, .3, s * 0 - .0, .06 + 0, s * 3.7 + 0); }
   // signs on both faces of the lintel, lamps and cameras

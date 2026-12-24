@@ -139,8 +139,8 @@ function furnace(S, p, fx) {
   pl.ink('#8a8696'); for (const lx of [-5.6, -2.8, 0, 2.8, 5.6]) for (const s of [-1, 1]) pl.box(.06, 1.0, .06, lx, roof + .5, s * (hz - .1)); for (const s of [-1, 1]) { pl.box(hx * 2 - .2, .06, .06, 0, roof + 1.0, s * (hz - .1)); pl.box(hx * 2 - .2, .06, .06, 0, roof + .55, s * (hz - .1)); }
   for (const [lx, w] of [[-4.2, 1.5], [1.8, 1.8]]) { cbox(pl.ink('#5a5662'), w, 1.0, 1.1, lx, roof + .5, 0, { c: .05 }); cbox(pl.ink('#3a3640'), w * .5, .7, w * .5, lx, roof + 1.3, 0, { c: .04 }); }
   const nch = p.n === 0 ? 3 : 2;
-  for (let k = 0; k < nch; k++) { const lx = p.n === 0 ? MOUTH_X[k] - p.x : [-3.8, 3.8][k], h = p.n === 0 ? 7.0 : 3.4, z = -sg * .45; pipe(st.ink('#8a6a62'), [lx, roof, z], [lx, roof + h, z], .62, 14, .5); for (const y of [.35, h * .5, h - .4]) pipe(st.ink('#2a262e'), [lx, roof + y, z], [lx, roof + y + .14, z], .66 - y / h * .1, 14); pipe(st.ink('#4a3a3a'), [lx, roof + h, z], [lx, roof + h + .12, z], .7, 14); fx.steam.push([p.x + lx, roof + h + .1, p.z + z, 1]); }
-  pl.ink('#d8d2c0'); for (const s of [-1, 1]) { const q = S.b(F.mat); q.ink('#ffffff'); q.region(...R.lag); pipe(st.ink('#8a847a'), [-hx + .4, roof + 1.7, s * .4], [hx - .4, roof + 1.7, s * .4], .2, 10); } for (const lx of [-3, 3]) { pl.ink('#7a7e8c'); pl.box(.06, 1.6, .06, lx, roof + .9, .4); pl.box(.06, 1.6, .06, lx, roof + .9, -.4); }
+  for (let k = 0; k < nch; k++) { const lx = p.n === 0 ? MOUTH_X[k] - p.x : [-3.8, 3.8][k], h = p.n === 0 ? 7.0 : 3.4, z = -sg * .45; pipe(st.ink('#6a5654'), [lx, roof, z], [lx, roof + h, z], .62, 14, .5); for (const y of [.35, h * .5, h - .4]) pipe(st.ink('#2a262e'), [lx, roof + y, z], [lx, roof + y + .14, z], .66 - y / h * .1, 14); pipe(st.ink('#4a3a3a'), [lx, roof + h, z], [lx, roof + h + .12, z], .7, 14); fx.steam.push([p.x + lx, roof + h + .1, p.z + z, 1]); }
+  pl.ink('#d8d2c0'); for (const s of [-1, 1]) { const q = S.b(F.mat); q.ink('#ffffff'); q.region(...R.lag); pipe(st.ink('#7a746c'), [-hx + .4, roof + 1.7, s * .4], [hx - .4, roof + 1.7, s * .4], .2, 10); } for (const lx of [-3, 3]) { pl.ink('#7a7e8c'); pl.box(.06, 1.6, .06, lx, roof + .9, .4); pl.box(.06, 1.6, .06, lx, roof + .9, -.4); }
   S.at();
 }
 function ladle(S, p, fx) {
@@ -159,9 +159,8 @@ function ladle(S, p, fx) {
 function slagpot(S, p, fx) {
   S.at(p.x, 0, p.z, 0); const st = S.b(bmat(null), 50), pl = S.b(bmat(null));
   cbox(pl.ink('#2e2a34'), 1.7, .3, 1.4, 0, .4, 0, { c: .05 }); for (const sx of [-.6, .6]) for (const sz of [-.55, .55]) pipe(st.ink('#17141c'), [sx, .22, sz - .06], [sx, .22, sz + .06], .22, 8);
-  pipe(st.ink('#4a444c'), [0, .55, 0], [0, 1.5, 0], .6, 14, .85); pipe(st.ink('#22202a'), [0, 1.5, 0], [0, 1.6, 0], .9, 14); pipe(st.ink('#8a3a20'), [0, .95, 0], [0, 1.03, 0], .72, 14);
-  pl.ink('#8a8696'); pl.beam([-.85, 1.1, 0], [0, 2.1, 0], .06, .06).beam([.85, 1.1, 0], [0, 2.1, 0], .06, .06);
-  fx.embers.push([p.x, 1.62, p.z]); S.at();
+  pipe(st.ink('#4a444c'), [0, .5, 0], [0, 1.0, 0], .6, 14, .85); pipe(st.ink('#22202a'), [0, 1.0, 0], [0, 1.1, 0], .9, 14); pipe(st.ink('#8a3a20'), [0, .7, 0], [0, .78, 0], .72, 14);
+  fx.embers.push([p.x, 1.12, p.z]); S.at();
 }
 function conveyor(S, x0, y, z0, x1, z1, beltMat, fx) {   // a belt bridge between two points at height y: the frame is built along local x, turned to point from (x0, z0) to (x1, z1)
   const L = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0);
@@ -182,9 +181,15 @@ export function build(S, props, ctx) {
   // conveyors: one over the middle lane between the two furnace roofs, one from each roof to the walls
   conveyor(S, 83.4, 5.65, -2.5, 83.4, 2.5, beltMat, fx); conveyor(S, 79.9, 5.65, -6.0, 79.9, -10.4, beltMat, fx); conveyor(S, 88.7, 5.65, 6.0, 88.7, 10.4, beltMat, fx);
   // the pipes along the north wall: two lagged runs on brackets, valve wheels, elbows
-  const st = S.b(F.mat, 50).ink('#ffffff'); S.at(); st.ink('#a09a90'); st.region(...R.lag); pipe(st, [75.4, 3.0, -10.5], [101.2, 3.0, -10.5], .3, 12); pipe(st, [75.4, 3.9, -10.55], [101.2, 3.9, -10.55], .22, 12); st.region(0, 0, 1, 1);
+  const st = S.b(F.mat, 50).ink('#ffffff'); S.at(); st.ink('#8a847a'); st.region(...R.lag); pipe(st, [75.4, 3.0, -10.5], [101.2, 3.0, -10.5], .3, 12); pipe(st, [75.4, 3.9, -10.55], [101.2, 3.9, -10.55], .22, 12); st.region(0, 0, 1, 1);
   const pl = S.b(bmat(null)), sp = S.b(bmat(null), 50); S.at();
   for (let x = 77; x < 101; x += 3) { pl.ink('#37323c'); pl.box(.12, 1.2, .4, x, 3.4, -10.75); } for (const x of [82, 92, 98]) { pipe(sp.ink('#c4302a'), [x, 3.0, -10.1], [x, 3.0, -10.18], .26, 10); pipe(sp.ink('#7a7e8c'), [x, 3.0, -10.5], [x, 3.0, -10.1], .05, 5); fx.steam.push([x, 3.35, -10.2, 0]); }
+  // the shadows of the catwalks, conveyors and pipes on the floor: dark bars laid over the lanes they cross
+  const shT = tex(32, 32, (g) => { g.clearRect(0, 0, 32, 32); g.fillStyle = 'rgba(0,0,0,.5)'; for (let k = 0; k < 4; k++) g.fillRect(0, k * 8 + 1, 32, 3); g.fillRect(0, 0, 32, 32 * 0); }, { cap: 32, mip: false });
+  const shM = bmat(shT, { alpha: 'blend', opacity: .6 }), sh = new Build().ink('#ffffff');
+  for (const [x0, z0, x1, z1] of [[82.6, -2.5, 84.2, 2.5], [79.1, -10.2, 80.7, -6.0], [87.9, 6.0, 89.5, 10.2]]) sh.quad([x0, .04, z1], [x1, .04, z1], [x1, .04, z0], [x0, .04, z0], 1, Math.ceil((z1 - z0) / 1.2), [0, 0, 1, (z1 - z0) / 1.2]);
+  sh.quad([75.4, .04, -9.9], [101.2, .04, -9.9], [101.2, .04, -10.2], [75.4, .04, -10.2], 12, 1);
+  const shm = sh.mesh(shM, S.parent, { lamps: ctx.LAMPS, amb: .95 }); shm.renderOrder = 2; ctx.stage.dry.push(shm);
   // control cabinets and hazard bollards along the west lane and the arena wall, a fire point
   for (const [x, z, r] of [[75.7, -9.4, 0], [75.7, 9.4, 0], [101.0, -9.0, Math.PI / 2], [101.0, 9.0, Math.PI / 2]]) { S.at(x, 0, z, r); const b = S.b(F.mat).ink('#ffffff'); cbox(b, .9, 1.9, .6, 0, .95, 0, { c: .05, all: R.cab, reg: { pz: R.cab }, edge: R.steel, edgeInk: '#4a4854' }); cbox(S.b(bmat(null)).ink('#3a3640'), 1.0, .12, .7, 0, 1.95, 0, { c: .03 }); S.at(); }
   // the end wall of the arena: a hall of brick with three great doors (the glow is in foundry.ground) and hazard feet
