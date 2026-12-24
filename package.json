@@ -14,7 +14,8 @@
     "pack": "node tools/pack.mjs",
     "check:dist": "node tools/dist-check.mjs",
     "learn": "node tools/learn.mjs",
-    "deploy:pages": "node tools/deploy-pages.mjs"
+    "deploy:pages": "node tools/deploy-pages.mjs",
+    "check:live": "DEADINK_URL=https://coolide.github.io/DeadInk/ node tools/dist-check.mjs"
   },
   "devDependencies": {
     "acorn": "^8.19.2",

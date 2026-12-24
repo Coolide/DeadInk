@@ -14,7 +14,8 @@
 | a sound effect | `node tools/sfx-report.mjs` (level, attack, brightness of every effect) |
 | music | `node tools/music-wav.mjs [track]` (writes `/tmp/deadink-music<N>.wav`, prints the balance), then `node tools/music-flow.mjs` |
 | the About pages | `npm run learn`, then look at `shots/l*.png` |
-| the static build | `npm run pack`, then `npm run check:dist` |
+| the static build | `npm run pack`, then `npm run check:dist` (serves it under `/DeadInk/`, like GitHub Pages) |
+| the live site | `npm run check:live` after `npm run deploy:pages` |
 
 `/check` runs the full set in order. `/release-check` runs it as a workflow.
 

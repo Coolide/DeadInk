@@ -1,7 +1,7 @@
 # Dead Ink
 Blood owns the game: `blood/` is the simulation and all sound synthesis, compiled to wasm.
 `web/` is a thin three.js shell that draws the state Blood writes and plays the audio buffers Blood renders.
-Setup: `npm install`, then `npm run build:wasm` (needs Blood on PATH, see README). Play: `npm start`, then open http://localhost:5173/web/game.html. Host: `npm run pack` makes a static `dist/`.
+Setup: `npm install`, then `npm run build:wasm` (needs Blood on PATH, see README). Play: `npm start`, then open http://localhost:5173/web/game.html. Host: `npm run pack` makes a static `dist/`; `npm run deploy:pages` publishes it to the `gh-pages` branch (live at https://coolide.github.io/DeadInk/, checked by `npm run check:live`). The title demo is silent and frozen under the About pages.
 
 Look: PS2-era kit in `web/kit/ps2.js` (from artemnovitckii/claude-animation-skills, MIT) with low-poly rules on top (small nearest-neighbour render scaled by a whole number, vertex snapping, 15-bit dither, tiny nearest textures, yellow outlined captions).
 HUD art is in `web/src/hud.js`: perk shields (one per perk, level as a roman-numeral tag), gun silhouettes in the slots, a skull threat row (it replaced the wanted stars; it follows the wave), a sewn heart and a rusty health gauge with a heartbeat line. The wave counter uses Butcherman. There is no radar. `Tab` (hold) shows kills, time, wave and score; the pause and game-over screens show the same strip.

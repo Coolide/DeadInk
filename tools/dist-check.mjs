@@ -1,5 +1,6 @@
 // Loads dist/ from a plain static file server (python3 -m http.server, no Node server code) under the sub-path /DeadInk/, the way GitHub Pages serves a project site,
 // and checks that the game boots and plays. A path that only works from the server root would fail here.
+// With DEADINK_URL set (npm run check:live) it tests that address instead, for example the GitHub Pages site.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, symlinkSync } from 'node:fs';
@@ -7,9 +8,8 @@ import { tmpdir } from 'node:os';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './serve.mjs';
-const site = mkdtempSync(join(tmpdir(), 'deadink-site-')); symlinkSync(join(root, 'dist'), join(site, 'DeadInk'));
-const port = 8099, srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', site], { stdio: 'ignore' });
-await new Promise((r) => setTimeout(r, 900));
+const live = process.env.DEADINK_URL, port = 8099; let srv = { kill() {} };
+if (!live) { const site = mkdtempSync(join(tmpdir(), 'deadink-site-')); symlinkSync(join(root, 'dist'), join(site, 'DeadInk')); srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', site], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 900)); }
 const cache = join(process.env.HOME, 'Library/Caches/ms-playwright'); let exe;
 for (const d of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) { exe = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); break; }
 const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=metal', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
@@ -17,7 +17,7 @@ const page = await (await browser.newContext({ viewport: { width: 1600, height: 
 page.on('response', (r) => { reqs++; if (r.status() >= 400) log.push('HTTP ' + r.status() + ' ' + r.url()); });
 page.on('pageerror', (e) => log.push('PAGEERROR ' + e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.type() + ' ' + m.text().slice(0, 200)));
-await page.goto(`http://127.0.0.1:${port}/DeadInk/`);
+await page.goto(live || `http://127.0.0.1:${port}/DeadInk/`);
 await page.waitForFunction(() => window.DEADINK, null, { timeout: 60000 });
 await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
 const st = await page.evaluate(() => { const s = window.DEADINK.state(); return { mode: window.DEADINK.mode, wave: s[9], t: +s[0].toFixed(1) }; });
