@@ -162,7 +162,7 @@ export function createBarricadeFx(ctx) {
     if (t === 90) {              // a board is nailed on: sparks from the nails, dust from the wall
       const k = Math.max(0, (b | 0) - 1), p = plankPos(W, k, V), o = W.west ? [1, 0] : [0, 1]; nails(p.x, p.y, p.z + (W.west ? 0 : .12), 8); dust(p.x + o[0] * .2, p.y, p.z + o[1] * .2, 3, .6); st[w].kick = .4; return true;
     }
-    if (t === 91) { ctx.toast('BARRICADE KIT', '×' + (b | 0) + ' · ' + (c | 0) + ' scrap left'); const f = ctx.f; ctx.pop('+1 KIT', f[H.PX], 2.7, f[H.PZ], '#ffe58a', 30); return true; }
+    if (t === 91) { ctx.toast('BARRICADE KIT', '×' + (b | 0) + ' · hold E at a window'); const f = ctx.f; ctx.pop('+1 KIT', f[H.PX], 2.7, f[H.PZ], '#ffe58a', 30); return true; }
     if (t === 92) {              // the window is whole again
       const p = plankPos(W, 1, V); ctx.pop('BOARDED +' + (b | 0), p.x + (W.west ? 1.4 : 0), 3.1, p.z + (W.west ? 0 : 1.4), '#ffd23a', 32); ctx.burst(p.x + (W.west ? .8 : 0), p.z + (W.west ? 0 : .8), [1, .78, .3]); return true;
     }
