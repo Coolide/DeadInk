@@ -66,6 +66,7 @@ for (const [name, x, z] of stops) {
 // ---- high 3/4 views from a fixed camera: [name, camera pos, look at, fov]
 const hi = [['h5-sw', [44, 26, 22], [58, 0, 0]], ['h5-se', [76, 26, 22], [64, 0, 0]], ['h5-top', [62, 50, 4], [62, 0, 0]], ['h6-sw', [70, 26, 22], [84, 0, 0]], ['h6-se', [98, 30, 24], [90, 0, 0]], ['h6-top', [88, 50, 4], [88, 0, 0]]];
 const closeUps = [['c5-rails', [60, 13, 15.5], [62, 0, 8.6]], ['c5-containers', [52, 8, 7], [56, 0, -1]], ['c5-crane', [58, 9, 1], [51.8, 0, -8.4]], ['c5-warehouse', [58, 8, 11], [64, 0, 3]], ['c5-forklift', [52, 12, 14.5], [55, 0, 8.7]],
+  ['c5-sw-corner', [49, 11, 17], [53.5, 0, 7.5]], ['c5-ne-corner', [68, 10, 7], [72, 0, -4]], ['c6-circle', [76, 12, 14], [81.5, 0, 4]], ['c6-short-furnace', [86, 8, 13], [90, 0, 4.2]],   // the spacing pass's new places (no base numbers: the base had nothing there)
   ['c6-channel', [74.9, 4.2, .3], [86, 0, 0]], ['c6-pit', [90, 8, 10], [96.5, 0, 0]], ['c6-slag', [94, 6, 12], [98.2, 0, 5.8]], ['c6-furnace-n', [80, 8, -1], [85, 0, -7]], ['c6-west-gate', [77, 7, 8], [76, 0, 0]]];
 await kill(); await goto(60, 0, 300);
 const camAt = async (name, pos, look, fov = 42) => { await page.evaluate(([pos, look, fov]) => window.DEADINK.camera({ pos, look, fov }), [pos, look, fov]); await page.waitForTimeout(1300); await snap(name); };
