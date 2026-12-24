@@ -1413,7 +1413,9 @@ fn waves(mut s: [f32], dt: f32) {
 }
 // ---------------------------------------------------------------- the step
 @export("step")
-pub fn step(mut s: [f32], dt: f32) {
+pub fn step(mut s: [f32], dt: f32) { tick(mut s, dt) }
+/// One step of the game. A plain function so helpers in tests can call it (an `@export` root cannot be called from Blood helpers).
+fn tick(mut s: [f32], dt: f32) {
     if s[H_STATE] != 1.0 { return }
     let d: f32 = dt.min(0.05)
     s[H_T] += d
