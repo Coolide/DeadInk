@@ -44,3 +44,40 @@ export function zoneColliders() { return ZONE_PROPS.filter((p) => p.solid).map((
 
 // The colliders of zones 1 to 4 as web/src/world.js lists them (the same rows as `load_props` in blood/sim.blood), so the Node tools can walk the whole map.
 export const OLD = [[-14, -7, .55, .55, 0], [-12.6, -7.6, .44, .44, .5], [-13.4, -6, .385, .385, .2], [-15.6, -7.4, .43, -1, 0], [-16.4, -6.4, .43, -1, 0], [-9, 2.4, 1.3, .4, .2], [9.5, -3.4, 1.3, .4, -.3], [14, 4, 1.3, .4, 1.3], [17.6, -8, .55, .55, 0], [18.3, -7, .44, .44, .3], [17, 8.2, .43, -1, 0], [26, -8.4, .715, .715, 0], [27.4, -8.2, .55, .55, 0], [45, -8, .43, -1, 0], [45.9, -7.2, .43, -1, 0], [45.4, 8.4, .43, -1, 0], [-10, -7.2, .95, 2.2, 1.25], [10.6, 7.2, .95, 2.2, -.55], [30, -6, 2.2, 1.1, 0], [41, 5.4, 2.2, 1.1, .2], [31, 6.6, 2.2, 1.1, -.15], [44, -3, .9, .8, .5], [44, -1.2, .9, .8, .5], [44, .6, .9, .8, .5], [27, 9.6, .25, -1, 0], [38, 9.6, .25, -1, 0], [27, -9.6, .25, -1, 0], [38, -9.6, .25, -1, 0]];
+
+// ---------------------------------------------------------------- dressing: decoration only, no collider, never read by the sim
+// Rows are [type, x, z, rot, a, b] and are built by web/src/dress.js. Pieces up to WALK_MAX tall are steps the dead and the hero walk over, so they may lie anywhere.
+// Taller ones (DRESS_HALF gives half the footprint, x then z, before the turn) must stand where nobody can go: beyond the fence line |z| > 10.25 (the arena stops at 10.2).
+// `node tools/ground5.mjs` checks every row against these rules before it opens the browser.
+export const WALK_MAX = .36;
+export const DRESS_H = { tyre: .24, coil: .16, chock: .15, planks: .2, sandbags: .3, pail: .3, cone: .5, kerb: .21, rubble: .25, carton: .12, bpallet: .12, sleepers: .3, cablerun: .1, hoseline: .14, bridge: .2, ingots: .35, mould: .2, coal: .34, chain: .2, slag: .2,
+  drum: .9, drums: 1.15, cabledrum: 1.1, tyrestack: .96, barrier: .8, crates: 1.7, skip: 1.0 };
+export const DRESS_HALF = { drum: [.3, .3], drums: [.7, .6], cabledrum: [.32, .55], tyrestack: [.52, .52], barrier: [.34, 1.1], crates: [.55, .55], skip: [.8, 1.1] };
+export const DRESS_EXEMPT = ['cone'];     // the one tall thing a hero may walk through: cones are decoration without a collider in every zone
+export const DRESS5 = [
+  // the gate: cones round the hazard blocks, a half-built sandbag wall, tape of cable across the threshold
+  ['cone', 51.5, -4.2, 0], ['cone', 51.5, 3.9, 0, 0, 0], ['cone', 53.2, 3.9, 0], ['cone', 53.0, -4.4, 0, 0, 0],
+  ['sandbags', 52.6, -5.4, .08, 5], ['sandbags', 51.2, -6.6, 1.5, 3], ['cablerun', 54.6, 3.4, .12, 4.4],
+  // the crane's corner: coils, tyres and a bucket in the pocket between the base and the fence
+  ['coil', 53.2, -9.4, .4, 0], ['pail', 53.2, -7.9, 0, 0, '#d8a020'], ['tyre', 52.9, -8.5, 0, 1], ['rubble', 51.2, -7.4, 0, 0, 5],
+  // the plaza: a loose tyre, planks and cartons round the red box, a broken pallet, a crumpled hi-vis cone
+  ['tyre', 54.0, 2.0, 1.1], ['tyre', 58.1, 3.2, .4, 1], ['planks', 53.4, -2.4, .3], ['carton', 54.0, -4.9, .5], ['carton', 57.8, 2.7, 1.0], ['bpallet', 52.4, 1.6, .7], ['cone', 57.6, -4.8, 0, 0, .0], ['pail', 57.6, 4.4, 0, 0, '#2e5a9a'],
+  // the forklift park and the pallet square
+  ['tyre', 52.0, 7.6, .2], ['tyre', 52.4, 9.3, 1.0, 1], ['planks', 57.4, 9.4, .5], ['pail', 55.1, 7.6, 0, 0, '#c8302a'], ['coil', 54.2, 6.5, .5, 0, '#17151c'], ['hoseline', 56.8, 6.4, .1],
+  // the loading bays: wheel stops, a loose pallet, rubble where the slab broke
+  ['kerb', 61.2, 5.05, Math.PI / 2, 1.8], ['kerb', 64.0, 5.05, Math.PI / 2, 1.8], ['kerb', 66.8, 5.05, Math.PI / 2, 1.8], ['bpallet', 69.3, 3.3, .4], ['rubble', 70.2, 4.4, 0, 0, 6], ['carton', 62.9, 6.0, .3],
+  ['cone', 59.2, 5.6, 0], ['cone', 60.0, 5.6, 0, 0, .3], ['cone', 68.8, 5.6, 0], ['sandbags', 70.9, 5.9, 1.57, 3],
+  // the north lane: coils, buckets, a flattened box, tyres
+  ['coil', 61.4, -7.3, 0, 0, '#d9741c'], ['coil', 70.6, -9.2, 0, 0, '#17151c'], ['pail', 66.8, -9.4, 0, 0, '#c8302a'], ['pail', 60.2, -9.6, 0, 0, '#d8a020'], ['tyre', 64.6, -9.3, .7], ['tyre', 65.4, -8.7, 0, 1], ['carton', 62.6, -9.2, .3], ['rubble', 63.5, -8.0, 0, 0, 5], ['bpallet', 68.5, -8.9, .2],
+  // the east lane and the gate-5 threshold
+  ['tyre', 72.3, -5.6, .6], ['tyre', 73.2, 5.2, .2, 1], ['cone', 72.2, -4.1, 0], ['cone', 72.2, 4.1, 0], ['rubble', 73.3, -2.4, 0, 0, 6], ['coil', 73.0, 2.9, .5, 0, '#d9741c'], ['planks', 72.6, 0.8, 1.4],
+  // the siding: chocks at the wagon wheels, sleepers stacked at both ends, a hose
+  ['chock', 58.5, 8.2, Math.PI], ['chock', 58.5, 9.6, Math.PI], ['sleepers', 73.5, 8.5, Math.PI / 2, 5], ['sleepers', 50.9, 10.0, 0, 4], ['hoseline', 60.0, 6.8, 0],
+  // behind the fence (nobody walks there): drums, jersey barriers, crates, tyres, a cable drum, a skip
+  ['drum', 51.6, 10.95, 0, '#2e5a9a'], ['drum', 52.2, 11.05, 1, '#c8302a'], ['drum', 52.0, 11.35, 2, '#7a5a38'], ['drum', 52.9, 11.0, 3, '#d8a020'],
+  ['crates', 55.4, 11.0, .1, 2], ['crates', 56.5, 11.1, -.1, 1], ['barrier', 59.0, 11.0, Math.PI / 2, 2.2], ['barrier', 61.4, 11.0, Math.PI / 2, 2.2, ], ['barrier', 63.8, 11.0, Math.PI / 2, 2.2],
+  ['tyrestack', 66.0, 11.0, 0, 4], ['tyrestack', 67.1, 11.1, 0, 3], ['cabledrum', 69.0, 11.0, 0], ['skip', 72.2, 11.0, Math.PI / 2],
+  // against the north wall: drums and barriers (the lamps hang above)
+  ['drum', 54.6, -10.65, 0, '#3a7a4a'], ['drum', 55.3, -10.65, 1, '#c8302a'], ['barrier', 58.6, -10.62, Math.PI / 2, 2.2], ['barrier', 61.0, -10.62, Math.PI / 2, 2.2], ['drum', 64.5, -10.65, 2, '#2e5a9a'], ['drum', 65.2, -10.65, 3, '#d8a020'], ['drum', 70.0, -10.65, 0, '#7a5a38'], ['drum', 70.7, -10.65, 1, '#2e5a9a'],
+];
+export const DRESS6 = [];

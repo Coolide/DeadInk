@@ -1,43 +1,21 @@
 // Zone 5 (the freight yard) and zone 6 (the foundry): ground, walls, gates, lights, props and effects.
 // The numbers (where the props stand, how big their colliders are) come from zonemap.js; the sim reads the same list. The art builders are in zoneart.js.
 import { THREE, V3, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, rnd, rr, hex, group, wetMat, building, wallTex, shopTex, neon, BAKED_PLAIN } from '../kit/ps2.js';
-import { ZONE5, ZONE6, GATE_X, WIN_X5, WIN_X6 } from './zonemap.js';
+import { ZONE5, ZONE6, GATE_X, WIN_X5, WIN_X6, DRESS5, DRESS6 } from './zonemap.js';
+import { dress } from './dress.js';
 import { H } from './layout.js';
 import * as A from './zoneart.js';
 import * as F from './foundry.js';
+import { paintYard } from './yardfloor.js';
 
 const { Stat, bmat, cbox, panel, pipe, worldTex, poly, hazardRect, signPanel, signMat } = A;
 
 // ---------------------------------------------------------------- ground of zone 5: asphalt ring road round the warehouse, a concrete plaza, a ballast bed with the siding
 function yardGround(stage, LAMPS, scene) {
-  const map = worldTex(512, 512, 25, 50, 0, {
-    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#4e4c5c'); speckle(g, 0, 0, W, Hh, 12000, .3, .18, 2); },
-    world: (g) => {
-      // the concrete plaza west of the warehouse, with expansion joints every four metres
-      rect(g, 50, -10.4, 9.6, 20.8, '#7e7c8e'); g.strokeStyle = 'rgba(18,14,30,.55)'; g.lineWidth = .06;
-      for (let x = 50; x <= 60; x += 4) { g.beginPath(); g.moveTo(x, -10.4); g.lineTo(x, 10.4); g.stroke(); } for (let z = -10; z <= 10; z += 4) { g.beginPath(); g.moveTo(50, z); g.lineTo(59.6, z); g.stroke(); }
-      // the apron round the warehouse
-      rect(g, 58.3, -6.2, 11.4, 9.0, '#7a7889'); g.strokeStyle = 'rgba(18,14,30,.5)'; for (let x = 58.3; x < 69.7; x += 3.8) { g.beginPath(); g.moveTo(x, -6.2); g.lineTo(x, 2.8); g.stroke(); }
-      // the ballast bed of the siding along the south wall, and the end of the line
-      rect(g, 50, 7.2, 24.2, 3.4, '#6e6860'); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '40,36,34' : '170,160,150'},${.2 + rnd() * .4})`; g.fillRect(50 + rnd() * 24, 7.2 + rnd() * 3.2, .07 + rnd() * .1, .06 + rnd() * .08); }
-      // the ring road: a dashed yellow centre line round the warehouse, white edge lines, arrows that show the way round
-      g.setLineDash([.7, .55]); g.strokeStyle = 'rgba(232,184,46,.82)'; g.lineWidth = .16; g.beginPath(); g.moveTo(57.0, -7.7); g.lineTo(71.0, -7.7); g.lineTo(71.0, 5.0); g.lineTo(57.0, 5.0); g.stroke(); g.setLineDash([]);
-      g.strokeStyle = 'rgba(224,220,232,.7)'; g.lineWidth = .14; g.beginPath(); g.moveTo(58.0, -5.6); g.lineTo(70.2, -5.6); g.lineTo(70.2, 3.4); g.lineTo(58.0, 3.4); g.stroke();
-      const arrow = (x, z, a, c = 'rgba(232,228,238,.8)') => { g.save(); g.translate(x, z); g.rotate(a); poly(g, [[-.9, -.22], [.3, -.22], [.3, -.55], [1.1, 0], [.3, .55], [.3, .22], [-.9, .22]], c); g.restore(); };
-      arrow(62, -8.6, 0); arrow(66, -8.6, 0); arrow(72.2, -2.0, Math.PI / 2); arrow(72.2, 2.0, Math.PI / 2); arrow(64, 5.9, Math.PI); arrow(60.5, 5.9, Math.PI); arrow(54.6, -7.4, 0);
-      // loading bays in front of the warehouse doors, the forklift lane, hazard blocks at the doorways, STOP lines
-      g.strokeStyle = 'rgba(226,222,234,.75)'; g.lineWidth = .12; for (const x of [-2.8, 0, 2.8]) { g.strokeRect(64 + x - 1.5, 2.9, 3.0, 2.2); } A.ground(g, 'BAY 1', 64 - 2.8, 4.0, .7, 'rgba(226,222,234,.7)'); A.ground(g, 'BAY 2', 64, 4.0, .7, 'rgba(226,222,234,.7)'); A.ground(g, 'BAY 3', 64 + 2.8, 4.0, .7, 'rgba(226,222,234,.7)');
-      hazardRect(g, 50.4, -3.6, 51.2, 3.6, .3, .85); rect(g, 52.3, -3.6, .45, 7.2, 'rgba(232,228,238,.8)'); A.ground(g, 'STOP', 53.3, 0, .8, 'rgba(232,228,238,.75)', -Math.PI / 2);
-      hazardRect(g, 71.8, -3.6, 72.8, 3.6, .3, .85); rect(g, 70.3, -3.6, .45, 7.2, 'rgba(232,228,238,.8)'); A.ground(g, 'STOP', 69.5, 0, .8, 'rgba(232,228,238,.75)', Math.PI / 2);
-      A.ground(g, 'YARD 5', 54.0, -4.4, 1.5, 'rgba(232,184,46,.5)', 0); hazardRect(g, 59.8, -5.55, 68.2, -5.2, .3, .8);
-      // wear: oil, tyre marks, patches, cracks, drains
-      for (let i = 0; i < 26; i++) blot(g, 50 + rnd() * 24, -10 + rnd() * 20, .5 + rnd() * 1.4, 0x0a0812, .3 + rnd() * .3);
-      g.strokeStyle = 'rgba(8,6,16,.4)'; g.lineWidth = .2; for (let i = 0; i < 9; i++) { let x = 51 + rnd() * 22, z = -9 + rnd() * 14; g.beginPath(); g.moveTo(x, z); g.quadraticCurveTo(x + 4 + rnd() * 3, z + rr(-1, 1), x + 8 + rnd() * 4, z + rr(-1.5, 1.5)); g.stroke(); }
-      for (let i = 0; i < 6; i++) rect(g, 51 + rnd() * 21, -9 + rnd() * 16, 1.2 + rnd() * 2.4, .9 + rnd() * 1.6, `rgba(20,18,30,${.12 + rnd() * .12})`);
-      g.strokeStyle = 'rgba(8,6,16,.55)'; g.lineWidth = .05; for (let i = 0; i < 16; i++) { let x = 50 + rnd() * 24, z = -10 + rnd() * 20; g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 6; k++) g.lineTo(x += rr(-.7, .7), z += rr(-.7, .7)); g.stroke(); }
-      for (const [x, z] of [[60.5, -8.8], [67.0, 6.3], [53.2, 1.5], [72.4, 0.4]]) { rect(g, x - .45, z - .3, .9, .6, '#2a2832'); g.strokeStyle = '#6a6876'; g.lineWidth = .04; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(x - .4 + k * .2, z - .26); g.lineTo(x - .4 + k * .2, z + .26); g.stroke(); } }
-    },
-    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 130, .16); speckle(g, 0, 0, W, Hh, 3000, .25, .1, 1); },
+  const map = worldTex(1024, 1024, 25, 50, 0, {
+    pre: (g, W, Hh) => { rect(g, 0, 0, W, Hh, '#4e4c5c'); speckle(g, 0, 0, W, Hh, 24000, .3, .18, 2); },
+    world: (g) => paintYard(g),
+    post: (g, W, Hh) => { grime(g, 0, 0, W, Hh, 260, .16); speckle(g, 0, 0, W, Hh, 9000, .25, .1, 1); },
   });
   const g = new Build(); const x0 = 50, x1 = 75, z0 = -12, z1 = 12.4;
   g.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], Math.ceil((x1 - x0) / 1.4), Math.ceil((z1 - z0) / 1.4));
@@ -159,6 +137,7 @@ export function buildZones(stage, o) {
   for (const [x] of NORTH_LAMPS) wallLamp(S, x, 5.5, -10.95, 1); for (const x of FLOODS) floodPole(S, x, 11.0);
   for (const p of ZONE5) if (p.type === 'fence') fence(S, -p.hx, p.hx, 0, 2.0, p);
   siding(S, 50.6, 72.4, 8.9); fence(S, 49.9, 73.6, 10.5); fence(S, 75.2, 101.2, 10.5);
+  dress(S, DRESS5, 5); dress(S, DRESS6, 6);
   const fx = F.build(S, ZONE6, { stage, LAMPS, city });
   S.flush();
 

@@ -6,6 +6,16 @@ import { THREE, Build, mat, tex, rect, speckle, grime, shade, blot, words, css, 
 export const lerp = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2;
 export const pickOf = (a) => a[Math.min(a.length - 1, rnd() * a.length | 0)];
 
+/** A small seeded random generator of my own, so the dressing of zones 5 and 6 does not depend on (or disturb) the kit's shared sequence. */
+export function rng(seed) { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/**
+ * A solid of revolution about the y axis: profile = [[radius, y], ...] going up the outside and coming back down the inside (a closed loop, anticlockwise seen with the axis on the left).
+ * Build it on a Stat.b(material, 50) so the normals are smooth. (cx, cz) moves it, n = sides, sx / sz squash it (an oval pot, a squashed tyre).
+ */
+export function lathe(b, profile, n = 12, cx = 0, cz = 0, sx = 1, sz = 1) {
+  const R = profile.map(([r, y]) => Build.ring(Math.max(.002, r * sx), Math.max(.002, r * sz), y, n, cx, cz)); return b.loft(R, { cap: false });
+}
+
 // ---------------------------------------------------------------- the collector
 // Every static piece of zones 5 and 6 goes into a Build per (material, 14 m chunk of the map), lit once with the zone's lamps when flush() is called.
 // A chunk is one mesh, so the camera culls the parts of the map it cannot see.
