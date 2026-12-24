@@ -347,7 +347,7 @@ function handleEvents(f) {
   for (let i = 0; i < n; i++) {
     const o = EB + i * ES, t = f[o], x = f[o + 1], z = f[o + 2], a = f[o + 3], b = f[o + 4], c = f[o + 5];
     lego.event(t, x, z, a, b, c);
-    if (t >= 70 && voice.event(t, x, z, a, b, c)) continue;
+    if (t >= 70) voice.event(t, x, z, a, b, c);   // r6: events 80 and up were swallowed here (voice.event answers true for every id from 70); the voice may look at any of them and the feature modules below see them too
     if (t >= 24 && (cfx.event(t, x, z, a, b, c) || bfx.event(t, x, z, a, b, c) || r6.event(t, x, z, a, b, c))) continue;
     if (t === EV.SHOT) {
       const g = a | 0, face = b, fx = Math.sin(face), fz = Math.cos(face); muzzleT = g === 4 ? .12 : .07; shake += [.07, .06, .12, .42, .03, .07, .22, .12][g];
@@ -491,7 +491,7 @@ function updatePickups(f, dt) {
   let nc = 0, ns = 0, nk = 0; const t = clockT, M = drops;
   for (let i = 0; i < PN; i++) {
     const o = PB + i * PS; let g = slotP[i];
-    if (f[o] && f[o + 1] === 8) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts: basefx.js draws them
+    if (f[o] && (f[o + 1] === 8 || f[o + 1] === 9)) { if (g) { freeP(g); slotP[i] = null; } continue; }   // generator parts (basefx.js) and radio parts (radiofx.js) draw themselves
     if (f[o]) {
       const kind = f[o + 1] | 0, x = f[o + 2], z = f[o + 3], ph = f[o + 6], val = f[o + 4], life = f[o + 5], age = (kind === 0 ? 40 : 16) - life;
       const u = Math.min(1, age / .5), b2 = Math.max(0, age - .5) / .22, rise = Math.sin(u * Math.PI) * (1 - u * .35) * 1.5 + (b2 < 1 ? Math.sin(b2 * Math.PI) * .3 : 0), blink = life > 4 || Math.floor(t * 9) % 2 === 0;
