@@ -162,13 +162,17 @@ export function addWraps(h) {
   }
   h.wraps = { parts, set(on) { for (const p of parts) p.visible = on; } }; return h.wraps;
 }
-/** An ammunition sling across the chest: a leather strap with brass cartridges; `n` (the Bandolier level, 0 to 4) shows that many rows of rounds. Added once per rig. */
+/** An ammunition sling across the chest: a leather strap and brass cartridges; `set(n)` (the Bandolier level, 0 to 4) shows 3 + 2n rounds. Three meshes whatever the level (the rounds are rebuilt when the level changes). Added once per rig. */
 export function addBandolier(h) {
   if (h.sling) return h.sling; const strap = mat({ tint: '#5a3a24', env: .15, glow: .06 }), brass = mat({ tint: '#e0b64a', env: .9, glow: .2 }), tip = mat({ tint: '#a05a3a', env: .5 });
   const g = group(h.torso), A = new V3(-.17, .47, .075), B = new V3(.00, .27, .14), C = new V3(.165, .07, .105);
   const sb = new Build().ink('#ffffff'); sb.beam(A.toArray(), B.toArray(), .045, .03).beam(B.toArray(), C.toArray(), .045, .03); sb.mesh(strap, g, { crease: 50 });
-  const rows = [], cart = (p, q, r) => { const b = new Build().ink('#ffffff'); b.at(p.x, p.y, p.z, 0, 0, q).tube(.017, .016, .07, 6, -.035).ink('#ffffff').tube(.012, .003, .03, 6, .035); return b; };
-  const ct = [], N = 12; for (let i = 0; i < N; i++) { const u = (i + .5) / N, P = u < .5 ? A.clone().lerp(B, u * 2) : B.clone().lerp(C, (u - .5) * 2); const ang = Math.atan2(B.y - A.y, B.x - A.x) * (u < .5 ? 1 : 0) + Math.atan2(C.y - B.y, C.x - B.x) * (u < .5 ? 0 : 1);
-    const m = new Build().ink('#ffffff'); m.at(P.x, P.y, P.z + .02, 0, 0, ang - Math.PI / 2).tube(.016, .015, .06, 6, -.03); const a = m.mesh(brass, g); const t2 = new Build().ink('#ffffff'); t2.at(P.x, P.y, P.z + .02, 0, 0, ang - Math.PI / 2).tube(.012, .004, .026, 6, .03); const b = t2.mesh(tip, g); ct.push([a, b]); }
-  void rows; void cart; h.sling = { g, set(n) { g.visible = n > 0; ct.forEach(([a, b], i) => { const on = i < 3 + n * 2; a.visible = b.visible = on; }); } }; g.visible = false; return h.sling;
+  const m1 = new THREE.Mesh(new THREE.BufferGeometry(), brass), m2 = new THREE.Mesh(new THREE.BufferGeometry(), tip); g.add(m1); g.add(m2); let level = -1;
+  const rounds = (n) => {
+    const N = 3 + n * 2, b1 = new Build().ink('#ffffff'), b2 = new Build().ink('#ffffff');
+    for (let i = 0; i < N; i++) { const u = (i + .5) / N, P = u < .5 ? A.clone().lerp(B, u * 2) : B.clone().lerp(C, (u - .5) * 2), ang = (u < .5 ? Math.atan2(B.y - A.y, B.x - A.x) : Math.atan2(C.y - B.y, C.x - B.x)) - Math.PI / 2;
+      b1.at(P.x, P.y, P.z + .02, 0, 0, ang).tube(.016, .015, .06, 6, -.03); b2.at(P.x, P.y, P.z + .02, 0, 0, ang).tube(.012, .004, .026, 6, .03); }
+    m1.geometry.dispose(); m2.geometry.dispose(); m1.geometry = b1.geo({ crease: 50 }); m2.geometry = b2.geo({ crease: 50 });
+  };
+  h.sling = { g, set(n) { g.visible = n > 0; if (n > 0 && n !== level) { level = n; rounds(n); } } }; g.visible = false; return h.sling;
 }

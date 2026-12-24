@@ -530,9 +530,9 @@ test "the jab hits the nearest of the dead, the hook sweeps the front, the upper
     ar_throw(mut s)
     assert ar_close(s[far + 6], 100.0)
     assert count_events(s, E_PUNCH) == n + 1
-    let at: u64 = EB + (s[H_EVN].to_u64() - 1) * ES
-    let last: u64 = find_event(s, E_PUNCH)
+    let last: u64 = EB + (s[H_EVN].to_u64() - 1) * ES
     assert s[last] == E_PUNCH
+    assert s[last + 3] == 0.0
 }
 test "rage doubles a punch, the caliber upgrade adds a tenth, and the fire rate perk quickens the recovery" {
     let s = new_state()
