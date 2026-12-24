@@ -550,7 +550,7 @@ test "the last hound of the pack drops max ammo and cash, the others do not, and
     assert z2_pickups(s, 1.0, 2.0) == 0
     // another zombie alive (a saboteur, say) does not hold it back: only hounds count
     s[XZ + Z2_DOG] = 1.0
-    let sab: u64 = base_still(mut s, 0, 12.0, 3.0, 5.0)
+    base_still(mut s, 0, 12.0, 3.0, 5.0)
     let f: u64 = base_still(mut s, 6, 9.0, 4.0, 1.0)
     kill_zombie(mut s, ZB + f * ZS, 1.0, 0.0)
     assert z2_pickups(s, 1.0, 2.0) == 1
@@ -650,9 +650,9 @@ test "crawlers come from wave 4, burners from wave 8, a few at a time, and never
         assert z2_pick_kind(mut s, 2) == 2
     }
     // three burners are enough, and four crawlers fill wave 12's room
-    let a: u64 = base_still(mut s, 7, 0.0, 0.0, 10.0)
-    let b: u64 = base_still(mut s, 7, 3.0, 0.0, 10.0)
-    let c: u64 = base_still(mut s, 7, 6.0, 0.0, 10.0)
+    base_still(mut s, 7, 0.0, 0.0, 10.0)
+    base_still(mut s, 7, 3.0, 0.0, 10.0)
+    base_still(mut s, 7, 6.0, 0.0, 10.0)
     for i in 0..4000 { assert z2_pick_kind(mut s, 0) != 7 }
     for k in 0..4 { base_still(mut s, 5, 10.0 + k.to_f32() * 3.0, 3.0, 3.0) }
     for i in 0..4000 { assert z2_pick_kind(mut s, 0) != 5 }
@@ -687,8 +687,6 @@ test "a crawler is queued at a manhole, warns, rustles up 0.9 s later, and the w
     assert z2_queued(s) == 0
     // it came up out of the manhole (c = 2)
     assert z2_events(s, 0.0) == 1
-    let up: u64 = find_event(s, E_ZSPECIAL)
-    let k: u64 = z2_alive_of(s, 5)
     // kill it and the wave ends
     let at: u64 = ZN
     for i in 0..ZN { if s[ZB + i * ZS] != 0.0 { at = i } }
@@ -860,9 +858,7 @@ test "a burner that dies far from you is harmless to you and leaves a pool; one 
     kill_zombie(mut s, ZB + far * ZS, 1.0, 0.0)
     assert s[H_HP] == 100.0
     assert z2_events(s, 2.0) == 1 && z2_events(s, 3.0) == 1
-    let ex: u64 = EB
     // the explosion event: kind 7, radius 2.2; the pool event: seconds in c
-    let eb: u64 = 0
     for i in 0..s[H_EVN].to_u64() {
         let o: u64 = EB + i * ES
         if s[o] == E_ZSPECIAL && s[o + 4] == 2.0 { assert s[o + 3] == 7.0 && s[o + 5] == 2.2 }
