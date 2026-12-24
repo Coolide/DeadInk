@@ -143,18 +143,18 @@ export function buildWorld(stage) {
   const col = (x, z, hx, hz, rot = 0) => colliders.push([x, z, hx, hz, rot]);
   const put = (o, x, z, rot = 0, y = 0) => { o.position.set(x, y, z); o.rotation.y = rot; return o; };
   const crates = (x, z, s = 1, r = 0, v = 0, y = 0) => { put(crate(props, s, v), x, z, r, y); if (!y) col(x, z, .6 * s, .6 * s, r); };
-  const drum = (x, z, c = 'blue') => { put(barrel(props, c), x, z); col(x, z, .43, -1); };
-  const jersey = (x, z, r = 0) => { put(barrier(props, 2.6), x, z, r); col(x, z, 1.3, .42, r); };
+  let nd = 0; const drum = (x, z, c = 'blue') => { const v = nd++; put(barrel(props, c, v), x, z, v * 2.1 + x); col(x, z, .43, -1); };   // the dents and which way the label faces differ per drum
+  let nj = 0; const jersey = (x, z, r = 0) => { put(barrier(props, 2.6, '#a09cb0', nj++), x, z, r); col(x, z, 1.3, .42, r); };
   crates(-14, -7, 1, 0, 0); crates(-14, -7, .8, .6, 1, 1.1); crates(-12.6, -7.6, .8, .5, 2); crates(-13.4, -6, .7, .2, 3); drum(-15.6, -7.4); drum(-16.4, -6.4, 'red');
   jersey(-9, 2.4, .2); jersey(9.5, -3.4, -.3); jersey(14, 4, 1.3); crates(17.6, -8, 1, 0, 1); crates(18.3, -7, .8, .3, 0); drum(17, 8.2, 'green');
   crates(26, -8.4, 1.3, 0, 2); crates(27.4, -8.2, 1, .1, 3); crates(26, -8.4, 1, .4, 1, 1.43); drum(45, -8, 'red'); drum(45.9, -7.2, 'blue'); drum(45.4, 8.4, 'yellow');
   const wreck = car({ paint: '#6a8a5a', plate: 'DEAD 01', dirt: true, shine: .4 }, scene); wreck.g.position.set(-10, 0, -7.2); wreck.g.rotation.y = 1.25; wreck.lean(.03, -.06, 0); col(-10, -7.2, .95, 2.2, 1.25);
   const cop = car({ police: true, plate: 'UNIT 07', dirt: true }, scene); cop.g.position.set(10.6, 0, 7.2); cop.g.rotation.y = -.55; cop.lean(-.02, .05, 0); col(10.6, 7.2, .95, 2.2, -.55);
   put(dumpster(props), -17.6, 8.6, .1); col(-17.6, 8.6, 1.2, .6, .1); put(dumpster(props), 29.5, 9.1, -.05); col(29.5, 9.1, 1.2, .6, -.05);
-  for (const [x, z] of [[-8.4, 3.6], [-9.7, 1.1], [14.6, -2.8], [8.6, -2.6], [36.8, -8.6], [37.6, 8.6], [-12.6, -3.0], [0.4, 8.4]]) put(cone(props), x, z, rr(0, 6));   // cones: no collider, they get knocked about by the eye only
+  [[-8.4, 3.6], [-9.7, 1.1], [14.6, -2.8], [8.6, -2.6], [36.8, -8.6], [37.6, 8.6], [-12.6, -3.0], [0.4, 8.4]].forEach(([x, z], k) => put(cone(props, k % 4 === 3), x, z, k * 2.3));   // cones: no collider, they get knocked about by the eye only
   // presses and paper rolls in the yard
   put(press(props), 30, -6, 0); col(30, -6, 2.2, 1.1, 0); put(press(props), 41, 5.4, .2); col(41, 5.4, 2.2, 1.1, .2); put(press(props), 31, 6.6, -.15); col(31, 6.6, 2.2, 1.1, -.15);
-  for (const [x, z] of [[44, -3], [44, -1.2], [44, 0.6]]) { put(roll(props), x, z, .5); col(x, z, .9, .85, .5); }
+  [[44, -3], [44, -1.2], [44, 0.6]].forEach(([x, z], k) => { put(roll(props, .9, 1.6, k), x, z, .5); col(x, z, .9, .85, .5); });
   for (const [x, z] of [[27, 9.6], [38, 9.6], [27, -9.6], [38, -9.6]]) col(x, z, .25, -1);
 
   // ---- things you buy with the use key. interactables: [kind, x, z, id, price, 0] for the sim; shop: what to draw glows for.

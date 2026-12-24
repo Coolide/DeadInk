@@ -1,7 +1,8 @@
 // Photographs the ground-level dressing of zones 1 to 4 (plaza, main street, pressworks yard, loading dock) in headless Chromium:
 // the player's own camera at several stops per zone, a high 3/4 view and a top-down view per zone, plus draw calls, triangles and frame rate.
 // Screenshots go to shots/g-<tag>-<zone>-<name>.png (1600x900: the 800x450 render shown at exactly 2x, nearest).
-// Usage: node tools/ground.mjs [--tag before|after] [--zone 1,2,3,4] [--quick] [--native]
+// Usage: node tools/ground.mjs [--tag before|after] [--zone 1,2,3,4] [--quick] [--native] [--look "x,z,dist[,fov];x,z,dist"]
+//   --look takes close-up photographs of the given spots instead of the zone tour: g-<tag>-look-<n>.png (camera 'dist' metres from the spot, from the south and above, like the player's camera but nearer)
 //   --native also writes an 800x450 viewport copy of each game-camera stop (the real size), as g-<tag>-<zone>-<name>-800.png
 // Prints one PASS/FAIL line per check: no console errors, draw calls within +12 percent of the recorded base (BASE_CALLS), no NaN, fps.
 import { chromium } from 'playwright';
@@ -39,6 +40,16 @@ const ZONES = {
   4: { name: 'dock', stops: [['a', 38, 3], ['b', 41, -3], ['c', 44, 2], ['d', 47, -2]], high: [['34', [43, 15, 11], [43, 0, -2], 50], ['top', [43, 34, 1], [43, 0, 0], 46]] },
 };
 const results = {};
+const looks = arg('look', null);
+if (looks && looks !== true) {
+  let n = 0;
+  for (const spec of String(looks).split(';')) {
+    const [x, z, d = 8, fov = 42] = spec.split(',').map(Number); await set({ 1: x, 2: z + 5, 3: 0, 4: 0, 5: 100000 }); n++;
+    await page.evaluate(([x, z, d, fov]) => window.DEADINK.camera({ pos: [x + d * .12, d * .86, z + d * .62], look: [x, .3, z], fov }), [x, z, d, fov]); await page.waitForTimeout(1500); await shot(`g-${tag}-look-${n}.png`);
+    const ri = await rinfo(); console.log(`look ${n} at (${x},${z}) dist ${d}`.padEnd(40), 'draw calls', ri.calls, 'tris', ri.tris);
+  }
+  await page.evaluate(() => window.DEADINK.camera(null)); console.log(log.length ? 'FAIL\n  ' + log.join('\n  ') : 'PASS no console errors'); await browser.close(); server.close(); process.exit(log.length ? 1 : 0);
+}
 for (const zid of only) {
   const Z = ZONES[zid], calls = [], fpsL = [];
   const stops = quick ? Z.stops.slice(0, 2) : Z.stops;
