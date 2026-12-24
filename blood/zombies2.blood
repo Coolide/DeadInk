@@ -119,13 +119,13 @@ fn z2_speed(mut s: [f32], o: u64, kind: u64, dt: f32) -> f32 {
     if kind < 5 || kind > 7 { return 1.0 }
     let w: f32 = s[o + 8] + ((o - ZB) / ZS).to_f32()
     if kind == 5 {
-        // 0.4 while the arms reach, 2.3 at the pull: 1.0 on average
-        return 0.4 + 1.9 * w.sin().max(0.0)
+        // 0.73 while the arms reach, 2.4 at the pull. The phase runs with the speed, so the dead spend longer in the slow part: the harmonic mean over a stroke is 1.0
+        return 0.73 + 1.69 * w.sin().max(0.0)
     }
     if kind == 6 {
         // a bounding gallop: the push of the hind legs, the flight, the reach; and the last 3 m are a pounce
         let g: f32 = 0.5 + 0.5 * w.sin()
-        let m: f32 = 0.6 + 1.1 * g * g
+        let m: f32 = 0.71 + 1.13 * g * g
         let dx: f32 = s[H_PX] - s[o + 2]
         let dz: f32 = s[H_PZ] - s[o + 3]
         if dx * dx + dz * dz < 9.0 { m = m * 1.3 }
@@ -749,4 +749,303 @@ test "a shambler that is blown apart sometimes leaves a crawler, a clean kill, a
     z2_ticks(mut s, 40)
     assert z2_alive_of(s, 5) <= 6
     assert s[H_ALIVE] == z2_alive_of(s, 5).to_f32()
+}
+test "the crawler pulls in lunges, the hound gallops, the burner runs hotter half burnt, the old dead are untouched" {
+    let s = new_state()
+    init(mut s, 41)
+    z2_lab(mut s, -15.0, 8.0)
+    let c: u64 = base_still(mut s, 5, 30.0, -5.0, 3.0)
+    let h: u64 = base_still(mut s, 6, 30.0, -4.0, 3.0)
+    let b: u64 = base_still(mut s, 7, 30.0, -3.0, 10.0)
+    let sh: u64 = base_still(mut s, 0, 30.0, -2.0, 3.0)
+    let oc: u64 = ZB + c * ZS
+    let oh: u64 = ZB + h * ZS
+    let ob: u64 = ZB + b * ZS
+    let osh: u64 = ZB + sh * ZS
+    let cmin: f32 = 9.0
+    let cmax: f32 = 0.0
+    let csum: f32 = 0.0
+    let hmin: f32 = 9.0
+    let hmax: f32 = 0.0
+    let hsum: f32 = 0.0
+    for k in 0..64 {
+        // the phase the shell shows is s[o + 8] plus the slot: sweep one whole turn of it
+        let w: f32 = k.to_f32() * 0.09817477
+        s[oc + 8] = w - c.to_f32()
+        s[oh + 8] = w - h.to_f32()
+        let m1: f32 = z2_speed(mut s, oc, 5, 0.016)
+        let m2: f32 = z2_speed(mut s, oh, 6, 0.016)
+        if m1 < cmin { cmin = m1 }
+        if m1 > cmax { cmax = m1 }
+        if m2 < hmin { hmin = m2 }
+        if m2 > hmax { hmax = m2 }
+        csum += 1.0 / m1
+        hsum += 1.0 / m2
+    }
+    // the crawler: 0.73 while the arms reach, 2.4 at the pull; the harmonic mean over a stroke (the phase runs with the speed) is 1.0
+    assert cmin > 0.72 && cmin < 0.74 && cmax > 2.39 && cmax < 2.43
+    assert 64.0 / csum > 0.97 && 64.0 / csum < 1.03
+    // the hound: 0.71 to 1.84 over a stride, 1.0 the same way
+    assert hmin > 0.70 && hmin < 0.72 && hmax > 1.82 && hmax < 1.86
+    assert 64.0 / hsum > 0.97 && 64.0 / hsum < 1.03
+    // the pounce: within 3 m of the hero it is 30 percent more
+    s[oh + 8] = 1.5707963 - h.to_f32()
+    let far: f32 = z2_speed(mut s, oh, 6, 0.016)
+    s[oh + 2] = -13.0
+    s[oh + 3] = 8.0
+    let near: f32 = z2_speed(mut s, oh, 6, 0.016)
+    assert near > far * 1.29 && near < far * 1.31
+    // the burner
+    assert z2_speed(mut s, ob, 7, 0.016) == 1.0
+    s[ob + 6] = 4.0
+    assert z2_speed(mut s, ob, 7, 0.016) == 1.25
+    // the old kinds are not touched
+    for k in 0..5 { assert z2_speed(mut s, osh, k, 0.016) == 1.0 }
+}
+test "a hound crosses 28 m of street in 4 to 8 seconds, a crawler takes 10 to 17, a burner 8 to 14" {
+    let hs: f32 = 0.0
+    let cs: f32 = 0.0
+    let bs: f32 = 0.0
+    for k in 5..8 {
+        let s = new_state()
+        init(mut s, 41)
+        z2_lab(mut s, 5.0, 0.0)
+        s[H_WAVE] = 6.0
+        s[H_ZONES] = 5.0
+        s[H_PX] = 5.0
+        // a zombie of this kind 30 m east of the hero
+        spawn_at(mut s, k, 35.0, 0.0)
+        let o: u64 = ZB
+        s[o + 9] = z_speed(k) * 1.0
+        let t: f32 = 0.0
+        for i in 0..1800 {
+            tick(mut s, 0.016)
+            t += 0.016
+            let dx: f32 = s[o + 2] - s[H_PX]
+            let dz: f32 = s[o + 3] - s[H_PZ]
+            if hs + cs + bs == 0.0 || t > 0.0 {
+                if (dx * dx + dz * dz).sqrt() < 2.0 && t < 100.0 {
+                    if k == 5 { cs = t } else if k == 6 { hs = t } else { bs = t }
+                    t = 1000.0
+                }
+            }
+        }
+    }
+    assert hs > 4.0 && hs < 8.0
+    assert cs > 10.0 && cs < 17.0
+    assert bs > 8.0 && bs < 14.0
+}
+test "a burner that dies far from you is harmless to you and leaves a pool; one that dies at your feet hurts, and the pool burns for 4 s" {
+    let s = new_state()
+    init(mut s, 41)
+    z2_lab(mut s, 0.0, 0.0)
+    s[H_WAVE] = 9.0
+    s[H_HP] = 100.0
+    s[H_MAXHP] = 100.0
+    // a ranged kill: 6 m away
+    let far: u64 = base_still(mut s, 7, 6.0, 0.0, 5.0)
+    s[H_EVN] = 0.0
+    kill_zombie(mut s, ZB + far * ZS, 1.0, 0.0)
+    assert s[H_HP] == 100.0
+    assert z2_events(s, 2.0) == 1 && z2_events(s, 3.0) == 1
+    let ex: u64 = EB
+    // the explosion event: kind 7, radius 2.2; the pool event: seconds in c
+    let eb: u64 = 0
+    for i in 0..s[H_EVN].to_u64() {
+        let o: u64 = EB + i * ES
+        if s[o] == E_ZSPECIAL && s[o + 4] == 2.0 { assert s[o + 3] == 7.0 && s[o + 5] == 2.2 }
+        if s[o] == E_ZSPECIAL && s[o + 4] == 3.0 { assert s[o + 3] == 7.0 && s[o + 5] == 4.0 && s[o + 1] == 6.0 }
+    }
+    // the pool is 6 m from the hero: he feels nothing in 5 s
+    z2_ticks(mut s, 300)
+    assert s[H_HP] > 99.0
+    // a melee kill: 1 m away; the hero takes about 20 at wave 9 (24 x 0.88 x 1.2)
+    s[H_HP] = 100.0
+    s[H_HURT] = 0.0
+    let near: u64 = base_still(mut s, 7, 1.0, 0.0, 5.0)
+    kill_zombie(mut s, ZB + near * ZS, 1.0, 0.0)
+    assert s[H_HP] < 85.0 && s[H_HP] > 70.0
+    assert s[XZ + Z2_BLASTS] == 2.0
+}
+test "standing in a fire pool hurts a little and often, it burns the dead but not burners, and it goes out after 4 s" {
+    let s = new_state()
+    init(mut s, 41)
+    z2_lab(mut s, -1.0, 0.0)
+    s[H_WAVE] = 1.0
+    s[H_HP] = 100.0
+    s[H_MAXHP] = 100.0
+    s[H_REGEN] = 99.0
+    z2_pool_add(mut s, 0.0, 0.0)
+    // a shambler and a burner stand in it (out of biting reach of the hero), a shambler stands well outside
+    let a: u64 = base_still(mut s, 0, 1.0, 0.0, 3.0)
+    let b: u64 = base_still(mut s, 7, 0.0, -1.2, 30.0)
+    let c: u64 = base_still(mut s, 0, 6.0, 6.0, 3.0)
+    s[ZB + a * ZS + 12] = 3.0
+    z2_ticks(mut s, 20)
+    assert s[ZB + a * ZS + 16] > 0.0
+    assert s[ZB + b * ZS + 16] == 0.0
+    assert s[ZB + c * ZS + 16] == 0.0
+    // 2 s in: it hurt, but only the hurt cooldown's worth: a 3-point hit about every 0.5 s
+    z2_ticks(mut s, 100)
+    assert s[H_HP] < 99.0 && s[H_HP] > 85.0
+    // the burning shambler died of it (the pool lit it, combat's fire killed it)
+    z2_ticks(mut s, 100)
+    assert s[ZB + a * ZS] == 0.0
+    assert s[H_KILLS] >= 1.0
+    // the pool is out after 4 s, and the hero stops losing health
+    z2_ticks(mut s, 150)
+    assert s[XZ + Z2_P] == 0.0
+    let hp: f32 = s[H_HP]
+    z2_ticks(mut s, 100)
+    assert s[H_HP] >= hp
+    // the cap: at wave 40 a tick is 6, not 3 times 2
+    s[H_WAVE] = 40.0
+    s[H_HP] = 100.0
+    s[H_HURT] = 0.0
+    s[H_REGEN] = 99.0
+    z2_pool_add(mut s, 0.0, 0.0)
+    z2_ticks(mut s, 40)
+    assert s[H_HP] >= 100.0 - 6.0 * 3.0 && s[H_HP] <= 94.5
+    // seven pools: the seventh replaces the oldest, six are alive
+    for i in 0..7 { z2_pool_add(mut s, 10.0 + i.to_f32() * 3.0, 3.0) }
+    let alive: u64 = 0
+    for i in 0..Z2_PN { if s[XZ + Z2_P + i * 4] > 0.0 { alive += 1 } }
+    assert alive == 6
+}
+test "hounds, crawlers and burners go for a turret that is nearer than the hero, like the old dead" {
+    for k in 5..8 {
+        let s = new_state()
+        init(mut s, 50)
+        base_arena(mut s)
+        s[H_PX] = -18.0
+        s[H_PZ] = 8.0
+        base_put_turret(mut s, 0, -6.0, 0.0, false)
+        let col: u64 = base_col_alloc(mut s, -6.0, 0.0, 0.45, -1.0)
+        s[TB + 13] = col.to_f32()
+        s[H_TNUM] = 1.0
+        let z: u64 = base_still(mut s, k, -4.0, 0.0, 9999.0)
+        s[ZB + z * ZS + 9] = z_speed(k)
+        let t0: f32 = s[TB + 3]
+        for i in 0..300 { tick(mut s, 0.016) }
+        assert s[TB + 3] < t0
+        assert s[ZB + z * ZS + 18] == 1.0
+    }
+}
+test "a mixed crowd of all the kinds runs clean: no stuck ones, the count matches, the pool holds" {
+    let s = new_state()
+    init(mut s, 77)
+    z2_lab(mut s, 10.0, 0.0)
+    s[H_WAVE] = 12.0
+    s[H_ZONES] = 4.0
+    // 90 zombies of every kind, spread over the street
+    for i in 0..90 {
+        let k: u64 = if i % 9 == 8 { 7 } else if i % 3 == 0 { 5 } else if i % 3 == 1 { 6 } else { 0 }
+        spawn_at(mut s, k, -18.0 + (i % 30).to_f32() * 1.5, -8.0 + (i / 30).to_f32() * 8.0)
+    }
+    assert s[H_ALIVE] == 90.0
+    for i in 0..600 { tick(mut s, 0.016) }
+    let alive: u64 = 0
+    for i in 0..ZN {
+        let o: u64 = ZB + i * ZS
+        if s[o] != 0.0 {
+            alive += 1
+            assert s[o + 2] > -20.0 && s[o + 2] < 50.0
+            assert s[o + 3] > -11.0 && s[o + 3] < 11.0
+            assert s[o + 6] > 0.0
+        }
+    }
+    assert alive.to_f32() == s[H_ALIVE]
+    // a hound is at the hero's feet inside 10 s, and the hero is bitten
+    assert s[H_HP] < s[H_MAXHP]
+}
+test "a kill of a new kind pays its own points and coins, and the burner and the crawler may leave scrap" {
+    let s = new_state()
+    init(mut s, 41)
+    z2_lab(mut s, -15.0, 8.0)
+    s[H_WAVE] = 4.0
+    let pts: [f32; 3] = [130.0, 160.0, 450.0]
+    let coin: [f32; 3] = [30.0, 30.0, 90.0]
+    for k in 0..3 {
+        s[H_COMBO] = 1.0
+        s[H_COMBOT] = 0.0
+        let before: f32 = s[H_SCORE]
+        clear_pickups(mut s)
+        let a: u64 = base_still(mut s, 5 + k, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, ZB + a * ZS, 1.0, 0.0)
+        assert s[H_SCORE] - before == pts[k]
+        assert z2_pickups(s, 0.0, coin[k]) == 1
+    }
+    // scrap: crawler about 10 percent, burner about 20, hound none
+    let sc: u64 = 0
+    let sb: u64 = 0
+    let sh: u64 = 0
+    for i in 0..400 {
+        clear_pickups(mut s)
+        let a: u64 = base_still(mut s, 5, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, ZB + a * ZS, 1.0, 0.0)
+        if count_pickups(s, 7.0) > 0 { sc += 1 }
+        clear_pickups(mut s)
+        let b: u64 = base_still(mut s, 7, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, ZB + b * ZS, 1.0, 0.0)
+        if count_pickups(s, 7.0) > 0 { sb += 1 }
+        clear_pickups(mut s)
+        let c: u64 = base_still(mut s, 6, 0.0, 0.0, 1.0)
+        kill_zombie(mut s, ZB + c * ZS, 1.0, 0.0)
+        if count_pickups(s, 7.0) > 0 { sh += 1 }
+        s[H_HP] = 100000.0
+        s[H_EVN] = 0.0
+    }
+    assert sc > 15 && sc < 80
+    assert sb > 40 && sb < 130
+    assert sh == 0
+}
+test "the same seed gives the same game through a dog round and the waves around it" {
+    let a = new_state()
+    let b = new_state()
+    init(mut a, 9)
+    init(mut b, 9)
+    for q in 0..2 {
+        if q == 0 { load_props(mut a) } else { load_props(mut b) }
+    }
+    a[H_WAVE] = 4.0
+    b[H_WAVE] = 4.0
+    a[H_BREAK] = 0.1
+    b[H_BREAK] = 0.1
+    a[H_ZONES] = 3.0
+    b[H_ZONES] = 3.0
+    a[H_HP] = 100000.0
+    a[H_MAXHP] = 100000.0
+    b[H_HP] = 100000.0
+    b[H_MAXHP] = 100000.0
+    for i in 0..2400 {
+        // both heroes shoot the nearest zombie
+        for w in 0..2 {
+            let best: f32 = 9999.0
+            for j in 0..ZN {
+                let o: u64 = ZB + j * ZS
+                let live: bool = if w == 0 { a[o] != 0.0 } else { b[o] != 0.0 }
+                if live {
+                    let x: f32 = if w == 0 { a[o + 2] } else { b[o + 2] }
+                    let z: f32 = if w == 0 { a[o + 3] } else { b[o + 3] }
+                    let d: f32 = (x - (if w == 0 { a[H_PX] } else { b[H_PX] })) * (x - (if w == 0 { a[H_PX] } else { b[H_PX] })) + (z - (if w == 0 { a[H_PZ] } else { b[H_PZ] })) * (z - (if w == 0 { a[H_PZ] } else { b[H_PZ] }))
+                    if d < best {
+                        best = d
+                        if w == 0 { a[H_IN_AX] = x; a[H_IN_AZ] = z } else { b[H_IN_AX] = x; b[H_IN_AZ] = z }
+                    }
+                }
+            }
+        }
+        a[H_IN_FIRE] = 1.0
+        b[H_IN_FIRE] = 1.0
+        a[H_GUN] = 5.0
+        b[H_GUN] = 5.0
+        a[H_AMMO] = 999.0
+        b[H_AMMO] = 999.0
+        tick(mut a, 0.016)
+        tick(mut b, 0.016)
+    }
+    let same: bool = true
+    for i in 0..STATE_LEN { if a[i] != b[i] { same = false } }
+    assert same
+    assert a[H_WAVE] >= 5.0
 }
