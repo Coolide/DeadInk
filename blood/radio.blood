@@ -1249,3 +1249,19 @@ test "a relay of a zone that is still shut offers nothing, and opens with its ga
     tick(mut s, 0.016667)
     assert s[H_NEAR] == 61.0 && s[H_NEARID] == 3.0
 }
+test "the unlock table is exactly the story's: every row written out (relay zone, wave, relays needed)" {
+    let z: [f32; 12] = [0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 0.0, 0.0, 0.0]
+    let w: [f32; 12] = [0.0, 3.0, 5.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 20.0, 25.0]
+    let c: [f32; 12] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 5.0, 6.0]
+    let s = new_state()
+    init(mut s, 680)
+    for id in 0..12 {
+        assert rd_req_zone(id).to_f32() == z[id]
+        assert rd_req_wave(id) == w[id]
+        assert rd_req_count(id).to_f32() == c[id]
+        // and the state the shell reads says the same
+        assert s[XR_TABLE + id * 3] == z[id]
+        assert s[XR_TABLE + id * 3 + 1] == w[id]
+        assert s[XR_TABLE + id * 3 + 2] == c[id]
+    }
+}
