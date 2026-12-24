@@ -27,6 +27,7 @@ await calm(); await kill();
 console.log('start', JSON.stringify(await get()));
 
 // ---- 1. the zone card and the first gate of the new zones, from the player's camera
+await goto(-8, 0, 1600); console.log('zone 1 for comparison', JSON.stringify(await page.evaluate(() => window.DEADINK.rinfo()))); await goto(28, 0, 1600); console.log('zone 3 for comparison', JSON.stringify(await page.evaluate(() => window.DEADINK.rinfo())));
 await set({ 12: 4 }); await goto(46.2, 0, 2200); await set({ 7: 100 }); await shot('z0-gate4-shut.png');
 const card = await page.evaluate(() => ({ text: document.getElementById('zonecard').innerText.replace(/\s+/g, ' '), dots: document.querySelectorAll('#zonecard .zdots i').length, on: document.querySelectorAll('#zonecard .zdots i.on').length }));
 console.log('zone card at gate 4:', JSON.stringify(card)); if (card.dots !== 6 || !/OF 6/.test(card.text)) log.push('zone card should show six zones: ' + JSON.stringify(card));
@@ -38,7 +39,7 @@ const stops6 = [['z6-west-lane', 77.5, 0], ['z7-middle-lane', 84, 0], ['z8-north
 await calm(); const tour = quick ? [stops5[0], stops5[2], stops6[1], stops6[4]] : [...stops5, ...stops6];
 for (const [name, x, z] of tour) {
   await kill(); if (crowd) { const pts = []; for (let i = 0; i < 24; i++) pts.push([x - 3 - (i % 8) * .9 + Math.random() * .4, z + Math.floor(i / 8) * 1.1 - 1.1, i % 7 === 0 ? 2 : i % 5 === 0 ? 1 : 0]); await addZombies(pts); await set({ 9: 1, 24: 99999 }); }
-  await goto(x, z, 2100); await shot(name + '.png'); const g = await get(); console.log(name.padEnd(20), JSON.stringify({ px: g.px, pz: g.pz, fps: g.fps, tele: g.tele }));
+  await goto(x, z, 2100); await shot(name + '.png'); const g = await get(); const ri = await page.evaluate(() => { const r = window.DEADINK.rinfo(); return r; }); console.log(name.padEnd(20), JSON.stringify({ px: g.px, pz: g.pz, fps: g.fps, tele: g.tele, drawCalls: ri.calls, triangles: ri.tris }));
 }
 
 // ---- 3. top-down overviews of both zones (a fixed camera, so the whole map and the props show)

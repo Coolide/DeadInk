@@ -594,6 +594,6 @@ function frame(ts) {
 // attract mode: the title screen sits on a live game
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); window.__ms = 0;
 window.DEADINK = { cfx, bfx, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
-Object.assign(window.DEADINK, { camera: (o) => { camOv = o; } });   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
+Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 requestAnimationFrame(frame);
 setTimeout(() => { try { sound.prepare(); } catch (e) { console.warn('sound prepare failed', e); } }, 400);   // render the music behind the title screen

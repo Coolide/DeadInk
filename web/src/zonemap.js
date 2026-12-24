@@ -25,6 +25,7 @@ export const ZONE5 = [
   P('gatewall', 49.3, -6.9, 0, .8, 3.3, { gate: 4 }), P('gatewall', 49.3, 6.9, 0, .8, 3.3, { gate: 4 }),
   P('cranebase', 51.4, -9.0, 0, 1.3, 1.2),
   P('booth', 51.4, 5.2, 0, .95, .95),
+  P('fence', 53.8, -8.9, Math.PI / 2, 1.3, .12),                                                      // a chain-link panel closing the crane's corner
   P('container', 56.0, -1.0, Math.PI / 2, 3.05, 1.22, { c: 0 }),
   P('forklift', 53.8, 8.6, Math.PI / 2, .75, 1.3), P('pallets', 56.4, 8.8, .15, .65, .65),
   P('warehouse', 64.0, -1.6, 0, 4.4, 3.4),
