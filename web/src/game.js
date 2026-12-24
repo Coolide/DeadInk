@@ -1,6 +1,7 @@
 // Dead Ink: the browser shell. Blood (wasm) owns the simulation and all sound; this file draws what Blood says and feeds it input.
 import { THREE, V3, Stage, Sprites, Build, mat, tex, words, css, group, lampsNear, flashLight, lampGlow, hex, lerp, clamp } from '../kit/ps2.js';
 import { buildWorld, bloodField, dropFields, blobShadows, decal } from './world.js';
+import { flickerOverlay } from './flickerdbg.js';
 import { makePickupItem } from './items.js';
 import { roadblock as makeRoadblock } from './props.js';
 import { makeHero, equip, poseShoot, poseRun, makeZombie, poseZombie, makeGun } from './actors.js';
@@ -46,6 +47,7 @@ const cfx = createCombatFx(ctx), bfx = createBaseFx(ctx);
 chars.load(); lego.init(ctx); voice.init(ctx);
 const reinit = (seed) => { blood.init(seed); const f = blood.view(); [...world.colliders, ...cfx.colliders, ...bfx.colliders].slice(0, CN).forEach((c, i) => f.set(c, CB + i * CS)); [...world.interactables, ...cfx.interactables, ...bfx.interactables].slice(0, IN).forEach((c, i) => f.set(c, IB + i * IS)); f[HR5.CHAR] = chars.selected; };
 reinit(1);
+const flk = QP.has('flicker') ? flickerOverlay($('c')) : null;   // ?flicker paints the pixels that flicker magenta (web/src/flickerdbg.js)
 const bloodDecals = bloodField(stage), shadows = blobShadows(stage, 520), air = new Sprites(3600, scene), drops = dropFields(scene, 120);
 let hero = makeHero(scene, chars.selected), heroGun = ''; const heroes = new Map([[chars.selected, hero]]);   // one rig per survivor, built the first time it is shown
 function useHero(i) { const next = heroes.get(i) || (heroes.set(i, makeHero(scene, i)), heroes.get(i)); if (next !== hero) { hero.g.visible = false; hero = next; hero.g.visible = true; heroGun = ''; } blood.view()[HR5.CHAR] = i; }
@@ -613,7 +615,7 @@ function frame(ts) {
   };
   crowd.end();   // the crowd's matrices and tints go to the GPU (crowd.js)
   // render
-  const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
+  const t0 = performance.now(); stage.live(clockT, pose, { ghost: .1 }); if (flk) flk.frame(); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
   if (mode === 'title') card.frame(clockT, dt);   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved; el.aim.style.display = showAim ? 'block' : 'none';
