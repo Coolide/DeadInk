@@ -169,7 +169,9 @@ function ownMaterial(src) {   // the kit's lights, fog and chrome map are shared
   for (const k of ['uGlow', 'uEnvK', 'uEnvO', 'uOp', 'uNoFog']) u[k] = { value: src.uniforms[k].value }; u.map = { value: src.uniforms.map.value }; u.uGlowM = { value: src.uniforms.uGlowM.value };
   return new THREE.ShaderMaterial({ uniforms: u, vertexShader: src.vertexShader, fragmentShader: src.fragmentShader, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, blending: src.blending, defines: { ...src.defines } });
 }
+const NEW_LOOKS = { crawler: 3, hound: 3, burner: 3 };   // the new kinds have three looks each (a look costs a draw call per material group): fewer looks, fewer draw calls
 export function makeZombie(kind, parent, v = 0) {
+  v = v % (NEW_LOOKS[kind] || 6);
   const key = kind + ':' + (v % 6); let T = TEMPLATES.get(key); if (!T) { const t = buildZombie(kind, null, v % 6), names = [...JOINTS, ...(t.extra || [])]; TEMPLATES.set(key, T = { t, names, paths: names.map((n) => pathTo(t.g, joint(t, n))) }); }   // `extra`: joints a model adds to the 16 (the hound's jaw and tail)
   const g = T.t.g.clone(true), J = Object.fromEntries(T.names.map((n, i) => [n, T.paths[i].reduce((o, k) => o.children[k], g)])), own = new Map();
   g.traverse((o) => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) own.set(o.material, m = ownMaterial(o.material)); o.material = m; o.visible = false; });
