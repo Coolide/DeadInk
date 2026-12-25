@@ -279,7 +279,7 @@ document.fonts.load("26px 'Jersey 10'");
 let learnOpen = false, learnPage = 0;
 function showLearnPage(i) { learnPage = (i + LEARN_PAGES.length) % LEARN_PAGES.length; $('lbody').innerHTML = `<div class="lpg">${renderLearn(learnPage)}</div>`; $('lp').textContent = learnPage + 1; $('lt').textContent = LEARN_TITLES[learnPage]; [...$('ld').children].forEach((d, k) => d.classList.toggle('on', k <= learnPage)); sketchify(el.learn, 1 + learnPage); }
 async function openLearn() { if (mode !== 'title' || learnOpen) return; learnOpen = true; el.learn.classList.add('on'); await document.fonts.ready; showLearnPage(0); try { await sound.start(); } catch (e) { console.warn('audio unavailable', e); } if (learnOpen) sound.calm(true); }
-function closeLearn() { if (!learnOpen) return; learnOpen = false; el.learn.classList.remove('on'); sound.calm(false); }
+function closeLearn() { if (!learnOpen) return; learnOpen = false; el.learn.classList.remove('on'); }   // the calm track belongs to the main menu now: it goes on playing under the title, and the game starting hands over to the game music (sound.music)
 // ---------------------------------------------------------------- input
 const pend = { sw: 0, rl: 0 }, keys = {}, mouse = { x: 800, y: 450, down: false, moved: false }; let autoFire = false, mode = 'title';
 const MK = { KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's', KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd', Space: 'fire' };
@@ -676,7 +676,7 @@ function frame(ts) {
   crowd.end();   // the crowd's matrices and tints go to the GPU (crowd.js)
   // render
   const t0 = performance.now(); stage.live(clockT, pose, { ghost: AD.ghost > 0 ? (AD.ghost--, 0) : .1 }); if (flk) flk.frame(); window.__ms = (window.__ms || 0) * .95 + (performance.now() - t0) * .05;
-  if (mode === 'title') card.frame(clockT, dt);   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
+  if (mode === 'title') { const mute = !sound.ready || sound.ctx.state !== 'running'; if (mute !== el.title._nosound) { el.title._nosound = mute; el.title.classList.toggle('nosound', mute); } card.frame(clockT, dt); }   // the survivor card has a small stage of its own (drawn after the game's, shares its lights)
   // aim line from the muzzle to the cursor, the title tree, hit marker timing
   const showAim = mode === 'play' && mouse.moved && f[XAR.UNARMED] < .5; el.aim.style.display = showAim ? 'block' : 'none';
   if (showAim && !gfx.aim(f, el, project, mouse, fx, fz)) { const [ax, ay] = project(f[H.PX] + fx * 1.3, 1.3, f[H.PZ] + fz * 1.3); for (const L of [el.aimline, el.aimline2]) { L.setAttribute('x1', ax.toFixed(1)); L.setAttribute('y1', ay.toFixed(1)); L.setAttribute('x2', mouse.x.toFixed(1)); L.setAttribute('y2', mouse.y.toFixed(1)); } }
@@ -735,7 +735,11 @@ function artefacts() {
 }
 
 // attract mode: the title screen sits on a live game
+// the main menu has music: the calm track "Still Water". A browser keeps a page silent until a key press or a click, so it starts at once where the browser allows it and otherwise on the first key or click (the audio panel says so meanwhile).
+const titleMusic = () => { if (mode !== 'title') return; sound.start().then(() => { if (mode === 'title') sound.calm(true); }).catch(() => { }); };
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { if (mode === 'title') titleMusic(); }, { capture: true, passive: true });
 mode = 'title'; el.title.classList.add('on'); $('boot').remove(); reinit(7); blood.view()[XAR.ARM] = 1; blood.step(1e-4); window.__ms = 0;   // the attract demo behind the title plays with the pistol; a real run starts with fists
+titleMusic();   // the main menu music (see above)
 window.DEADINK = { cfx, bfx, r6, fx: { spawnFx }, project, pops: () => popLive.length, blood, sound, get mode() { return mode; }, get fps() { return fps; }, state: () => blood.view(), keys, mouse };
 Object.assign(window.DEADINK, { camera: (o) => { camOv = o; }, rinfo: () => { const r = stage.r; r.info.reset(); r.setRenderTarget(stage.A); r.render(scene, stage.cam); r.setRenderTarget(null); return { calls: r.info.render.calls, tris: r.info.render.triangles, geos: r.info.memory.geometries, texs: r.info.memory.textures }; } });   // draw calls and triangles of one main pass (the mirror pass adds about as many again)   // o = { pos: [x, y, z], look: [x, y, z], fov } or null
 Object.assign(window.DEADINK, { batched, perf, perfReset, artefacts, crowd, rigs: () => slotZ, corpseLayer, artefacts, perfSync: (on) => { PF.sync = !!on; }, perfMem: (on) => { PF.mem = !!on; }, scene, stage });

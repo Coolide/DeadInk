@@ -132,6 +132,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;user-select:non
 @keyframes promptin{0%{transform:translateY(14px) scale(.9);opacity:0}100%{transform:none;opacity:1}}
 /* volume sliders (title and pause screens) */
 .vol{position:absolute;pointer-events:auto;display:flex;flex-direction:column;gap:10px;padding:16px 22px 14px;background:linear-gradient(rgba(22,16,44,.88),rgba(8,6,20,.84));border:3px solid #05040c;box-shadow:0 0 0 2px #6d7290 inset,0 8px 0 rgba(0,0,0,.4);border-radius:10px}
+.vol .vh::after{content:''}
+#title.nosound .vol .vh::after{content:'   ·   CLICK OR PRESS A KEY FOR MUSIC';color:#ffd23a;letter-spacing:.14em}
 .vol .vh{font:700 15px/1 'Inter',sans-serif;letter-spacing:.24em;color:#9fa4c8;margin-bottom:2px}
 .vrow{display:flex;align-items:center;gap:16px}
 .vol{gap:7px!important;padding:13px 22px 12px!important}.vol input[type=range]{height:30px!important}
