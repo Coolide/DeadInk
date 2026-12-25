@@ -13,6 +13,9 @@ import { H } from './layout.js';
 import { chars } from './chars.js';
 import { buildTransmission, buildTune, buildLoop, noiseBuffer } from './radiochain.js';
 const BASE = new URL('../voice/', import.meta.url), VOICE_GAIN = 1.25, DUCK_DB = -4, URGENT = new Set(['death', 'boss']);
+// the lines that stay when the player chose "hints and radio only": the start line and the pickup hints (the transmissions are the radio's own and always play)
+const IMPORTANT = new Set(['start', 'h_scrap', 'h_part', 'h_radio', 'h_board', 'h_trunk']);
+const dlg = (sound) => (sound.vol && sound.vol.voice != null ? sound.vol.voice : 1);   // the DIALOGUE slider, 0 to 1
 const STORY = new Set(['start', 'h_scrap', 'h_part', 'h_radio', 'h_board', 'h_trunk', 'radio_on', 'radio_a', 'radio_b', 'radio_ai', 'radio_cure']);   // said once or after a transmission: they wait for a line in progress
 const RADIO_GAIN = 1.3, RADIO_DUCK_DB = -6, LOOP_SECS = 45, LOOP_RANGE = 26, LOOP_LEVEL = .55;
 let ctx = null, index = null, indexP = null, cur = null, cap = null, capT = 0, bus = null, busCtx = null, active = 0;
@@ -20,6 +23,9 @@ const clips = new Map(), waiting = [], dbg = { log: [], plays: 0, missed: 0 };  
 // the radio: the transmission that is playing, the buffers (the one playing and the one loaded ahead), the cruiser loop
 let rbus = null, rbusCtx = null, noise = null, noiseCtx = null, rad = null, tuneH = null, loopH = null, loopBuf = null, loopDone = false, loopTimer = 0;
 const txBufs = new Map(), rdbg = { plays: 0, tunes: 0, missed: 0, loops: 0, log: [] };
+let heroEnd = -1, startSaid = false;   // the audio-clock time the last hero line ends, and whether the hero's start line has been said (the recording on the cruiser waits for it)
+const heroSpeaking = (now) => !!(cur && cur.end > now);
+const loopPlaying = () => { const s = snd(); return !!(loopH && s && s.ctx.currentTime < loopH.t0 + (loopBuf && loopBuf.duration ? loopBuf.duration : 6.3) + .4); };
 const snd = () => ctx && ctx.sound, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function loadIndex() {
   return indexP || (indexP = fetch(new URL('index.json', BASE)).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((j) => (index = j && Array.isArray(j.chars) ? j : { categories: [], chars: [] })));
@@ -57,7 +63,7 @@ function duckFor(sound, db, secs) {
 }
 function radioBus(sound) {
   if (!rbus || rbusCtx !== sound.ctx) { rbusCtx = sound.ctx; rbus = rbusCtx.createGain(); rbus.gain.value = 0; rbus.connect(sound.master); }
-  rbus.gain.setTargetAtTime(RADIO_GAIN * (sound.vol ? sound.vol.sfx : 1), rbusCtx.currentTime, .02); return rbus;
+  rbus.gain.setTargetAtTime(RADIO_GAIN * dlg(sound), rbusCtx.currentTime, .02); return rbus;
 }
 function radioNoise(sound) { if (!noise || noiseCtx !== sound.ctx) { noiseCtx = sound.ctx; noise = noiseBuffer(sound.ctx); } return noise; }
 const txEntry = (id) => (index && index.radio && index.radio.tx.find((t) => t.id === id)) || null;
@@ -69,7 +75,9 @@ function loadTx(id) {
   txBufs.set(id, p); p.then((bs) => { if (!bs) txBufs.delete(id); else txBufs.set(id, bs); for (const k of [...txBufs.keys()]) if (txBufs.size > 2 && k !== id && !(rad && rad.id === k)) txBufs.delete(k); });
   return p;
 }
-function radioPlaying() { const sound = snd(); return !!(rad && sound && sound.ctx.currentTime <= rad.end); }
+function radioPlaying() { const sound = snd(); return !!(rad && sound && sound.ctx.currentTime <= rad.end); }   // a transmission (the recording on the cruiser is loopPlaying(): say() treats the two differently, a hint waits for the recording)
+/** Fades the hero's line in progress out and frees the line slot. */
+function fadeHero(fade) { const c = cur; if (!c) return; cur = null; duckEnd = 0;   /* its music duck ends with it: the radio that follows sets its own */ try { if (c.g) { c.g.gain.setTargetAtTime(0, c.g.context.currentTime, fade / 3); } setTimeout(() => { try { c.src.stop(); } catch { } }, fade * 1000 + 40); } catch { } }
 function stopTune() { if (tuneH) { try { tuneH.stop(); } catch { } tuneH = null; } }
 function stopLoop(fast) { if (loopH) { try { loopH.stop(fast ? .05 : .4); } catch { } loopH = null; } loopDone = true; }
 /** Starts transmission id on the radio chain; resolves to the seconds it will take (0 when nothing played). */
@@ -78,6 +86,7 @@ async function startTx(id) {
   const e = txEntry(id); if (!e) { rdbg.missed++; return 0; } if (sound.quiet || sound.ctx.state !== 'running') return 0;
   const bufs = await loadTx(id); if (!bufs) { rdbg.missed++; return 0; }
   stopLoop(false); stopTune(); if (rad) { try { rad.h.stop(.08); } catch { } rad = null; }
+  if (heroSpeaking(sound.ctx.currentTime)) fadeHero(.12);   // the radio does not overlap a hero who is speaking
   const actx = sound.ctx, t0 = actx.currentTime + .06, h = buildTransmission(actx, radioBus(sound), e, bufs, { t0, noise: radioNoise(sound), seed: id });
   rad = { id, t0, end: h.end, h, e }; const secs = h.end - t0; duckFor(sound, RADIO_DUCK_DB, h.end - actx.currentTime + .1);
   rdbg.plays++; const f = ctx && ctx.f; rdbg.log.push({ id, secs: +secs.toFixed(2), gates: h.gates.length, parts: e.parts.length, t: f ? +f[H.T].toFixed(1) : 0 }); if (rdbg.log.length > 30) rdbg.log.shift(); return secs;
@@ -89,13 +98,17 @@ function tuneTx(id) {
   loadTx(id); stopLoop(false); if (sound.quiet || sound.ctx.state !== 'running' || (sound.bufs && sound.bufs.radio_tune)) return;
   stopTune(); tuneH = buildTune(sound.ctx, radioBus(sound), radioNoise(sound), { secs: 1.7 }); rdbg.tunes++;
 }
-/** The cruiser's recording: loops from the start of a run while the hero is within LOOP_RANGE m of the car. */
+/** The cruiser's recording: it plays ONE time, after the hero's start line has ended (or after 9 s when that line never came), and never over a hero speaking. Louder near the car. */
 async function ensureLoop() {
   const sound = snd(); if (loopH || loopDone || !sound || !sound.ready || sound.quiet || sound.ctx.state !== 'running' || !index || !index.radio || !index.radio.loop || !ctx || !ctx.f) return;
-  const t = ctx.f[H.T]; if (t > LOOP_SECS - 8) { loopDone = true; return; }
+  const t = ctx.f[H.T], now = sound.ctx.currentTime; if (t > LOOP_SECS - 8) { loopDone = true; return; }
+  if (heroSpeaking(now) || now < heroEnd + .9) return;            // the hero is speaking (or just stopped): wait
+  if (!startSaid && t < 9) return;                                 // the start line comes first (the sim raises it a couple of seconds in)
   if (!loopBuf) { loopBuf = 'loading'; try { const r = await fetch(new URL(index.radio.loop.f, BASE)); if (!r.ok) throw new Error('missing'); loopBuf = await sound.ctx.decodeAudioData(await r.arrayBuffer()); } catch { loopBuf = null; loopDone = true; return; } }
   if (loopBuf === 'loading' || loopH || loopDone) return;
-  loopH = buildLoop(sound.ctx, radioBus(sound), radioNoise(sound), loopBuf, { secs: Math.max(6, LOOP_SECS - ctx.f[H.T]) }); rdbg.loops++;
+  if (heroSpeaking(sound.ctx.currentTime)) return;                 // a line began while the clip loaded
+  loopH = buildLoop(sound.ctx, radioBus(sound), radioNoise(sound), loopBuf, { once: true, secs: loopBuf.duration + .9 }); rdbg.loops++; loopDone = true;   // loopDone: it is started exactly once
+  rdbg.loopLog = rdbg.loopLog || []; rdbg.loopLog.push({ t0: +loopH.t0.toFixed(2), end: +(loopH.t0 + loopBuf.duration).toFixed(2) });
 }
 function carAt() { try { const p = ctx.world.cop.g.position; return [p.x, p.z]; } catch { return [10.6, 7.2]; } }
 function radioTick() {
@@ -103,12 +116,12 @@ function radioTick() {
   if (rad && now > rad.end + .05) rad = null;
   if (loopH) {
     if (now > loopH.end) { loopH = null; loopDone = true; return; }
-    const f = ctx.f, [cx, cz] = carAt(), d = Math.hypot(f[H.PX] - cx, f[H.PZ] - cz), k = Math.max(0, 1 - d / LOOP_RANGE); loopH.setLevel(sound.paused || sound.quiet ? 0 : k * k * LOOP_LEVEL);
+    const f = ctx.f, [cx, cz] = carAt(), d = Math.hypot(f[H.PX] - cx, f[H.PZ] - cz), k = Math.max(.5, 1 - d / LOOP_RANGE); loopH.setLevel(sound.paused || sound.quiet ? 0 : k * k * LOOP_LEVEL * 1.5);   // a floor of 0.5: a one-time recording must be heard wherever the hero stands
   } else ensureLoop();
 }
 function voiceBus(sound) {
   if (!bus || busCtx !== sound.ctx) { busCtx = sound.ctx; bus = busCtx.createGain(); bus.gain.value = 0; bus.connect(sound.master); }
-  bus.gain.setTargetAtTime(VOICE_GAIN * (sound.vol ? sound.vol.sfx : 1), busCtx.currentTime, .02); return bus;
+  bus.gain.setTargetAtTime(VOICE_GAIN * dlg(sound), busCtx.currentTime, .02); return bus;
 }
 /** Plays one line. opts.force plays on the title screen too (menu preview). Returns the seconds it will last, or 0 when nothing played. */
 function say(cat, line, ch, opts = {}) {
@@ -116,6 +129,7 @@ function say(cat, line, ch, opts = {}) {
   if (!index) { loadIndex(); return 0; }
   const e = index.chars[ch], name = index.categories[cat], meta = e && name && e.cats[name] && e.cats[name][line]; if (!meta) { dbg.missed++; return 0; }
   if (!opts.force && (sound.quiet || sound.ctx.state !== 'running')) return 0;
+  if (sound.important && !opts.force && !IMPORTANT.has(name)) { dbg.skipped = (dbg.skipped || 0) + 1; return 0; }   // "hints and radio only": no chatter, and no caption either
   const buf = clips.get(`${ch}/${name}-${line}`);
   if (!opts.force && !URGENT.has(name) && radioPlaying()) { dbg.missed++; return 0; }   // Blood does not speak over a transmission; this is the net for a clip that was late
   if (!(buf instanceof AudioBuffer)) {   // not decoded yet: an ordinary line is skipped; death, the boss and the story lines wait up to 2 s for it
@@ -123,18 +137,23 @@ function say(cat, line, ch, opts = {}) {
     dbg.missed++; return 0;
   }
   const t = sound.ctx.currentTime;
+  if (!opts.force && loopPlaying()) {   // the recording on the cruiser is playing: a hero does not talk over it
+    if (URGENT.has(name)) stopLoop(true);
+    else if (STORY.has(name) && !opts.again2) { const wait = Math.max(.2, loopH ? loopH.t0 + (loopBuf && loopBuf.duration || 6.3) - t + .5 : .8); setTimeout(() => say(cat, line, ch, { ...opts, again2: true }), wait * 1000); return 0; }
+    else { dbg.missed++; return 0; }
+  }
   if (cur && cur.end > t && STORY.has(name) && !opts.again && !opts.force) { setTimeout(() => say(cat, line, ch, { ...opts, again: true }), (cur.end - t) * 1000 + 150); return 0; }   // a story line waits for the line in progress, once
   if (cur && cur.end > t) { if (!URGENT.has(name) && !opts.force) return 0; try { cur.src.stop(); } catch { } cur = null; }   // a line in progress is only cut off by death, the boss or a menu preview
   const f = ctx.f, hp = f && !opts.force ? f[H.HP] / Math.max(1, f[H.MAXHP]) : 1;
   let rate = 1 + (Math.random() - .5) * .04; if (name === 'hurt') rate *= 1.03; if (name === 'death') rate *= .97; if (ch === 4 && hp < .3) rate *= .9;   // Vinny's voice drops a little when he is hurt badly
-  const src = sound.ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate; src.connect(voiceBus(sound)); const secs = buf.duration / rate; src.start();
-  const mine = { src, end: t + secs }; cur = mine; src.onended = () => { src.disconnect(); if (cur === mine) cur = null; };
+  const src = sound.ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate; const lg = sound.ctx.createGain(); src.connect(lg); lg.connect(voiceBus(sound)); const secs = buf.duration / rate; src.start();   // lg: this line's own gain, so the radio can fade it out instead of overlapping it
+  const mine = { src, g: lg, end: t + secs }; cur = mine; heroEnd = Math.max(heroEnd, t + secs); if (name === 'start') startSaid = true; src.onended = () => { src.disconnect(); try { lg.disconnect(); } catch { } if (cur === mine) cur = null; };
   duckFor(sound, DUCK_DB, secs + .1); caption(e.name, meta.t, secs, name === 'death');
-  dbg.plays++; dbg.log.push({ cat: name, line, ch, t: f ? +f[H.T].toFixed(1) : 0, rate: +rate.toFixed(3), secs: +secs.toFixed(2) }); if (dbg.log.length > 60) dbg.log.shift(); return secs;
+  dbg.plays++; dbg.log.push({ cat: name, line, ch, t: f ? +f[H.T].toFixed(1) : 0, at: +t.toFixed(2), rate: +rate.toFixed(3), secs: +secs.toFixed(2) }); if (dbg.log.length > 60) dbg.log.shift(); return secs;
 }
 export const voice = {
   init(c) {
-    ctx = c;
+    ctx = c; if (c.sound) c.sound.onVol = () => { const s = c.sound; if (bus && busCtx === s.ctx) bus.gain.setTargetAtTime(VOICE_GAIN * dlg(s), busCtx.currentTime, .03); if (rbus && rbusCtx === s.ctx) rbus.gain.setTargetAtTime(RADIO_GAIN * dlg(s), rbusCtx.currentTime, .03); };   // the slider moves the buses at once, also while a line plays
     const first = () => { removeEventListener('pointerdown', first, true); removeEventListener('keydown', first, true); loadIndex().then(() => warm(chars.selected)).catch(() => { }); };
     addEventListener('pointerdown', first, true); addEventListener('keydown', first, true);   // lazily, on the first user gesture
     if (!loopTimer) loopTimer = setInterval(radioTick, 200);
@@ -152,6 +171,12 @@ export const voice = {
     return { id: rad.id, t: +Math.max(0, now - rad.t0).toFixed(3), d: +(rad.end - rad.t0).toFixed(2), gate: rad.h.gates.some(([a, b]) => now >= a && now <= b) };
   },
   radioPlaying() { return radioPlaying(); },
+  /** The recording on the cruiser's radio, for its subtitles: { on, t (seconds in), d (its length), gate (cut out this instant), chunks: [[from, to, text], ...] }. */
+  loopState() {
+    const sound = snd(); if (!loopH || !loopBuf || !sound || !index || !index.radio || !index.radio.loop) return { on: false };
+    const now = sound.ctx.currentTime, t = now - loopH.t0, d = loopBuf.duration; if (t < 0 || t > d + .5) return { on: false };
+    return { on: true, t: +t.toFixed(3), d: +d.toFixed(2), gate: loopH.gates.some(([a, b]) => now >= a && now <= b), chunks: index.radio.loop.ch, text: index.radio.loop.t };
+  },
   /** Plays a random line of character i (the menu card). The audio context starts here if it has not yet. Resolves to the line's text, or null. */
   async preview(i) {
     try {
@@ -164,7 +189,7 @@ export const voice = {
   /** A new run: stop what is playing and load the chosen character's clips. */
   reset() {
     if (cur) { try { cur.src.stop(); } catch { } cur = null; } clearTimeout(capT); if (cap) cap.style.opacity = '0'; dbg.log.length = 0; dbg.plays = dbg.missed = 0;
-    if (rad) { try { rad.h.stop(.05); } catch { } rad = null; } stopTune(); stopLoop(true); loopDone = false; txBufs.clear(); rdbg.plays = rdbg.tunes = rdbg.missed = rdbg.loops = 0; rdbg.log.length = 0;
+    if (rad) { try { rad.h.stop(.05); } catch { } rad = null; } stopTune(); stopLoop(true); loopDone = false; heroEnd = -1; startSaid = false; txBufs.clear(); rdbg.plays = rdbg.tunes = rdbg.missed = rdbg.loops = 0; rdbg.log.length = 0; rdbg.loopLog = [];
     if (index || indexP) warm(chars.selected).catch(() => { }); else loadIndex().then(() => warm(chars.selected)).catch(() => { });
   },
   /** For the checks: what was played, and the loaded state. */

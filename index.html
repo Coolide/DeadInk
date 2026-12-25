@@ -132,8 +132,15 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;user-select:non
 @keyframes promptin{0%{transform:translateY(14px) scale(.9);opacity:0}100%{transform:none;opacity:1}}
 /* volume sliders (title and pause screens) */
 .vol{position:absolute;pointer-events:auto;display:flex;flex-direction:column;gap:10px;padding:16px 22px 14px;background:linear-gradient(rgba(22,16,44,.88),rgba(8,6,20,.84));border:3px solid #05040c;box-shadow:0 0 0 2px #6d7290 inset,0 8px 0 rgba(0,0,0,.4);border-radius:10px}
+.vol .vh::after{content:''}
+#title.nosound .vol .vh::after{content:'   ·   CLICK OR PRESS A KEY FOR MUSIC';color:#ffd23a;letter-spacing:.14em}
 .vol .vh{font:700 15px/1 'Inter',sans-serif;letter-spacing:.24em;color:#9fa4c8;margin-bottom:2px}
 .vrow{display:flex;align-items:center;gap:16px}
+.vol{gap:7px!important;padding:13px 22px 12px!important}.vol input[type=range]{height:30px!important}
+.vrow.tgrow{margin-top:2px}.vrow span.tgl{width:auto;flex:1;font:700 16px/1 'Inter',sans-serif;letter-spacing:.16em;color:#c9cbe0}
+.vol .tg{pointer-events:auto;cursor:pointer;min-width:74px;padding:7px 12px 6px;font:400 17px/1 'Archivo Black',sans-serif;letter-spacing:.06em;color:#9fa4c8;background:#150f24;border:3px solid #05040c;box-shadow:0 0 0 2px #4a4660 inset;border-radius:6px;text-shadow:0 2px 0 #000}
+.vol .tg.on{color:#1a1204;background:linear-gradient(#ffe97a,#e8a020);box-shadow:0 0 0 2px #fff3b0 inset,0 0 12px rgba(255,210,58,.4);text-shadow:none}
+.vol .tg:hover{filter:brightness(1.2)}
 .vrow span{width:118px;font:400 19px/1 'Archivo Black',sans-serif;color:#f4f1ff;letter-spacing:.04em;text-shadow:0 2px 0 #000}
 .vrow b{width:46px;text-align:right;font:400 19px/1 'Archivo Black',sans-serif;color:#ffd23a;text-shadow:0 2px 0 #000}
 .vol input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:34px;background:transparent;cursor:pointer;margin:0}
@@ -206,6 +213,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;user-select:non
 .chdot:hover{opacity:.9;transform:translateY(-3px)}
 .chdot.on{opacity:1;filter:none;transform:translateY(-6px) scale(1.16)}
 /* the voice caption (#quip, voice.js) would land on the audio sliders on the title: while the title is open it sits in the free band above the logo, right of the card */
+/* on the pause screen the caption of a line that is still playing sits above the PAUSED title, clear of the audio panel */
+#root:has(#pausescr.on) #quip{top:150px!important}
 #root:has(#title.on) #quip{top:128px!important;left:448px!important;width:1152px!important}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>

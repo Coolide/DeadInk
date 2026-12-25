@@ -315,7 +315,9 @@ export function createRadioFx(ctx) {
       const u = clamp(f[XRI.TUNE] / 2, 0, 1), fr = 1180 - Math.round(u * u * 360 * (.55 + .45 * Math.sin(ck2 * 31))), t1 = '~ ~ ~  ' + fr + ' AM  ~ ~ ~'; const rx = rcap.querySelector('.rx'); if (rx.textContent !== t1) rx.textContent = t1; rx.classList.add('gap'); rcap.style.setProperty('--rc', '#ffd23a'); rcap.querySelector('.rn').textContent = 'TUNING'; rcap.querySelector('.rm').textContent = 'INCOMING'; rcap.classList.remove('sol'); rcap.style.opacity = '1'; state.lastShown = ''; rcap.querySelector('.rbar').style.width = ((1 - u) * 100).toFixed(1) + '%';
       for (const b of rcap.querySelectorAll('.vu i')) b.style.height = (2 + Math.random() * 12).toFixed(1) + 'px';
     } else if (rcap.dataset.tune === '1' && !tuning) { rcap.dataset.tune = ''; if (!active) rcap.style.display = 'none'; }
-    if (!tuning && rcap.style.display !== (active ? 'block' : 'none')) { rcap.style.display = active ? 'block' : 'none'; if (ctx.el && ctx.el.keys) ctx.el.keys.style.visibility = active ? 'hidden' : ''; }
+    const ls = !active && !tuning && playId < 0 && voice.loopState ? voice.loopState() : null, loopOn = !!(ls && ls.on && !ctx.el.over.classList.contains('on'));   // the recording on the cruiser's radio (not a transmission): it gets subtitles too
+    if (!tuning && rcap.style.display !== (active || loopOn ? 'block' : 'none')) { rcap.style.display = active || loopOn ? 'block' : 'none'; if (ctx.el && ctx.el.keys) ctx.el.keys.style.visibility = active ? 'hidden' : ''; }   // the key hints stay for the recording (the box sits above them)
+    rcap.style.bottom = loopOn && !active ? '152px' : '';
     if (active) {
       const el = ck2 - cap.t0, i = Math.max(0, cap.pcs.findIndex((p) => el < p.end)), p = cap.pcs[cap.endAt >= 0 && !cap.cut ? cap.pcs.length - 1 : i < 0 ? cap.pcs.length - 1 : i], who = SPEAKERS[p.who] || SPEAKERS.DISPATCH, gate = gateNow() && !(cap.endAt >= 0 && !cap.cut);
       const cut = cap.endAt >= 0 && cap.cut, shown = cut ? p.text.slice(0, Math.max(3, Math.floor(p.text.length * .55))) + ' ...kzzt...' : p.text, sol = p.who === 'SOLACE';
@@ -325,6 +327,13 @@ export function createRadioFx(ctx) {
       if (sol && !gate) rx.style.transform = Math.floor(ck2 * 14) % 7 === 0 ? `translateX(${(Math.sin(ck2 * 90) * 3).toFixed(1)}px)` : ''; else if (rx.style.transform) rx.style.transform = '';
       const tick = Math.floor(ck2 * 20); if (tick !== state.barT) { state.barT = tick; const bars = rcap.querySelectorAll('.vu i'); for (let b = 0; b < bars.length; b++) bars[b].style.height = (gate || cut ? 2 : 3 + Math.abs(Math.sin(ck2 * 11 + b * 1.7) * Math.sin(ck2 * 4.3 + b)) * 11).toFixed(1) + 'px'; }
       rcap.querySelector('.rbar').style.width = (clamp(el / cap.dur, 0, 1) * 100).toFixed(1) + '%'; rcap.style.opacity = cap.endAt >= 0 ? (1 - clamp((ck2 - cap.endAt) / (cut ? .9 : 1.1), 0, 1)).toFixed(2) : '1';
+    }
+    if (loopOn && !active && !tuning) {   // the subtitles of the recording: the sentence being said, dim in the static cut-ins, DISPATCH green
+      const chs = ls.chunks || []; let k = 0; for (let i = 0; i < chs.length; i++) if (ls.t >= chs[i][0] - .05) k = i; const shown = chs.length ? chs[k][2] : ls.text, who = SPEAKERS.DISPATCH, rx = rcap.querySelector('.rx'), rn = rcap.querySelector('.rn'), rm = rcap.querySelector('.rm');
+      if (rx.textContent !== shown) { rx.textContent = shown; rx.style.fontSize = ''; } if (rn.textContent !== who.name) rn.textContent = who.name; rcap.style.setProperty('--rc', who.color); rcap.classList.remove('sol'); rx.style.transform = '';
+      rx.classList.toggle('gap', !!ls.gate); const want = ls.gate ? '...kzzt...' : 'POLICE CRUISER'; if (rm.textContent !== want) rm.textContent = want;
+      const tick = Math.floor(ck2 * 20); if (tick !== state.barT) { state.barT = tick; const bars = rcap.querySelectorAll('.vu i'); for (let b = 0; b < bars.length; b++) bars[b].style.height = (ls.gate ? 2 : 3 + Math.abs(Math.sin(ck2 * 11 + b * 1.7) * Math.sin(ck2 * 4.3 + b)) * 11).toFixed(1) + 'px'; }
+      rcap.querySelector('.rbar').style.width = (clamp(ls.t / ls.d, 0, 1) * 100).toFixed(1) + '%'; rcap.style.opacity = (1 - clamp((ls.t - ls.d) / .5, 0, 1)).toFixed(2); state.lastShown = '';
     }
     // ---- the log on the Tab screen
     rlog.classList.toggle('on', tab && (radio > .5 || nh > 0));
