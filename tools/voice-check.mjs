@@ -166,7 +166,8 @@ if (process.argv.includes('--soak')) {
 // the 100th kill easter egg, end to end through Blood
 {
   const { page, ctxB } = await open(0); await start(page); await page.waitForFunction(() => window.__voice.debug().loaded >= 14, null, { timeout: 20000 }).catch(() => { });
-  await page.evaluate(() => { const f = window.DEADINK.state(); f[0] = Math.max(f[0], 4); f[125] = 0; f[28] = 99; f[5] = 100; const o = 128; f[o] = 1; f[o + 1] = 0; f[o + 2] = f[1] + 1.5; f[o + 3] = f[2]; f[o + 6] = 1; f[o + 9] = 0; });
+  await page.waitForFunction(() => { const r = window.__voice.debug().radio; return r.loops >= 1 && !r.loop; }, null, { timeout: 30000 }).catch(() => { });   // the recording on the cruiser plays first (a hero does not talk over it)
+  await page.evaluate(() => { const f = window.DEADINK.state(); f[0] = Math.max(f[0], 4); f[125] = 0; f[28] = 99; f[5] = 100000; f[35] = 100000; f[10] = 0; f[11] = 1;   /* an unkillable hero: the first wave comes while the test waits for the recording */ const o = 128; f[o] = 1; f[o + 1] = 0; f[o + 2] = f[1] + 1.5; f[o + 3] = f[2]; f[o + 6] = 1; f[o + 9] = 0; });
   await page.mouse.move(1000, 450); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
   const k = await page.evaluate(() => window.DEADINK.state()[28]); await page.waitForFunction(() => window.__voice.debug().log.some((l) => l.cat === 'milestone'), null, { timeout: 12000 }).catch(() => { });
   const d = await dbgOf(page); ok(k >= 100 ? d.log.some((l) => l.cat === 'milestone') : true, `the 100th kill (kills now ${k}) says its easter egg line once: ${d.log.map((l) => l.cat).join(', ') || 'no lines'}${k >= 100 ? '' : ' (the test shot did not land: not checked)'}`);
@@ -183,7 +184,9 @@ const log0 = log.length;
   let d = await dbgOf(page); const st = d.log.find((l) => l.cat === 'start');
   ok(st && st.ch === 2 && st.t >= 2 && st.t < 6 && st.secs > 1 && st.secs < 4.6, `Blood raises the start line at the beginning of the run and the shell plays it: ${st ? `${st.cat}-${st.line}, ${st.secs} s, at game time ${st.t} s (heard after ${((Date.now() - t0) / 1000).toFixed(1)} s)` : 'nothing played'}`);
   await page.screenshot({ path: join(root, 'shots', 'voice-start-line.png') });
-  const loop = await page.evaluate(() => window.__voice.debug().radio); ok(loop.loops === 1 && loop.loop, `the recording on the cruiser's radio loops from the start of the run (${loop.loops} started)`);
+  await page.waitForFunction(() => window.__voice.debug().radio.loops >= 1, null, { timeout: 20000 }).catch(() => { }); const loop = await page.evaluate(() => window.__voice.debug().radio), lp = (loop.loopLog || [])[0], stl = (await dbgOf(page)).log.find((l) => l.cat === 'start');
+  ok(loop.loops === 1 && lp && stl && lp.t0 >= stl.at + stl.secs + .5, `the recording on the cruiser's radio plays one time, after the start line has ended (${loop.loops} started${lp && stl ? `, start line to ${(stl.at + stl.secs).toFixed(1)} s, recording from ${lp.t0} s` : ''})`);
+  await page.waitForFunction(() => !window.__voice.debug().radio.loop, null, { timeout: 12000 }).catch(() => { }); await page.waitForTimeout(800); ok((await page.evaluate(() => window.__voice.debug().radio)).loops === 1, 'and it is over: it did not start again');
   // a scrap pickup under the hero: Blood raises E_SCRAP, the hint is asked for once, said when the cool-downs allow
   const scrap = () => page.evaluate(() => { const f = window.DEADINK.state(); for (let i = 0; i < 96; i++) { const o = 3408 + i * 8; if (f[o] === 0) { f[o] = 1; f[o + 1] = 7; f[o + 2] = f[1]; f[o + 3] = f[2]; f[o + 4] = 2; f[o + 5] = 16; f[o + 6] = 0; f[o + 7] = 0; break; } } });
   await page.waitForTimeout(3500); await page.evaluate(() => { const f = window.DEADINK.state(); f[7046] = 9; });   // V_TXT: a transmission is on the air
@@ -222,7 +225,7 @@ const log0 = log.length;
 }
 // 2. the trunk opening kills the loop; a new run stops everything
 {
-  const { page, ctxB } = await open(0); await start(page); await page.waitForFunction(() => window.__voice.debug().radio.loop, null, { timeout: 10000 }).catch(() => { });
+  const { page, ctxB } = await open(0); await start(page); await page.waitForFunction(() => window.__voice.debug().radio.loop, null, { timeout: 25000 }).catch(() => { });
   const on = await page.evaluate(() => window.__voice.debug().radio.loop); await evAt(page, 82, 0, 0, 0); await page.waitForTimeout(400); const off = await page.evaluate(() => window.__voice.debug().radio.loop);
   ok(on && !off, `the loop is playing (${on}) and stops when the trunk opens (E_TRUNKOPEN: ${!off})`);
   await ctxB.close();

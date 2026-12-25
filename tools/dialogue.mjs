@@ -43,6 +43,7 @@ await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.
 await page.waitForFunction(() => window.__voice.debug().loaded >= 14, null, { timeout: 30000 }).catch(() => { });
 await page.waitForFunction(() => window.__voice.debug().plays >= 1, null, { timeout: 12000 }).catch(() => { });
 const startPlayed = await dbg(); check('the hero\'s own start line plays by itself with the switch ON (it is a hint)', startPlayed.plays >= 1 && startPlayed.log.includes('start'), JSON.stringify(startPlayed));
+await page.waitForFunction(() => { const r = window.__voice.debug().radio; return r.loops >= 1 && !r.loop; }, null, { timeout: 30000 }).catch(() => { });   // the recording on the cruiser plays first, and a hero does not talk over it
 await g.calm(6); await g.kill();   // an unkillable hero and no waves from here on: the only lines are the ones this test says
 const cats = await page.evaluate(() => fetch('/web/voice/index.json').then((r) => r.json()).then((j) => j.categories));
 const say = (name) => page.evaluate(([c]) => { const f = window.DEADINK.state(); window.__voice.event(70, f[1], f[2], c, 0, f[116]); }, [cats.indexOf(name)]);

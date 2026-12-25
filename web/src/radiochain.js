@@ -98,16 +98,16 @@ export function buildTune(actx, dest, noise, o = {}) {
 export function buildLoop(actx, dest, noise, buf, o = {}) {
   const t0 = o.t0 ?? actx.currentTime + .05, secs = o.secs ?? 45, gap = 1.3, n = Math.floor((buf.duration + gap) * buf.sampleRate), pad = actx.createBuffer(1, n, buf.sampleRate); pad.copyToChannel(buf.getChannelData(0), 0);
   const out = actx.createGain(); out.gain.value = 0; out.connect(dest);
-  const src = actx.createBufferSource(); src.buffer = pad; src.loop = true; const bp = band(actx, 380, 2800), pre = actx.createGain(), sh = actx.createWaveShaper(), gate = actx.createGain(); pre.gain.value = 1.9; sh.curve = clipCurve(2.8); sh.oversample = '2x'; const trim = actx.createGain(); trim.gain.value = .3;   // the radio of a parked car, small and harsh
+  const src = actx.createBufferSource(); src.buffer = pad; src.loop = !o.once; const bp = band(actx, 380, 2800), pre = actx.createGain(), sh = actx.createWaveShaper(), gate = actx.createGain(); pre.gain.value = 1.9; sh.curve = clipCurve(2.8); sh.oversample = '2x'; const trim = actx.createGain(); trim.gain.value = .3;   // the radio of a parked car, small and harsh
   src.connect(bp.in); bp.out.connect(pre); pre.connect(sh); sh.connect(gate); gate.connect(trim); trim.connect(out);
   const ns = actx.createBufferSource(), nb = band(actx, 380, 2800), ng = actx.createGain(); ns.buffer = noise; ns.loop = true; ns.connect(nb.in); nb.out.connect(ng); ng.connect(out);
-  const r = mulberry(777), gp = [[t0 - .1, 1]], pts = [[t0 - .02, 0], [t0, .05]], bed = .05; let t = t0 + 2.2;
-  while (t < t0 + secs - 2) { const gl = .08 + .3 * Math.pow(r(), 1.5); gp.push([t - .006, 1], [t, 0], [t + gl, 0], [t + gl + .009, 1]); burst(pts, t, gl + .03, .24, bed); t += gl + 1.1 + r() * 2.6; }
+  const r = mulberry(777), gp = [[t0 - .1, 1]], pts = [[t0 - .02, 0], [t0, .05]], bed = .05, gates = []; let t = t0 + 2.2;   // gates: the [from, to] audio times of the cut-ins (the subtitles dim in them)
+  while (t < t0 + secs - 2) { const gl = .08 + .3 * Math.pow(r(), 1.5); gp.push([t - .006, 1], [t, 0], [t + gl, 0], [t + gl + .009, 1]); gates.push([t, t + gl]); burst(pts, t, gl + .03, .24, bed); t += gl + 1.1 + r() * 2.6; }
   const die = t0 + secs; gp.push([die - .006, 1], [die, 0], [die + 5, 0]); pts.push([die - .05, bed], [die, .5], [die + .3, .22], [die + .9, 0]); envelope(gate.gain, gp); envelope(ng.gain, pts);
   src.start(t0); ns.start(t0, r() * 1.5); src.stop(die + .1); ns.stop(die + 1.1);
   out.gain.setValueAtTime((o.level ?? 0) * (o.vol ?? 1), t0);   // o.level: the level it starts at (tools/voice-check.mjs); the game sets it from the distance
   return {
-    end: die + 1.1, die,
+    end: die + 1.1, die, t0, gates, once: !!o.once,   // o.once: the recording plays one time (the game), not over and over (the tool that checks the chain)
     setLevel(v, ramp = .25) { try { out.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * (o.vol ?? 1), actx.currentTime, ramp / 3); } catch { } },
     stop(fade = .08) { try { const tt = actx.currentTime; out.gain.cancelScheduledValues(tt); out.gain.setValueAtTime(out.gain.value, tt); out.gain.linearRampToValueAtTime(0, tt + fade); } catch { } setTimeout(() => { try { src.stop(); ns.stop(); } catch { } try { out.disconnect(); } catch { } }, fade * 1000 + 60); },
   };
