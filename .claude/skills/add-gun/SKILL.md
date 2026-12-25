@@ -10,7 +10,7 @@ Gun to add: $ARGUMENTS
 
 Ask for anything missing: a lower-case name, a display label, a wall price, which zone it is sold in, and whether it needs behaviour beyond a bullet (splash, pierce, burn). Then work through the steps in order. Game logic and all sound stay in Blood. The web shell only draws and plays.
 
-Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/src/layout.js` has 8 entries, 0 to 7), sound effect id **142** (`SFX2` in `web/src/sfxmap.js` ends at id 141). Recheck both before you start.
+Next free ids at the time this was written: gun id **11** (`GUN_NAMES` in `web/src/layout.js` has 11 entries, 0 to 10; the stats of ids 8 and up live in `blood/guns2.blood` as `gn_*` functions), sound effect id **255** (`SFX2` in `web/src/sfxmap.js` ends at id 254). Recheck both before you start.
 
 ## 1. Sim stats: `blood/sim.blood`
 - Update the comment above `g_cd`: "guns: pistol 0, smg 1, ... ray gun 7".
@@ -22,13 +22,13 @@ Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/sr
 - Add a `test "..." { }` for the new gun. Copy the shape of `test "a ray gun blast hits the whole crowd, and a bullet in a wall leaves an impact"`: set `H_SLOTG`, `H_GUN`, `H_AMMO`, `H_RES`, spawn the dead with `spawn_at`, set `H_IN_FIRE`, `step`, assert kills and `H_AMMO`.
 - If it can be bought, extend `test "slots, wall guns, perks and Pack-a-Punch"`.
 
-## 3. Fire sound: `blood/sfx2.blood` (ids 60 and up; `sfx()` in `sound.blood` hands them over)
-- Add `else if id == 142 { ... }` in `sfx2()`, an entry in its length function (`s2_ms`), and the id in the doc comment. The old ids below 60 are frozen: never change them. Models: id 22 (revolver) and id 23 (raygun). Keep it soft and natural.
+## 3. Fire sound: `blood/sfx3.blood` (ids 142 and up; `sfx()` hands 60 and up to `sfx2`, which hands 142 and up to `sfx3`)
+- Add `else if id == 255 { ... }` in `sfx3()`, an entry in its length function (`s3_ms`), and the id in the doc comment. The old ids below 60 are frozen: never change them. Models: id 22 (revolver) and id 23 (raygun). Keep it soft and natural.
 - Tests: the round 5 sound tests at the end of `sfx2.blood` loop over every id from 60 up; widen their ranges to include the new id (peak must be above 0.3 and at most 0.81, soft start, clean end, its own branch). Add an explicit block for the new id in the "shots reach half strength within five milliseconds" test (copy the one for the revolver, id 22, in `sound.blood`).
 
 ## 4. Layout and ids: `web/src/layout.js`
 - Append the lower-case name to `GUN_NAMES` and the label to `GUN_LABEL` (same index = gun id).
-- Add `name: 142` to `SFX2` in `web/src/sfxmap.js` (not to `SFX` in `layout.js`), plus its `VOL2` gain. The key must equal the `GUN_NAMES` entry, because `web/src/game.js` plays `sound.play(GUN_NAMES[g])` (only `flamer` maps to `flame`).
+- Add `name: 255` to `SFX2` in `web/src/sfxmap.js` (not to `SFX` in `layout.js`), plus its `VOL2` gain. The key must equal the `GUN_NAMES` entry, because `web/src/game.js` plays `sound.play(GUN_NAMES[g])` (only `flamer` maps to `flame`).
 - `STATE_LEN` does not change.
 - Optional: `VOL` and `GAP` in `web/src/audio.js` (defaults are 0.5 and 0).
 
@@ -50,7 +50,7 @@ Next free ids at the time this was written: gun id **8** (`GUN_NAMES` in `web/sr
 - Special effects (splash, burn) also get a case in `tools/fx.mjs` (section 6 is the ray gun).
 
 ## 9. Docs
-- `AGENTS.md`: the wall gun list, and the "(0-141 ...)" range of sound effect ids.
+- `AGENTS.md`: the wall gun list, and the "(0-254 ...)" range of sound effect ids.
 
 ## 10. Verify
 1. `cd blood && blood check`, then `blood test`.
