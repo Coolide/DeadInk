@@ -254,12 +254,12 @@ let crossT = 0; const crossFx = (k) => { el.cross.className = k; crossT = k === 
 
 const pop = floatText;
 // ---- title: the gold title over the live attract mode
-const VOLS = [['master', 'VOLUME'], ['music', 'MUSIC'], ['sfx', 'EFFECTS']];
-const volPanel = (style) => `<div class="vol" style="${style}"><div class="vh">AUDIO</div>${VOLS.map(([k, n]) => `<div class="vrow"><span>${n}</span><input type="range" min="0" max="100" step="1" data-k="${k}" tabindex="-1"><b></b></div>`).join('')}</div>`;
-function syncVols() { for (const inp of document.querySelectorAll('.vol input')) { const v = Math.round(sound.vol[inp.dataset.k] * 100); if (+inp.value !== v) inp.value = v; inp.style.setProperty('--p', v + '%'); inp.nextElementSibling.textContent = v; } }
+const VOLS = [['master', 'VOLUME'], ['music', 'MUSIC'], ['sfx', 'EFFECTS'], ['voice', 'DIALOGUE']];
+const volPanel = (style) => `<div class="vol" style="${style}"><div class="vh">AUDIO</div>${VOLS.map(([k, n]) => `<div class="vrow"><span>${n}</span><input type="range" min="0" max="100" step="1" data-k="${k}" tabindex="-1"><b></b></div>`).join('')}<div class="vrow tgrow"><span class="tgl">HINTS + RADIO ONLY</span><button class="tg" type="button" tabindex="-1" title="On: the heroes skip the chatter (kills, hurt, perks, bosses) and only say the start line and the hints. The radio always plays.">OFF</button></div></div>`;
+function syncVols() { for (const inp of document.querySelectorAll('.vol input')) { const v = Math.round(sound.vol[inp.dataset.k] * 100); if (+inp.value !== v) inp.value = v; inp.style.setProperty('--p', v + '%'); inp.nextElementSibling.textContent = v; } for (const b of document.querySelectorAll('.vol .tg')) { b.classList.toggle('on', !!sound.important); b.textContent = sound.important ? 'ON' : 'OFF'; } }
 const TITLE_ART = `<div style="inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(6,4,18,.15),rgba(6,4,18,.62) 70%,rgba(6,4,18,.85))"></div><div id="ttl" style="left:0;top:178px;width:1600px;height:200px"></div>
  <div class="serif" style="left:0;width:1600px;top:386px;text-align:center;font-size:46px">night shift at the printworks</div>
- <div class="serif blink" style="left:0;width:1600px;top:520px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to start</div>${volPanel('left:540px;width:520px;top:626px')}
+ <div class="serif blink" style="left:0;width:1600px;top:520px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to start</div>${volPanel('left:540px;width:520px;top:588px')}
  <div class="cap w sm" id="titlehi" style="right:44px;top:30px"></div>
  <div class="cap sm" style="left:44px;top:30px">a game by <span style="color:#fff">@khalidontech</span></div>
  <div class="lbtn" data-learn style="left:1096px;top:664px">${BTN_KEYS('L')}<span>how it's built</span></div>
@@ -313,10 +313,10 @@ const showGame = (on) => { el.gh.style.display = on ? 'block' : 'none'; };
 showGame(false);
 function setPause(p) { if (p && mode !== 'play') return; if (p) $('pstats').innerHTML = statsStrip(blood.view(), true); mode = p ? 'pause' : 'play'; el.pausescr.classList.toggle('on', p); el.cross.style.display = p ? 'none' : 'block'; root.style.cursor = p ? 'default' : 'none'; sound.pause(p); lastTs = performance.now(); }
 el.pausescr.innerHTML = `<div style="inset:0;background:rgba(6,4,18,.7)"></div><div id="pt" style="left:0;top:170px;width:1600px;height:200px"></div>
- <div class="serif" style="left:0;width:1600px;top:380px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to continue</div><div id="pstats" style="left:0;width:1600px;top:446px;text-align:center"></div>${volPanel('left:540px;width:520px;top:580px')}
+ <div class="serif" style="left:0;width:1600px;top:352px;text-align:center;font-size:40px">${BTN_KEYS('CLICK')} to continue</div><div id="pstats" style="left:0;width:1600px;top:414px;text-align:center"></div>${volPanel('left:540px;width:520px;top:530px')}
  <div class="cap sm" style="left:0;width:1600px;top:792px;text-align:center">tab stats &nbsp;·&nbsp; wasd move &nbsp;·&nbsp; mouse aim &nbsp;·&nbsp; click punch / fire &nbsp;·&nbsp; e buy &nbsp;·&nbsp; r reload &nbsp;·&nbsp; 1 2 3 q guns &nbsp;·&nbsp; f auto-fire &nbsp;·&nbsp; m music</div>`; bigTitle($('pt'), 'PAUSED', { width: 560 });
 el.pausescr.style.position = 'absolute';
-for (const sc of [el.title, el.pausescr]) { sc.addEventListener('input', (e) => { const i = e.target; if (i.dataset && i.dataset.k) { sound.setVol(i.dataset.k, i.value / 100); syncVols(); } }); sc.addEventListener('pointerup', (e) => { if (e.target.dataset && e.target.dataset.k) e.target.blur(); }); }
+for (const sc of [el.title, el.pausescr]) { sc.addEventListener('input', (e) => { const i = e.target; if (i.dataset && i.dataset.k) { sound.setVol(i.dataset.k, i.value / 100); syncVols(); } }); sc.addEventListener('pointerup', (e) => { if (e.target.dataset && e.target.dataset.k) { if (e.target.dataset.k === 'voice') voice.preview(chars.selected).catch(() => { }); e.target.blur(); } }); sc.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.tg'); if (b) { sound.setImportant(!sound.important); syncVols(); b.blur(); } }); }
 syncVols();
 
 // ---------------------------------------------------------------- game flow

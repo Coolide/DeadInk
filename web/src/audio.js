@@ -21,7 +21,8 @@ export const VOL = { pistol: .95, smg: .6, rifle: .9, shotgun: .85, revolver: .6
 export const GAP = { pistol: 0, smg: .03, rifle: .03, shotgun: 0, revolver: 0, flame: .05, minigun: .03, raygun: .04, hit: .045, kill: .05, coin: .05, splat: .08, glass: .1, ping: .04, chip: .035, spawn: .12, zap: .05, groan: .5, empty: .2, hurt: .15, ignite: .1, freeze: .1, arc: .08, blast: .06, scrap: .04, turret: .05, turret_empty: .25, part: .08, bench: .1, gen_hit: .12, saboteur: .3, turret_break: .1 };
 Object.assign(VARIANTS, VARIANTS2); Object.assign(VOL, VOL2); Object.assign(GAP, GAP2);   // round 5 effects (sfxmap.js)
 export class Sound {
-  constructor(blood) { this.b = blood; this.bufs = {}; this.last = {}; this.live = 0; this.ready = false; this.raw = null; this.musicRaw = {}; this.musicBufs = {}; this.cur = null; this.playing = false; this.paused = false; this.vol = { master: .8, music: 1, sfx: 1 }; try { Object.assign(this.vol, JSON.parse(localStorage.getItem('deadink.vol') || '{}')); } catch { } this.oi = 0; this.mpos = 0; this.rate = 1; this.calmOn = false; this._quiet = false; this.asked = new Set(); this.inflight = 0; this.worker = null; this.next = null; this.first = null; this.since = 0; this.planned = false; this.bossFetch = false; this.stats = { renders: 0, dropped: 0, peakBufs: 0, closed: 0, victories: 0 }; }
+  constructor(blood) { this.b = blood; this.bufs = {}; this.last = {}; this.live = 0; this.ready = false; this.raw = null; this.musicRaw = {}; this.musicBufs = {}; this.cur = null; this.playing = false; this.paused = false; this.vol = { master: .8, music: 1, sfx: 1, voice: 1 }; try { Object.assign(this.vol, JSON.parse(localStorage.getItem('deadink.vol') || '{}')); } catch { } this.oi = 0;
+    try { this.important = localStorage.getItem('deadink.talk') === 'key'; } catch { this.important = false; } /* true: the heroes only say the start line and the hints, and the radio plays; the chatter (kills, hurt, perks, bosses ...) is skipped */ this.mpos = 0; this.rate = 1; this.calmOn = false; this._quiet = false; this.asked = new Set(); this.inflight = 0; this.worker = null; this.next = null; this.first = null; this.since = 0; this.planned = false; this.bossFetch = false; this.stats = { renders: 0, dropped: 0, peakBufs: 0, closed: 0, victories: 0 }; }
   // renders the effects (quick) and asks the worker for the calm track and the track the game will start with; needs no AudioContext, so no click
   prepare() {
     if (this.raw) return this.raw; const scratch = this.b.scratch(48000 * 3), sfx = {};
@@ -185,10 +186,13 @@ export class Sound {
   // volume sliders: master, music and effects, 0 to 1, remembered between visits
   setVol(k, v) {
     this.vol[k] = Math.max(0, Math.min(1, v)); try { localStorage.setItem('deadink.vol', JSON.stringify(this.vol)); } catch { }
+    if (this.onVol) this.onVol();   // voice.js: the dialogue buses follow the DIALOGUE slider
     if (!this.ready) return; const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(.85 * this.vol.master, t, .03); this.sfxBus.gain.setTargetAtTime(this.vol.sfx, t, .03);
     if (this._wantsMusic || this.paused) this.musicBus.gain.setTargetAtTime(this.mute ? 0 : this.musicGain, t, .05);
   }
+  // the "hints and radio only" switch (remembered between visits): the heroes' chatter is skipped, the start line, the hints and the transmissions are not
+  setImportant(on) { this.important = !!on; try { localStorage.setItem('deadink.talk', this.important ? 'key' : 'all'); } catch { } return this.important; }
   // the music dips `db` decibels (negative) for `secs` seconds while a voice line plays, then comes back over 0.35 s; a second call before it ends starts again from the current level (the voice package)
   duck(db, secs) { if (!this.ready || !this.duckBus) return; const g = this.duckBus.gain, t = this.ctx.currentTime, lo = 10 ** (db / 20); g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(lo, t + .08); g.setValueAtTime(lo, t + Math.max(.08, secs)); g.linearRampToValueAtTime(1, t + Math.max(.08, secs) + .35); }
   // paused: the game keeps running underneath as a muffled, quieter mix, so the sliders can be heard

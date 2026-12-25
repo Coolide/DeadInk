@@ -32,7 +32,7 @@ npm start             # then open http://localhost:5173/web/game.html
 | `F` | auto-fire |
 | `Tab` (hold) | kills, time, wave and score, and the generator parts |
 | `Esc` or `P` | pause |
-| `-` `=` | master volume (title and pause screens have sliders for volume, music and effects) |
+| `-` `=` | master volume (the title and pause screens have sliders for volume, music, effects and dialogue, and a **HINTS + RADIO ONLY** switch: with it on, the heroes skip their chatter and only say the start line and the pickup hints, and the radio transmissions still play) |
 | `M` | mute music |
 | `A` `D` or the arrows (title screen) | pick one of six survivors |
 | `L` (title screen) | "How it's built" pages, with calm music |
@@ -137,6 +137,7 @@ To publish a new build: commit your changes, then `npm run deploy:pages`. It bui
 | `node tools/barricade.mjs` | crafting kits, boarding windows, the dead tearing boards |
 | `node tools/radio.mjs` | parts, radio, tower, relays, the twelve transmissions, captions and the Tab log |
 | `node tools/sfx-events.mjs` | every event of the game maps to a sound that exists |
+| `node tools/dialogue.mjs` | the DIALOGUE slider, the HINTS + RADIO ONLY switch, and the audio panel on the title and pause screens |
 | `node tools/hud.mjs` | wave counter, generator panel on Tab, pop-ups never overlap |
 | `node tools/stress.mjs --tag X --uncapped --throttle 4` | frame times and draw calls with 100 zombies and a pile of bodies |
 

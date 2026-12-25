@@ -13,6 +13,9 @@ import { H } from './layout.js';
 import { chars } from './chars.js';
 import { buildTransmission, buildTune, buildLoop, noiseBuffer } from './radiochain.js';
 const BASE = new URL('../voice/', import.meta.url), VOICE_GAIN = 1.25, DUCK_DB = -4, URGENT = new Set(['death', 'boss']);
+// the lines that stay when the player chose "hints and radio only": the start line and the pickup hints (the transmissions are the radio's own and always play)
+const IMPORTANT = new Set(['start', 'h_scrap', 'h_part', 'h_radio', 'h_board', 'h_trunk']);
+const dlg = (sound) => (sound.vol && sound.vol.voice != null ? sound.vol.voice : 1);   // the DIALOGUE slider, 0 to 1
 const STORY = new Set(['start', 'h_scrap', 'h_part', 'h_radio', 'h_board', 'h_trunk', 'radio_on', 'radio_a', 'radio_b', 'radio_ai', 'radio_cure']);   // said once or after a transmission: they wait for a line in progress
 const RADIO_GAIN = 1.3, RADIO_DUCK_DB = -6, LOOP_SECS = 45, LOOP_RANGE = 26, LOOP_LEVEL = .55;
 let ctx = null, index = null, indexP = null, cur = null, cap = null, capT = 0, bus = null, busCtx = null, active = 0;
@@ -57,7 +60,7 @@ function duckFor(sound, db, secs) {
 }
 function radioBus(sound) {
   if (!rbus || rbusCtx !== sound.ctx) { rbusCtx = sound.ctx; rbus = rbusCtx.createGain(); rbus.gain.value = 0; rbus.connect(sound.master); }
-  rbus.gain.setTargetAtTime(RADIO_GAIN * (sound.vol ? sound.vol.sfx : 1), rbusCtx.currentTime, .02); return rbus;
+  rbus.gain.setTargetAtTime(RADIO_GAIN * dlg(sound), rbusCtx.currentTime, .02); return rbus;
 }
 function radioNoise(sound) { if (!noise || noiseCtx !== sound.ctx) { noiseCtx = sound.ctx; noise = noiseBuffer(sound.ctx); } return noise; }
 const txEntry = (id) => (index && index.radio && index.radio.tx.find((t) => t.id === id)) || null;
@@ -108,7 +111,7 @@ function radioTick() {
 }
 function voiceBus(sound) {
   if (!bus || busCtx !== sound.ctx) { busCtx = sound.ctx; bus = busCtx.createGain(); bus.gain.value = 0; bus.connect(sound.master); }
-  bus.gain.setTargetAtTime(VOICE_GAIN * (sound.vol ? sound.vol.sfx : 1), busCtx.currentTime, .02); return bus;
+  bus.gain.setTargetAtTime(VOICE_GAIN * dlg(sound), busCtx.currentTime, .02); return bus;
 }
 /** Plays one line. opts.force plays on the title screen too (menu preview). Returns the seconds it will last, or 0 when nothing played. */
 function say(cat, line, ch, opts = {}) {
@@ -116,6 +119,7 @@ function say(cat, line, ch, opts = {}) {
   if (!index) { loadIndex(); return 0; }
   const e = index.chars[ch], name = index.categories[cat], meta = e && name && e.cats[name] && e.cats[name][line]; if (!meta) { dbg.missed++; return 0; }
   if (!opts.force && (sound.quiet || sound.ctx.state !== 'running')) return 0;
+  if (sound.important && !opts.force && !IMPORTANT.has(name)) { dbg.skipped = (dbg.skipped || 0) + 1; return 0; }   // "hints and radio only": no chatter, and no caption either
   const buf = clips.get(`${ch}/${name}-${line}`);
   if (!opts.force && !URGENT.has(name) && radioPlaying()) { dbg.missed++; return 0; }   // Blood does not speak over a transmission; this is the net for a clip that was late
   if (!(buf instanceof AudioBuffer)) {   // not decoded yet: an ordinary line is skipped; death, the boss and the story lines wait up to 2 s for it
@@ -134,7 +138,7 @@ function say(cat, line, ch, opts = {}) {
 }
 export const voice = {
   init(c) {
-    ctx = c;
+    ctx = c; if (c.sound) c.sound.onVol = () => { const s = c.sound; if (bus && busCtx === s.ctx) bus.gain.setTargetAtTime(VOICE_GAIN * dlg(s), busCtx.currentTime, .03); if (rbus && rbusCtx === s.ctx) rbus.gain.setTargetAtTime(RADIO_GAIN * dlg(s), rbusCtx.currentTime, .03); };   // the slider moves the buses at once, also while a line plays
     const first = () => { removeEventListener('pointerdown', first, true); removeEventListener('keydown', first, true); loadIndex().then(() => warm(chars.selected)).catch(() => { }); };
     addEventListener('pointerdown', first, true); addEventListener('keydown', first, true);   // lazily, on the first user gesture
     if (!loopTimer) loopTimer = setInterval(radioTick, 200);
