@@ -69,3 +69,5 @@ Served from `web/fonts/`, each with its licence text:
 
 ## Claude skills in `.claude/skills/`
 `blood` (MIT, Anomaly) and `ps2`, `low-poly` (MIT, Artem Novitckii). Each folder has its own LICENSE and UPSTREAM.md.
+## Voice clips
+`web/voice/` holds the hero voice lines (84 from round 5, 66 more in round 6: a curious line at the start and at the first scrap, generator part, radio part, barricade kit and trunk, and five replies to the radio each) and the radio: twelve transmissions in four voices (dispatch, a scientist, a sergeant, the AI) in `web/voice/radio/`, plus the recording that loops on the police cruiser's radio. They were generated with a text-to-speech model (Inworld TTS through the Higgsfield CLI, see `tools/voices.mjs`); the scripts (`tools/voices.lines.json`, `tools/radio.lines.json`) are original to this project, with invented people, places and companies. The agents that made the clips did not check the use terms of the model or the service, so check them before you ship. The radio effect (band-pass, static, cut-ins) is made in the browser by `web/src/radiochain.js` when a transmission plays; the clips themselves are clean.
